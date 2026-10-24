@@ -258,6 +258,8 @@ pub struct DogState {
     /// The side view came from walking or running (stay on its feet while turning), not
     /// from a roll-over (which sits down by itself).
     pub turn_up: bool,
+    /// Pet-reaction time at which a `p` press started the roll-over; a drag never sets it.
+    pub roll_base: Option<f32>,
 }
 
 /// Everything about the dog's pose that is not already in `Body`.
@@ -978,8 +980,10 @@ impl App {
         if self.pet.on {
             let r = &self.pet;
             p.wag = 1.0;
-            p.roll = roll_at(r.st);
-            if p.roll > 0.0 {
+            if let Some(b) = self.dog.roll_base {
+                p.roll = roll_at(r.st - b);
+            }
+            if p.roll > 0.0 || self.touch.touch > 0.0 {
                 p.tongue = 1.0;
                 p.open = p.open.max(0.3);
             }
@@ -1195,6 +1199,9 @@ impl Pet for DogPet {
         if app.any_react() || app.state != State::Idle {
             app.next_burst = app.next_burst.max(app.t + 2.5);
         }
+        if !app.pet.on {
+            app.dog.roll_base = None;
+        }
         app.dog_update(dt);
         // side view while moving, spinning or rolling; then the head turns to the front
         let p = app.dog_pose();
@@ -1256,10 +1263,11 @@ impl Pet for DogPet {
                 app.add_fish((sx, mode));
             }
             Key::Pet => {
-                let fresh = !app.pet.on;
+                let fresh = !app.pet.on || app.dog.roll_base.is_none();
                 app.bump(k, 3.0);
                 if fresh {
-                    app.pet.dur = app.pet.dur.max(ROLL_LEN);
+                    app.dog.roll_base = Some(app.pet.st);
+                    app.pet.dur = app.pet.dur.max(app.pet.st + ROLL_LEN);
                 }
                 let n = app.rng.random_range(3..=5);
                 for _ in 0..n {
@@ -2108,6 +2116,50 @@ mod tests {
 
     /// Standing is about as tall as sitting (within 10%) in every breed, measured on the
     /// drawn cells at 120x40.
+    #[test]
+    fn drag_is_a_scritch_never_a_roll() {
+        let mut a = dog(120, 40, 5);
+        a.state = State::Idle;
+        use crate::app::Ptr;
+        let cv = crate::art::render(&a, false);
+        a.set_hit(cv.owner.clone());
+        let w = a.w as usize;
+        let idx = cv
+            .owner
+            .iter()
+            .position(|&o| o != crate::art::NONE)
+            .expect("dog owns cells");
+        let row = idx / w;
+        let xs: Vec<usize> = (0..w)
+            .filter(|&x| cv.owner[row * w + x] != crate::art::NONE)
+            .collect();
+        let (c, r) = (xs[xs.len() / 2] as u16 - 2, row as u16);
+        a.pointer(Ptr::Down, c, r);
+        let mut tongue = false;
+        for i in 0..32 {
+            a.pointer(Ptr::Drag, c + (i % 4), r);
+            a.update(1.0 / 16.0);
+            a.state = State::Idle;
+            let p = a.dog_pose();
+            assert!(p.roll_pose().is_none() && p.roll == 0.0, "roll during drag");
+            tongue |= p.tongue > 0.0 && p.wag > 0.99;
+        }
+        assert!(tongue);
+        a.pointer(Ptr::Up, c, r);
+        // a p press still reaches every roll pose
+        let mut a = dog(120, 40, 5);
+        a.press(Key::Pet);
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..(4 * 16) {
+            a.update(1.0 / 16.0);
+            a.state = State::Idle;
+            if let Some((rp, _)) = a.dog_pose().roll_pose() {
+                seen.insert(rp as u8);
+            }
+        }
+        assert_eq!(seen.len(), ROLL_POSES.len());
+    }
+
     #[test]
     fn roll_never_runs_on_into_a_walk() {
         // a press just before the first wander burst (t = 6 s) used to end in a walk
