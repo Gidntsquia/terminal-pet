@@ -1,12 +1,13 @@
 pub mod app;
 pub mod art;
+pub mod capybara_art;
 pub mod cat_art;
 pub mod dog_art;
 pub mod link;
 pub mod pet;
 pub mod social;
 pub mod stats;
-pub use app::{cat, dog};
+pub use app::{capybara, cat, dog};
 
 use app::{App, ColorChoice, Key, Kind, Ptr, color_list, parse_color, random_preset};
 use crossterm::cursor::{Hide, Show};
@@ -110,7 +111,7 @@ pub fn cli() -> io::Result<()> {
     match pet.pet() {
         None => {
             if breed.is_some() {
-                fail("--breed only applies to --pet cat or dog (use --color for the squid)".into());
+                fail("--breed only applies to --pet cat, dog or capybara (use --color for the squid)".into());
             }
             if let Some(v) = &color {
                 choice = parse_color(v).unwrap_or_else(|| {
@@ -356,6 +357,9 @@ fn parse_pet(s: &str) -> Option<Kind> {
     if s == "squid" {
         return Some(Kind::Squid);
     }
+    if s == "capy" {
+        return Some(Kind::Capybara);
+    }
     Kind::ALL
         .iter()
         .copied()
@@ -383,9 +387,10 @@ fn breeds_of(name: &str) -> String {
 
 fn help(prog: &str) -> String {
     format!(
-        "{prog} - a giant ASCII pet for your terminal: a squid, a cat or a dog\n\nUSAGE: {prog} [--pet squid|cat|dog] [--ascii] [--solo] [--nap] [--no-mouse] [--seed N] [--color NAME | --breed NAME]\n\n  --pet KIND    which pet: squid (default), cat or dog\n  --color NAME  squid color: {}\n  --breed NAME  cat breed: {}\n                dog breed: {}\n  --solo        don't look for other pets in other terminals\n  --nap         dog only: start asleep\n  --no-mouse    don't capture the mouse (keeps terminal text selection)\n\nKeys: i info card (age and counts this session; i or Esc closes it), f feed (squid) / treat (cat) / biscuit (dog), p pet, space play (squid) / laser dot (cat) / ball and bark (dog), c color / breed, v visit a neighbor (or call your guest/visitor home), q/Esc quit\nMouse: click = boop, drag across the pet = cuddle (squid) / scratch (cat) / scritch (dog), scroll wheel over it = ruffle / shake-off\n\nPets in other terminals on this machine find each other automatically (squid, cat and dog can all visit each other): they\nvisit (on their own every 20-30 minutes, with a 10 minute pause after a visit; or press v any time) and share treats, fish, motes, bubbles, ink, pounces and barks. Repeated f/p/space presses stack up. Use --solo to stay on your own.",
+        "{prog} - a giant ASCII pet for your terminal: a squid, a cat, a dog or a capybara\n\nUSAGE: {prog} [--pet squid|cat|dog|capybara] [--ascii] [--solo] [--nap] [--no-mouse] [--seed N] [--color NAME | --breed NAME]\n\n  --pet KIND    which pet: squid (default), cat, dog or capybara (capy)\n  --color NAME  squid color: {}\n  --breed NAME  cat breed: {}\n                dog breed: {}\n                capybara: {}\n  --solo        don't look for other pets in other terminals\n  --nap         dog only: start asleep\n  --no-mouse    don't capture the mouse (keeps terminal text selection)\n\nKeys: i info card (age and counts this session; i or Esc closes it), f feed (squid) / treat (cat) / biscuit (dog) / melon (capybara), p pet (capybara: chin scratch), space play (squid) / laser dot (cat) / ball and bark (dog) / mud roll (capybara), c color / breed, v visit a neighbor (or call your guest/visitor home), q/Esc quit\nMouse: click = boop, drag across the pet = cuddle (squid) / scratch (cat) / scritch (dog) / scratch (capybara), scroll wheel over it = ruffle / shake-off\n\nPets in other terminals on this machine find each other automatically (squid, cat, dog and capybara can all visit each other): they\nvisit (on their own every 20-30 minutes, with a 10 minute pause after a visit; or press v any time) and share treats, fish, motes, bubbles, ink, pounces, barks and mud splashes. Repeated f/p/space presses stack up. Use --solo to stay on your own.",
         color_list(),
         breeds_of("cat"),
-        breeds_of("dog")
+        breeds_of("dog"),
+        breeds_of("capybara")
     )
 }

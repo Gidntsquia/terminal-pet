@@ -2318,6 +2318,7 @@ pub fn draw_dog_into(cv: &mut Canvas, body: &Body, _mono: bool, id: u8, w: u16, 
     let mut sc = Canvas::new(w, h, cv.ascii);
     draw_dog(&mut sc, body);
     edge_pass(&mut sc);
+    crate::capybara_art::mud_flecks(&mut sc, body.mud);
     let p = &body.dpose;
     let (x0, _, _, _) = house(w, h);
     // walking into the house hides the body behind its walls and roof; asleep inside,

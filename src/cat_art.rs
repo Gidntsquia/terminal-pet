@@ -404,16 +404,21 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
     let rest = (px(spread), py(0.90) - lift(-1.0) - pounce_up);
     let face = (px(0.30), py(0.29) + 0.025 * t * pose.groom_ph.sin());
     let swat = (px(0.62), py(0.60) + 0.03 * t * (body.t * 30.0).sin());
+    // a muddy paw held out to the side, shaken hard
+    let shake = (
+        px(0.84) + 0.05 * m * (body.t * 36.0).sin(),
+        py(0.50) + 0.02 * t * (body.t * 36.0).cos(),
+    );
     let rp = {
         let mut q = rest;
-        for (k, tgt) in [(pose.groom, face), (pose.swat, swat)] {
+        for (k, tgt) in [(pose.groom, face), (pose.swat, swat), (pose.yuck, shake)] {
             if k > 0.0 {
                 q = (q.0 + (tgt.0 - q.0) * k, q.1 + (tgt.1 - q.1) * k);
             }
         }
         q
     };
-    let raised_late = pose.groom > 0.0 || pose.swat > 0.0;
+    let raised_late = pose.groom > 0.0 || pose.swat > 0.0 || pose.yuck > 0.0;
     if !raised_late {
         p.ell(rp.0, rp.1, pa, pb, Reg::Paw);
     }
@@ -512,7 +517,7 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
     } else {
         (0x30, 0x20, 0x18)
     };
-    let squint = body.boop > 0.15;
+    let squint = body.boop > 0.15 || pose.yuck > 0.15;
     let closed = body.closed || squint || pose.groom > 0.3;
     for s in [-1.0f32, 1.0] {
         let ex = hcx + s * 0.36 * ha;
@@ -610,6 +615,22 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
     // the washing / batting paw goes on top of the face
     if raised_late {
         p.ell(rp.0, rp.1, pa, pb, Reg::Paw);
+        if pose.yuck > 0.3 {
+            // mud drops flicked off the paw
+            let mud = (0x6A, 0x48, 0x2C);
+            p.cv.put(
+                rp.0.round() as i32,
+                (rp.1 + pb * 0.6).round() as i32,
+                '\u{2592}',
+                mud,
+            );
+            for i in 0..3 {
+                let k = (body.t * 2.5 + i as f32 * 0.33).fract();
+                let x = rp.0 + pa * (0.9 + 1.6 * k) + i as f32;
+                let y = rp.1 - 1.0 + (2.5 * k * k + i as f32 * 0.5);
+                p.cv.put(x.round() as i32, y.round() as i32, '.', mud);
+            }
+        }
         let toe = shade(p.l.base, -0.4);
         p.cv.put(
             (rp.0 - 1.0).round() as i32,

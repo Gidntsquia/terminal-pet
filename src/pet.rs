@@ -14,6 +14,8 @@ pub enum Throw {
     Mouse,
     /// A bark: no object, the other pet just reacts (the dog).
     Bark,
+    /// A mud splash: no object, the other pet just reacts (the capybara).
+    Splash,
 }
 
 pub trait Pet: Sync {
@@ -70,6 +72,8 @@ pub trait Pet: Sync {
     fn on_ink(&self, app: &mut App, ox: f32);
     /// A bark arrived at (or was aimed at) the host.
     fn on_bark(&self, app: &mut App);
+    /// A capybara's mud splash arrived at (or was aimed at) the host.
+    fn on_splash(&self, app: &mut App);
 
     // ---- drawing data and drawing ----
     fn offset(&self, app: &App) -> (f32, f32);
@@ -124,11 +128,12 @@ impl Kind {
             Kind::Squid => None,
             Kind::Cat => Some(&crate::cat::CAT),
             Kind::Dog => Some(&crate::dog::DOG),
+            Kind::Capybara => Some(&crate::capybara::CAPY),
         }
     }
 
     /// Every kind, squid first.
-    pub const ALL: [Kind; 3] = [Kind::Squid, Kind::Cat, Kind::Dog];
+    pub const ALL: [Kind; 4] = [Kind::Squid, Kind::Cat, Kind::Dog, Kind::Capybara];
 
     /// Color / breed names of this kind.
     pub fn breed_names(self) -> Vec<&'static str> {

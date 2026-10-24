@@ -262,6 +262,8 @@ pub struct DogState {
     pub turn_up: bool,
     /// Pet-reaction time at which a `p` press started the roll-over; a drag never sets it.
     pub roll_base: Option<f32>,
+    /// Seconds of mud flecks left after rolling in a capybara's splash.
+    pub mud: f32,
 }
 
 /// Everything about the dog's pose that is not already in `Body`.
@@ -521,6 +523,7 @@ impl App {
     fn dog_update(&mut self, dt: f32) {
         let t = self.t;
         self.dog.bark_t = (self.dog.bark_t - dt).max(0.0);
+        self.dog.mud = (self.dog.mud - dt).max(0.0);
         self.dog.warm = (self.dog.warm - dt).max(0.0);
         self.dog.chase.1 = (self.dog.chase.1 - dt).max(0.0);
         if self.dog.nap_hold {
@@ -1104,6 +1107,7 @@ impl App {
             head_dy: self.touch.dy(),
             dir: self.lean_dir(),
             splat: self.splat,
+            mud: (self.dog.mud / 2.0).min(1.0),
             ..Body::default()
         }
     }
@@ -1395,6 +1399,17 @@ impl Pet for DogPet {
         app.touch.boop = BOOP;
         app.dog.bark_t = 0.6;
     }
+    fn on_splash(&self, app: &mut App) {
+        // mud! roll in it happily, and wear the flecks a while
+        let fresh = !app.pet.on || app.dog.roll_base.is_none();
+        app.bump(Key::Pet, 3.0);
+        if fresh {
+            app.dog.roll_base = Some(app.pet.st);
+            app.pet.dur = app.pet.dur.max(app.pet.st + ROLL_LEN);
+        }
+        app.dog.mud = crate::social::SPLASH_T + 2.0;
+        app.note = Some(("Mud! Wheee!".to_string(), 2.0));
+    }
     fn offset(&self, app: &App) -> (f32, f32) {
         let jolt = if app.jolt > 0.0 {
             -(app.jolt / 0.4).min(1.0)
@@ -1433,6 +1448,8 @@ impl Pet for DogPet {
                 (fit, (ground - 4 - total) as f32 - 1.0)
             }
             Kind::Dog => (1.0, 0.0),
+            // a visiting capybara sits on the lawn, about 3/4 of the dog's height
+            Kind::Capybara => (0.75, 0.0),
         }
     }
     fn guest_drift(&self, app: &App, guest: Kind, x: f32, dx: f32) -> f32 {
@@ -1545,11 +1562,18 @@ impl Pet for DogPet {
                     (g.touch.boop / BOOP).clamp(0.0, 1.0) * 0.8
                 },
                 spin: face,
+                // rolling in a capybara's mud splash
+                roll: if g.splash > 0.0 {
+                    roll_at(crate::social::SPLASH_T - g.splash)
+                } else {
+                    0.0
+                },
                 tongue: running as u8 as f32,
                 open: if running { 0.5 } else { 0.0 },
                 ..Default::default()
             },
             splat: g.splat,
+            mud: (g.splash / 2.0).min(1.0),
             cx,
             dx: g.x - cx as f32 + g.fx.dx,
             dy: g.fx.dy,

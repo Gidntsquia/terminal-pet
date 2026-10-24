@@ -223,6 +223,8 @@ pub struct CatState {
     pub dashes: [f32; 4],
     /// Seconds left of the arch-and-puff after a bark.
     pub bark_t: f32,
+    /// Seconds left of shaking mud off a paw after a capybara's splash.
+    pub yuck_t: f32,
 }
 
 /// Everything about the cat's pose that is not already in `Body`.
@@ -248,11 +250,19 @@ pub struct CatPose {
     pub running: bool,
     /// Pupil direction, each -1..1 (y > 0 is down).
     pub gaze: (f32, f32),
+    /// 0..1 a muddy paw held up and shaken, with a disgusted squint.
+    pub yuck: f32,
 }
 
 pub const ZOOM_AT: f32 = 3.2;
 const ZOOM_SEG: f32 = 0.7;
 pub const PLAY_LEN: f32 = 7.4;
+
+/// How far the muddy paw is up, `left` seconds before the shaking ends.
+pub fn yuck_k(left: f32) -> f32 {
+    let u = crate::social::SPLASH_T - left;
+    super::ease(u / 0.3) * super::ease(left / 0.4)
+}
 
 fn tri(s: f32, a: f32, b: f32) -> f32 {
     // 0 outside a..b, rises and falls inside (sin bump)
@@ -344,6 +354,7 @@ impl App {
             self.cat.next_ear = t + self.rng.random_range(4.0..9.0);
         }
         self.cat.bark_t = (self.cat.bark_t - dt).max(0.0);
+        self.cat.yuck_t = (self.cat.yuck_t - dt).max(0.0);
         if self.cat.tail_t > 0.0 {
             self.cat.tail_t -= dt;
         } else if t >= self.cat.next_tail {
@@ -466,6 +477,9 @@ impl App {
         }
         if self.cat.bark_t > 0.0 {
             p.puffy = true;
+        }
+        if self.cat.yuck_t > 0.0 {
+            p.yuck = yuck_k(self.cat.yuck_t);
         }
         // treat: watch it fall, bat it, eat it
         if self.feed.on
@@ -664,6 +678,11 @@ impl Pet for CatPet {
         app.jolt = 0.4;
         app.note = Some(("Hsss!".to_string(), 2.0));
     }
+    fn on_splash(&self, app: &mut App) {
+        // mud on a paw: hold it up, shake it, pull a face
+        app.cat.yuck_t = crate::social::SPLASH_T;
+        app.note = Some(("Ew, mud! *shake shake*".to_string(), 2.5));
+    }
     fn offset(&self, app: &App) -> (f32, f32) {
         let jolt = if app.jolt > 0.0 {
             -(app.jolt / 0.4).min(1.0)
@@ -709,6 +728,11 @@ impl Pet for CatPet {
                     }
                 }),
                 puffy: barked,
+                yuck: if g.splash > 0.0 {
+                    yuck_k(g.splash)
+                } else {
+                    0.0
+                },
                 ..Default::default()
             },
             splat: g.splat,

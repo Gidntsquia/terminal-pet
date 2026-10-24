@@ -303,8 +303,12 @@ pub struct Body {
     pub bang: bool,
     /// Ink splat on the fur: (seconds left, x offset).
     pub splat: Option<(f32, f32)>,
+    /// 0..1 mud flecks on the coat (after a capybara's splash or roll).
+    pub mud: f32,
     // ---- dog only ----
     pub dpose: crate::dog::DogPose,
+    // ---- capybara only ----
+    pub cpose: crate::capybara::CapyPose,
 }
 
 impl Default for Body {
@@ -344,7 +348,9 @@ impl Default for Body {
             tail: 1.0,
             bang: false,
             splat: None,
+            mud: 0.0,
             dpose: Default::default(),
+            cpose: Default::default(),
         }
     }
 }
@@ -576,6 +582,15 @@ fn draw_fx(cv: &mut Canvas, app: &App) {
                 i.y.round() as i32,
                 if k < 0.5 { '*' } else { '\'' },
                 c,
+            );
+            continue;
+        }
+        if i.mud {
+            cv.put(
+                i.x.round() as i32,
+                i.y.round() as i32,
+                ch,
+                lerp((0x7A, 0x52, 0x30), (0x3A, 0x28, 0x18), k),
             );
             continue;
         }

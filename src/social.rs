@@ -21,6 +21,8 @@ const PEER_TIMEOUT: f32 = 1.0;
 pub const SEND_GAP: f32 = 5.0;
 /// Seconds a pet reacts to a bark.
 pub const BARK_T: f32 = 1.6;
+/// Seconds a pet reacts to a mud splash.
+pub const SPLASH_T: f32 = 4.0;
 /// Seconds a squid spends jetting away from a bark.
 pub const SCARE_T: f32 = 4.0;
 const AWAY_FAILSAFE: f32 = 45.0;
@@ -80,6 +82,8 @@ pub struct Guest {
     pub splat: Option<(f32, f32)>,
     /// Seconds left of a reaction to a bark.
     pub bark: f32,
+    /// Seconds left of a reaction to a capybara's mud splash.
+    pub splash: f32,
 }
 
 pub enum In {
@@ -87,6 +91,7 @@ pub enum In {
     Ink,
     Mouse,
     Bark,
+    Splash,
     Bubbles(f32),
 }
 
@@ -315,6 +320,7 @@ impl App {
             }
             Key::Play => match self.pet().map(|p| p.throws()) {
                 Some(Throw::Bark) => self.send_bark(),
+                Some(Throw::Splash) => self.send_splash(),
                 thrown => self.send_thrown(thrown == Some(Throw::Mouse), y),
             },
             Key::Pet => {}
@@ -376,6 +382,68 @@ impl App {
         }
     }
 
+    /// A mud splash: guests of other kinds in this scene react at once (a squid guest gets
+    /// a brown cloud it puffs away), neighbors get `Msg::Splash`.
+    fn send_splash(&mut self) {
+        let kind = self.kind;
+        let any_guest = self.guests.iter().any(|g| g.kind != kind);
+        let cand = self.pick_cand();
+        if self.t - self.last_ink_send >= SEND_GAP && (cand.is_some() || any_guest) {
+            self.last_ink_send = self.t;
+            let ids: Vec<u32> = self
+                .guests
+                .iter()
+                .filter(|g| g.kind != kind)
+                .map(|g| g.pid)
+                .collect();
+            for pid in ids {
+                self.splash_at(pid);
+            }
+            if let Some(p) = cand {
+                self.outbox.push((Some(p), Msg::Splash));
+            }
+        }
+    }
+
+    /// A brown mud cloud at column `x` that drifts off (not on the squid rng stream).
+    pub(crate) fn mud_cloud(&mut self, x: f32, y: f32) {
+        let n0 = self.ink.len();
+        // a big, slow brown cloud that hangs around for a few seconds
+        self.spawn_ink_v(x, y, 26, 0.0, 14.0);
+        self.spawn_ink_v(x, y + 4.0, 18, 0.0, 18.0);
+        for i in &mut self.ink[n0..] {
+            i.mud = true;
+            i.life += 1.2;
+        }
+    }
+
+    /// The squid's reaction to a splash: a brown cloud that it puffs away with a jet.
+    fn squid_splash(&mut self) {
+        let g = self.geo();
+        let y = (g.top + g.mh) as f32;
+        self.mud_cloud(self.mouth_x(), y);
+        self.jolt = 0.4;
+        self.note("Blub?! *puff*", 2.0);
+    }
+
+    /// A splash lands on `pid` (the host or a guest in this scene).
+    fn splash_at(&mut self, pid: u32) {
+        if pid == self.pid {
+            match self.pet() {
+                Some(p) => p.on_splash(self),
+                None => self.squid_splash(),
+            }
+        } else if let Some(i) = self.guests.iter().position(|g| g.pid == pid) {
+            let g = &mut self.guests[i];
+            g.splash = SPLASH_T;
+            if g.kind.pet().is_none() {
+                let g = self.geo();
+                let x = self.guests[i].x;
+                self.mud_cloud(x, (g.top + g.mh) as f32);
+            }
+        }
+    }
+
     // ---- incoming messages ----
 
     pub fn on_msg(&mut self, from: u32, m: Msg) {
@@ -431,6 +499,7 @@ impl App {
             Msg::Arrive(c) => self.on_arrive(from, c as usize, Kind::Squid),
             Msg::ArriveCat(c) => self.on_arrive(from, c as usize, Kind::Cat),
             Msg::ArriveDog(c) => self.on_arrive(from, c as usize, Kind::Dog),
+            Msg::ArriveCapybara(c) => self.on_arrive(from, c as usize, Kind::Capybara),
             Msg::Color(c) => {
                 if let Some(g) = self.guests.iter_mut().find(|g| g.pid == from) {
                     let n = g.kind.breed_names().len();
@@ -458,6 +527,7 @@ impl App {
             Msg::Ink => self.queue_in(In::Ink, 0.6),
             Msg::Mouse => self.queue_in(In::Mouse, 0.6),
             Msg::Bark => self.queue_in(In::Bark, 0.6),
+            Msg::Splash => self.queue_in(In::Splash, 0.6),
             Msg::Bubbles(x) => self.queue_in(In::Bubbles(x), 0.8),
             Msg::Hello { .. } | Msg::Bye => {}
         }
@@ -546,6 +616,7 @@ impl App {
             startle_dir: 0.0,
             splat: None,
             bark: 0.0,
+            splash: 0.0,
         });
         let name = names[color];
         self.note(&format!("A {name} friend is here!"), 3.0);
@@ -746,6 +817,7 @@ impl App {
             g.tag = (g.tag - dt).max(0.0);
             g.startle = (g.startle - dt).max(0.0);
             g.bark = (g.bark - dt).max(0.0);
+            g.splash = (g.splash - dt).max(0.0);
             if let Some((l, x)) = g.splat {
                 g.splat = (l > dt).then_some((l - dt, x));
             }
@@ -993,6 +1065,7 @@ impl App {
                                 });
                             }
                             Some(Throw::Bark) => self.bark_at(to_pid),
+                            Some(Throw::Splash) => self.splash_at(to_pid),
                             None => {
                                 self.spawn_ink_v(
                                     pos[from] + sign * g.maxw * 0.6,
@@ -1065,6 +1138,10 @@ impl App {
             In::Bark => match self.pet() {
                 Some(p) => p.on_bark(self),
                 None => self.scare = SCARE_T,
+            },
+            In::Splash => match self.pet() {
+                Some(p) => p.on_splash(self),
+                None => self.squid_splash(),
             },
             In::Mouse => {
                 let side = self.rand_side();

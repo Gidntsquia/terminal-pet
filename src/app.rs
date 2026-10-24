@@ -1,5 +1,7 @@
 //! Animation state machine. No rendering here; `art` draws from this state.
 use crate::art::{Body, PRESETS, Palette, geo_s, lerp_pal};
+#[path = "capybara.rs"]
+pub mod capybara;
 #[path = "cat.rs"]
 pub mod cat;
 #[path = "dog.rs"]
@@ -26,6 +28,11 @@ pub enum Behavior {
     EarScratch,
     TailSpin,
     Bark,
+    // capybara idles
+    Graze,
+    Soak,
+    Flop,
+    Bird,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -34,6 +41,7 @@ pub enum Kind {
     Squid,
     Cat,
     Dog,
+    Capybara,
 }
 
 /// Idle-time state. Key reactions are layered separately (`React`).
@@ -121,6 +129,8 @@ pub struct Heart {
 pub struct Ink {
     /// A cat's pounce flash rather than squid ink.
     pub spark: bool,
+    /// A brown mud cloud (a capybara's splash) rather than squid ink.
+    pub mud: bool,
     pub x: f32,
     pub y: f32,
     pub vx: f32,
@@ -277,6 +287,7 @@ pub struct App {
     pub kind: Kind,
     pub cat: cat::CatState,
     pub dog: dog::DogState,
+    pub capy: capybara::CapyState,
     pub breed_from: usize,
     color: usize,
     pal_from: Palette,
@@ -364,6 +375,7 @@ impl App {
             kind: Kind::Squid,
             cat: cat::CatState::default(),
             dog: dog::DogState::default(),
+            capy: capybara::CapyState::default(),
             breed_from: 0,
             color: 0,
             pal_from: PRESETS[0].1,
@@ -857,6 +869,7 @@ impl App {
             let s = self.rng.random_range(3.0..14.0) * speed;
             self.ink.push(Ink {
                 spark: false,
+                mud: false,
                 x,
                 y,
                 vx: a.cos() * s * 2.0,
@@ -873,6 +886,7 @@ impl App {
             let s = self.vrng.random_range(0.6..1.0);
             self.ink.push(Ink {
                 spark: false,
+                mud: false,
                 x,
                 y,
                 vx: vx * s + self.vrng.random_range(-spread..=spread),
@@ -911,6 +925,10 @@ impl App {
             Behavior::EarScratch => 2.2,
             Behavior::TailSpin => 3.0,
             Behavior::Bark => 1.8,
+            Behavior::Graze => 5.0,
+            Behavior::Soak => 14.0,
+            Behavior::Flop => 9.0,
+            Behavior::Bird => 6.5,
             _ => 1.8,
         }
     }
@@ -1573,6 +1591,7 @@ mod tests {
             (Kind::Squid, "Cuddled"),
             (Kind::Cat, "Scratched"),
             (Kind::Dog, "Scritched"),
+            (Kind::Capybara, "Scratched"),
         ] {
             for (w, h, ascii) in [(120, 40, false), (60, 20, true), (40, 12, false)] {
                 let mut a = App::new(w, h, 2);

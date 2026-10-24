@@ -22,6 +22,8 @@ pub enum Msg {
     ArriveCat(u8),
     /// A dog guest arrives (breed index).
     ArriveDog(u8),
+    /// A capybara guest arrives (variant index).
+    ArriveCapybara(u8),
     Color(u8),
     Recall,
     Home,
@@ -32,6 +34,8 @@ pub enum Msg {
     Mouse,
     /// A dog's bark: cats arch, squids jet away.
     Bark,
+    /// A capybara's mud splash: cats shake a paw, dogs roll in it, squids puff it away.
+    Splash,
     /// Bubble stream; x position as 0..1 of the width.
     Bubbles(f32),
 }
@@ -46,6 +50,7 @@ impl Msg {
             Msg::Arrive(c) => format!("{pid} ARR {c}"),
             Msg::ArriveCat(c) => format!("{pid} ARRC {c}"),
             Msg::ArriveDog(c) => format!("{pid} ARRD {c}"),
+            Msg::ArriveCapybara(c) => format!("{pid} ARRY {c}"),
             Msg::Color(c) => format!("{pid} COL {c}"),
             Msg::Recall => format!("{pid} RCL"),
             Msg::Home => format!("{pid} HOME"),
@@ -54,6 +59,7 @@ impl Msg {
             Msg::Ink => format!("{pid} INK"),
             Msg::Mouse => format!("{pid} MOUSE"),
             Msg::Bark => format!("{pid} BRK"),
+            Msg::Splash => format!("{pid} SPL"),
             Msg::Bubbles(x) => format!("{pid} BUB {x:.3}"),
         }
     }
@@ -75,6 +81,7 @@ impl Msg {
             "ARR" => Msg::Arrive(a?.parse().ok()?),
             "ARRC" => Msg::ArriveCat(a?.parse().ok()?),
             "ARRD" => Msg::ArriveDog(a?.parse().ok()?),
+            "ARRY" => Msg::ArriveCapybara(a?.parse().ok()?),
             "COL" => Msg::Color(a?.parse().ok()?),
             "RCL" => Msg::Recall,
             "HOME" => Msg::Home,
@@ -83,6 +90,7 @@ impl Msg {
             "INK" => Msg::Ink,
             "MOUSE" => Msg::Mouse,
             "BRK" => Msg::Bark,
+            "SPL" => Msg::Splash,
             "BUB" => Msg::Bubbles(a?.parse::<f32>().ok()?.clamp(0.0, 1.0)),
             _ => return None,
         };
@@ -241,6 +249,8 @@ mod tests {
             Msg::Mouse,
             Msg::Bark,
             Msg::ArriveDog(5),
+            Msg::ArriveCapybara(11),
+            Msg::Splash,
         ] {
             assert_eq!(Msg::decode(&m.encode(42)), Some((42, m)));
         }
@@ -252,6 +262,16 @@ mod tests {
         assert_eq!(
             Msg::decode("3 ARRD 5").map(|m| m.1),
             Some(Msg::ArriveDog(5))
+        );
+        assert_eq!(Msg::decode("3 SPL").map(|m| m.1), Some(Msg::Splash));
+        assert_eq!(
+            Msg::decode("3 ARRY 4").map(|m| m.1),
+            Some(Msg::ArriveCapybara(4))
+        );
+        // the cat keeps its tag
+        assert_eq!(
+            Msg::decode("3 ARRC 4").map(|m| m.1),
+            Some(Msg::ArriveCat(4))
         );
         assert_eq!(Msg::decode("3 ZZZ 1"), None);
         assert_eq!(Msg::decode("1 ARR x"), None);
