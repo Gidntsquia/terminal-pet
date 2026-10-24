@@ -171,6 +171,8 @@ pub struct CapyPose {
     pub ear: f32,
     /// Seconds into the bird-on-head visit.
     pub bird: Option<f32>,
+    /// Seconds of dripping left after climbing out of the pool.
+    pub drip: f32,
 }
 
 impl CapyPose {
@@ -211,6 +213,10 @@ pub struct CapyState {
     head_down: f32,
     chin: f32,
     graze_dir: f32,
+    /// Seconds of dripping left after a soak.
+    drip: f32,
+    /// `CAPY_IDLE=graze|soak|nap|bird|yawn`: start that idle soon and repeat it (for showing).
+    force: Option<Behavior>,
 }
 
 fn tri(s: f32, a: f32, b: f32) -> f32 {
@@ -225,6 +231,19 @@ impl App {
     pub fn init_capy(&mut self) {
         self.kind = Kind::Capybara;
         self.capy.face = 1.0;
+        self.capy.force = std::env::var("CAPY_IDLE")
+            .ok()
+            .and_then(|s| match s.as_str() {
+                "graze" => Some(Behavior::Graze),
+                "soak" => Some(Behavior::Soak),
+                "nap" | "flop" => Some(Behavior::Flop),
+                "bird" => Some(Behavior::Bird),
+                "yawn" => Some(Behavior::Yawn),
+                _ => None,
+            });
+        if self.capy.force.is_some() {
+            self.next_idle = self.next_idle.min(1.5);
+        }
     }
 
     fn capy_variant(&self) -> &'static Variant {
@@ -232,6 +251,9 @@ impl App {
     }
 
     fn capy_pick_idle(&mut self) -> Behavior {
+        if let Some(b) = self.capy.force {
+            return b;
+        }
         if self.capy.bag.is_empty() {
             let mut core = vec![
                 Behavior::Graze,
@@ -364,7 +386,12 @@ impl App {
             && !moving
             && (self.capy.x - self.pool_x()).abs() < 0.6
             && self.st < App::idle_duration(Behavior::Soak) - 2.0;
+        let was = self.capy.sink;
         self.capy.sink = step_to(self.capy.sink, f32::from(in_pool), dt / 1.2);
+        self.capy.drip = (self.capy.drip - dt).max(0.0);
+        if was > 0.0 && self.capy.sink == 0.0 {
+            self.capy.drip = art::DRIP_SECS;
+        }
         if self.capy.sink > 0.9 && self.capy.wash {
             self.capy.wash = false;
             self.splat = None;
@@ -399,28 +426,6 @@ impl App {
         self.capy.head_down = step_to(self.capy.head_down, f32::from(graze), dt / 0.6);
         let scratch = self.pet.on && self.capy.roll_t.is_none() && self.capy.flop < 0.5;
         self.capy.chin = step_to(self.capy.chin, f32::from(scratch), dt / 0.35);
-        // steam over the spring
-        self.capy_motes(dt);
-    }
-
-    /// Steam rising off the hot spring, more while the capybara soaks.
-    fn capy_motes(&mut self, dt: f32) {
-        let pl = art::pool(self.w, self.h);
-        let rate = 1.0 + 3.0 * self.capy.sink;
-        if self.bubbles.len() < 30 && self.rng.random_range(0.0..1.0) < rate * dt {
-            self.bubbles.push(super::Bubble {
-                x: self.rng.random_range(pl.x0 as f32 + 1.0..pl.x1 as f32),
-                y: pl.top as f32,
-                vy: self.rng.random_range(0.8..1.8),
-                ch: ['\u{b0}', '.', '~'][self.rng.random_range(0..3)],
-                phase: self.rng.random_range(0.0..std::f32::consts::TAU),
-            });
-        }
-        for b in &mut self.bubbles {
-            b.y -= b.vy * dt;
-            b.x += 0.3 * (b.phase + b.y).sin() * dt;
-        }
-        self.bubbles.retain(|b| b.y > 1.0);
     }
 
     pub fn capy_pose(&self) -> CapyPose {
@@ -463,6 +468,7 @@ impl App {
             head_down: ease(c.head_down),
             jaw,
             sink: ease(c.sink),
+            drip: c.drip,
             flop: ease(c.flop),
             asleep: c.flop > 0.9,
             roll: c.roll_t.map_or(0.0, |r| 1.0 + r / ROLL_STEP),
@@ -952,11 +958,20 @@ mod tests {
             let l = c.iter().map(|p| p.0).min().unwrap();
             let r = c.iter().map(|p| p.0).max().unwrap();
             let k = (bot - top + 1) as f32 / h as f32;
-            assert!((0.62..=0.82).contains(&k), "{w}x{h}: height {k}");
+            assert!((0.70..=0.815).contains(&k), "{w}x{h}: height {k}");
             assert!(l >= 0 && r < w as i32, "{w}x{h}: {l}..{r}");
-            assert_eq!(bot, art::feet_row(w, h), "{w}x{h}: feet row");
+            assert_eq!(
+                bot,
+                art::feet_row(w, h),
+                "{w}x{h}: feet row {:?}",
+                c.iter().filter(|p| p.1 == bot).collect::<Vec<_>>()
+            );
             // clear of the pool
-            assert!(l > art::pool(w, h).x1, "{w}x{h}: in the pool at rest");
+            assert!(
+                l > art::pool(w, h).x1,
+                "{w}x{h}: in the pool at rest: {l}..{r} k {k} pool {}",
+                art::pool(w, h).x1
+            );
             // the hint row is one line
             let cv = frame(&a);
             let hint = &text(&cv).lines().nth(h as usize - 1).unwrap().to_string();
@@ -1228,6 +1243,80 @@ mod tests {
                 ));
             }
         }
+    }
+
+    #[test]
+    fn calm_pool_with_ripples_yuzu_steam_and_stones() {
+        let mut a = capy(96, 22, 3);
+        let pl = art::pool(96, 22);
+        let mut moved = false;
+        let mut last = String::new();
+        for k in 0..30 {
+            run(&mut a, 1.0);
+            let cv = frame(&a);
+            let mut inside = String::new();
+            let mut rim = String::new();
+            for y in pl.top - 1..=pl.bot + 1 {
+                for x in pl.x0..=pl.x1 {
+                    let c = cv.cells[y as usize * cv.w + x as usize];
+                    if pl.contains(x, y) {
+                        inside.push(c.ch);
+                    } else if pl.d(x, y) < 1.6 {
+                        rim.push(c.ch);
+                    }
+                }
+            }
+            assert!(
+                !inside.contains('\u{2591}') && !inside.contains('|'),
+                "{inside}"
+            );
+            let rip = inside.matches('~').count();
+            assert!((2..=3).contains(&rip), "ripples {rip} at {k}s");
+            assert_eq!(inside.matches('o').count(), 3, "yuzu at {k}s");
+            assert!(
+                rim.contains('(') && rim.contains(')') && !rim.contains('|'),
+                "{rim}"
+            );
+            // steam over the water
+            let above: String = (1..pl.top - 1)
+                .flat_map(|y| (pl.x0..=pl.x1).map(move |x| (x, y)))
+                .map(|(x, y)| cv.cells[y as usize * cv.w + x as usize].ch)
+                .collect();
+            assert!(above.contains(['(', ')', '~', '\'']), "no steam at {k}s");
+            moved |= !last.is_empty() && last != inside;
+            last = inside;
+        }
+        assert!(moved, "the water never moves");
+    }
+
+    #[test]
+    fn soak_keeps_the_head_above_water_and_drips_after() {
+        let mut a = capy(96, 22, 3);
+        run(&mut a, 0.5);
+        start(&mut a, Behavior::Soak);
+        run(&mut a, 7.0);
+        let cv = frame(&a);
+        let face: String = capy_cells(&a)
+            .iter()
+            .map(|&(x, y)| cv.cells[y as usize * cv.w + x as usize].ch)
+            .collect();
+        assert!(face.contains('\u{25e1}'), "closed eyes above water: {face}");
+        assert!(face.contains('.'), "nostril above water: {face}");
+        let mut drips = false;
+        for _ in 0..400 {
+            run(&mut a, 0.05);
+            if a.capy_pose().drip > 0.0 && a.capy_pose().sink == 0.0 {
+                let cv = frame(&a);
+                drips = (0..cv.cells.len())
+                    .filter(|&i| {
+                        cv.cells[i].ch == '.' && cv.cells[i].fg == Some((0x9C, 0xD8, 0xF0))
+                    })
+                    .count()
+                    >= 2;
+                break;
+            }
+        }
+        assert!(drips, "no drips after climbing out");
     }
 
     fn ansi_rows(cv: &crate::art::Canvas) -> Vec<String> {

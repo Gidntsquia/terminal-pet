@@ -10,9 +10,7 @@ use crate::capybara::{CapyPose, Extra, ROLL_POSES, RollPose, VARIANTS, Variant};
 const GRASS: Rgb = (0x4E, 0xA0, 0x48);
 const GRASS_D: Rgb = (0x2E, 0x70, 0x34);
 const REED: Rgb = (0x5A, 0x94, 0x3C);
-const CATTAIL: Rgb = (0x7A, 0x4E, 0x2A);
-const WATER: Rgb = (0x4C, 0xA8, 0xC0);
-const WATER_D: Rgb = (0x2C, 0x78, 0x98);
+const WATER: Rgb = (0x5C, 0xA4, 0xC4);
 const RIPPLE: Rgb = (0xC8, 0xF0, 0xF8);
 const STONE: Rgb = (0x9A, 0x96, 0x90);
 const STONE_D: Rgb = (0x6E, 0x6A, 0x66);
@@ -20,6 +18,11 @@ const STEAM: Rgb = (0xD8, 0xE0, 0xE8);
 const MUD: Rgb = (0x6A, 0x48, 0x2C);
 const MUD_D: Rgb = (0x4A, 0x32, 0x1E);
 const YUZU: Rgb = (0xF2, 0xC0, 0x30);
+const YUZU_O: Rgb = (0xF4, 0x9A, 0x30);
+const GLINT: Rgb = (0xC8, 0xEC, 0xF4);
+const DRIP: Rgb = (0x9C, 0xD8, 0xF0);
+/// Seconds the capybara drips after climbing out of the pool.
+pub const DRIP_SECS: f32 = 2.4;
 const RIND: Rgb = (0x48, 0xA8, 0x48);
 const MELON: Rgb = (0xF0, 0x50, 0x58);
 const SEED: Rgb = (0x20, 0x18, 0x18);
@@ -110,7 +113,7 @@ impl Pool {
         (self.bot - self.top + 1) as f32 / 2.0
     }
     /// 0 at the centre, 1 on the edge.
-    fn d(&self, x: i32, y: i32) -> f32 {
+    pub fn d(&self, x: i32, y: i32) -> f32 {
         let dx = (x as f32 - self.cx()) / self.rx();
         let dy = (y as f32 + 0.5 - self.cy()) / self.ry();
         (dx * dx + dy * dy).sqrt()
@@ -212,86 +215,191 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
             cv.put(mx + dx, feet, '\u{2591}', MUD);
         }
     }
-    // the hot spring
+    // the hot spring: calm water, a ring of rounded stones, steam and floating yuzu
     let pl = pool(w, h);
     let sink = if app.kind == Kind::Capybara {
         app.capy.sink
     } else {
         0.0
     };
+    let ring = 1.0 + 1.6 / pl.rx().min(pl.ry() * 2.0);
     for y in pl.top - 1..=pl.bot + 1 {
         for x in pl.x0 - 2..=pl.x1 + 2 {
-            let d = pl.d(x, y);
-            if d <= 1.0 {
-                let ripple = ((x as f32) * 0.55 + t * 1.6 + y as f32 * 2.3).sin() > 0.82;
-                let (ch, c) = if ripple {
-                    ('~', RIPPLE)
-                } else {
-                    ('\u{2591}', lerp(WATER, WATER_D, d))
-                };
-                cv.put(x, y, ch, c);
-            } else if d <= 1.0 + 1.6 / pl.rx().min(pl.ry() * 2.0) {
-                let k = hash(x, y + 11);
-                let ch = if k.is_multiple_of(3) { 'O' } else { 'o' };
-                cv.put(x, y, ch, if k.is_multiple_of(2) { STONE } else { STONE_D });
+            if pl.contains(x, y) {
+                cv.put(x, y, g(cv, '\u{2588}', ' '), WATER);
             }
         }
     }
-    // floating yuzu and a melon rind
-    let bob = (t * 0.8).sin();
-    let yx = (pl.cx() - pl.rx() * 0.45 + 1.2 * bob).round() as i32;
-    let yy = pl.cy().round() as i32;
-    cv.put(yx, yy, '\u{25cf}', YUZU);
-    cv.put(yx + 1, yy - 1, ',', RIND);
-    let rx = (pl.cx() + pl.rx() * 0.35 - 0.8 * bob).round() as i32;
-    cv.text(rx, yy + 1, "\\_/", RIND);
-    // steam wisps over the water, thicker while the capybara soaks
-    let n = 4 + (8.0 * sink) as i32;
-    for i in 0..n {
-        let k = hash(i, 77);
-        let speed = 0.5 + (k % 7) as f32 * 0.08;
-        let u = (t * speed * 0.25 + (k % 100) as f32 / 100.0) % 1.0;
-        let x0 = pl.x0 as f32 + 2.0 + (k % (pl.x1 - pl.x0 - 3).max(1) as u32) as f32;
-        let x = x0 + (u * 6.0 + i as f32).sin() * 1.2;
-        let y = pl.top as f32 + 1.0 - u * (pl.top as f32 - 1.0).min(7.0);
-        let ch = if u < 0.5 { '~' } else { '\u{b0}' };
-        cv.put(
-            x.round() as i32,
-            y.round() as i32,
-            ch,
-            lerp(STEAM, WATER, u),
-        );
-    }
-    // reeds at both ends of the pool
-    let tall = ((hi as f32) * 0.32).round() as i32;
-    for (i, (x, base)) in [
-        (pl.x0, pl.top + 1),
-        (pl.x0 + 2, pl.top + 2),
-        (pl.x1 - 2, pl.bot - 1),
-        (pl.x1, pl.bot - 2),
-        (pl.x1 + 2, pl.bot),
-    ]
-    .into_iter()
-    .enumerate()
+    draw_rim(cv, &pl, ring);
+    // one bright glint of sky on the water
+    let (gx, gy) = (
+        (pl.cx() - pl.rx() * 0.45).round() as i32,
+        pl.top + ((pl.bot - pl.top) / 3).max(1),
+    );
+    cv.put(gx, gy, g(cv, '\u{2588}', '*'), GLINT);
+    // three slow ripples, each sliding a cell every second or so
+    for (i, (fx, fy)) in [(0.30, 0.45), (0.62, 0.30), (0.50, 0.75)]
+        .into_iter()
+        .enumerate()
     {
-        let hgt = tall - (i as i32 % 3);
-        let sway = ((t * 0.9 + i as f32).sin() * 1.2).round() as i32;
+        let span = 4;
+        let k = ((t * 0.8) as i32 + i as i32 * 3).rem_euclid(span * 2);
+        let dx = if k < span { k } else { 2 * span - k } - span / 2;
+        let x = pl.x0 + ((pl.x1 - pl.x0) as f32 * fx).round() as i32 + dx;
+        let y = pl.top + ((pl.bot - pl.top) as f32 * fy).round() as i32;
+        if pl.contains(x, y) {
+            cv.put(x, y, '~', RIPPLE);
+        }
+    }
+    // three yuzu bobbing on the water, drifting a cell now and then; while the
+    // capybara soaks one of them floats beside its nose
+    for (i, (fx, fy)) in yuzu_spots(app).into_iter().enumerate() {
+        let drift = ((t * 0.35 + i as f32 * 2.1).sin() * 1.2).round() as i32;
+        let x = fx + if i == 0 && sink > 0.5 { 0 } else { drift };
+        if pl.contains(x, fy) {
+            cv.put(x, fy, 'o', if i == 1 { YUZU_O } else { YUZU });
+        }
+    }
+    // thin steam wisps rising off the water a row at a time and fading 3-4 rows up;
+    // their phases are spread so one is always in the air, more while it soaks
+    let n = 3 + (3.0 * sink).round() as i32;
+    for i in 0..n {
+        let x0 = pl.x0
+            + 3
+            + ((pl.x1 - pl.x0 - 6) as f32 * (i as f32 + 0.5) / n as f32) as i32
+            + (hash(i, 5) % 3) as i32
+            - 1;
+        let step = (t / 0.8) as i32 + i * 2 + i / 3;
+        let k = step.rem_euclid(6);
+        if k > 3 {
+            continue;
+        }
+        let base = pl.top - 1;
+        let fade = |k: i32| lerp(STEAM, (0x40, 0x48, 0x52), k as f32 / 4.0);
+        // a little s-curve: ( then ) then ~ then '
+        let puff = [(0, '('), (1, ')'), (1, '~'), (2, '\'')];
+        for j in 0..=k.min(1) {
+            let kk = k - j;
+            let (dx, ch) = puff[kk as usize];
+            cv.put(x0 + dx, base - kk, ch, fade(kk + j));
+        }
+    }
+    // two reeds standing behind the far rim
+    let tall = ((hi as f32) * 0.22).round() as i32;
+    for (i, x) in [pl.x0 + 1, pl.x0 + 3].into_iter().enumerate() {
+        let base = pl.top - 2;
+        let hgt = tall - i as i32;
+        let sway = ((t * 0.5 + i as f32).sin() * 1.2).round() as i32;
         for j in 0..hgt {
             let y = base - j;
-            let top = j >= hgt - 2;
-            let xx = x + if j > hgt / 2 { sway } else { 0 };
-            let ch = if top && i % 2 == 0 {
-                '\u{2588}'
-            } else if j > hgt / 2 && sway != 0 {
-                if sway > 0 { '/' } else { '\\' }
+            let bend = j > hgt / 2 && sway != 0;
+            let xx = x + if bend { sway } else { 0 };
+            let (ch, c) = if bend {
+                (if sway > 0 { '/' } else { '\\' }, REED)
             } else {
-                '|'
+                ('|', REED)
             };
-            cv.put(xx, y, ch, if ch == '\u{2588}' { CATTAIL } else { REED });
+            cv.put(xx, y, ch, c);
         }
     }
 }
 
+/// Where the three yuzu float: (column, row). The first one sits by the soaking
+/// capybara's nose.
+pub fn yuzu_spots(app: &App) -> [(i32, i32); 3] {
+    let pl = pool(app.w, app.h);
+    let at = |fx: f32, fy: f32| {
+        (
+            pl.x0 + ((pl.x1 - pl.x0) as f32 * fx).round() as i32,
+            pl.top + ((pl.bot - pl.top) as f32 * fy).round() as i32,
+        )
+    };
+    let mut s = [at(0.20, 0.60), at(0.45, 0.50), at(0.75, 0.62)];
+    if app.kind == Kind::Capybara && app.capy.sink > 0.5 {
+        let body = app.host_body();
+        let (r, _) = rig(&body, app.w, app.h);
+        let head = head_of(&body);
+        let (nx, _) = r.xy_of(head.at(head.len, 0.0));
+        let line = soak_line(&pl);
+        let f = (r.f * head.dir).signum() as i32;
+        s[0] = (nx + 2 * f, line);
+    }
+    s
+}
+
+/// The row the soaking capybara's water line sits on (the eyes and nose just above it).
+pub fn soak_line(pl: &Pool) -> i32 {
+    (pl.cy().round() as i32).max(pl.top + 2)
+}
+
+/// A ring of rounded grey stones around the pool: `(__)` along the near and far rims,
+/// `(` and `)` up the ends, and one flat rock on the bank side.
+fn draw_rim(cv: &mut Canvas, pl: &Pool, ring: f32) {
+    for y in pl.top - 2..=pl.bot + 2 {
+        let cells: Vec<i32> = (pl.x0 - 3..=pl.x1 + 3)
+            .filter(|&x| {
+                let d = pl.d(x, y);
+                d > 1.0 && d <= ring
+            })
+            .collect();
+        // split the row into runs, each a stone (or a few)
+        let mut runs: Vec<(i32, i32)> = vec![];
+        for &x in &cells {
+            match runs.last_mut() {
+                Some((_, e)) if *e == x - 1 => *e = x,
+                _ => runs.push((x, x)),
+            }
+        }
+        for (a, b) in runs {
+            let left = (a as f32) < pl.cx();
+            if b - a < 2 {
+                for x in a..=b {
+                    let ch = if left { '(' } else { ')' };
+                    cv.put(
+                        x,
+                        y,
+                        ch,
+                        if hash(x, y).is_multiple_of(2) {
+                            STONE
+                        } else {
+                            STONE_D
+                        },
+                    );
+                }
+                continue;
+            }
+            // stones 3 to 5 cells long
+            let mut x = a;
+            let mut n = 0;
+            while x <= b {
+                let len = (3 + (hash(x, y * 3) % 3) as i32).min(b - x + 1);
+                let c = if n % 2 == 0 { STONE } else { STONE_D };
+                for k in 0..len {
+                    let ch = if len == 1 {
+                        'o'
+                    } else if k == 0 {
+                        '('
+                    } else if k == len - 1 {
+                        ')'
+                    } else {
+                        '_'
+                    };
+                    cv.put(x + k, y, ch, c);
+                }
+                x += len;
+                n += 1;
+            }
+        }
+    }
+    // the flat rock on the bank side, where the capybara climbs in
+    let y = (pl.cy() + pl.ry() * 0.55).round() as i32;
+    let x = pl.x1 - 1;
+    for dx in 0..6 {
+        cv.put(x + dx, y, g(cv, '\u{2584}', '='), STONE);
+    }
+}
+
+// ------------------------------------------------------------ body rig
 // ------------------------------------------------------------ body rig
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -995,10 +1103,9 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                 if pool.is_some_and(|pl| !pl.contains(nx, y as i32)) {
                     continue;
                 }
-                let ripple = y as i32 == cl && (nx + (body.t * 3.0) as i32) % 3 == 0;
                 cv.cells[i] = Cell {
-                    ch: if ripple { '~' } else { '\u{2591}' },
-                    fg: Some(if ripple { RIPPLE } else { WATER }),
+                    ch: g(cv, '\u{2588}', ' '),
+                    fg: Some(WATER),
                 };
                 continue;
             }
@@ -1020,6 +1127,28 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     }
     if let Some(st) = p.bird {
         draw_bird(cv, body, &r, st);
+    }
+    // fresh out of the water: a few drops fall off the chin and belly
+    if p.drip > 0.0 && p.sink == 0.0 {
+        let head = head_of(body);
+        let (cx, _) = r.xy_of(head.at(head.len * 0.4, 0.0));
+        let (bx, _) = r.xy_of((0.0, 0.0));
+        let (rx, _) = r.xy_of((-0.30, 0.0));
+        let k = ((DRIP_SECS - p.drip) * 5.0) as i32;
+        for (i, x) in [cx, bx, rx].into_iter().enumerate() {
+            if x < 0 || x as usize >= cv.w {
+                continue;
+            }
+            let col = |y: usize| y * cv.w + x as usize;
+            // the lowest cell of the capybara in this column
+            let Some(bot) = (0..cv.h).rev().find(|&y| cv.owner[col(y)] == id) else {
+                continue;
+            };
+            let yy = bot as i32 + 1 + (k + i as i32).rem_euclid(3);
+            if (yy as usize) < cv.h {
+                cv.put(x, yy, '.', DRIP);
+            }
+        }
     }
     let _ = hh;
 }
