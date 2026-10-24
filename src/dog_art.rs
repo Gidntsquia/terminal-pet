@@ -726,7 +726,8 @@ fn sit_rig<'a>(body: &Body, w: u16, h: u16) -> Rig<'a> {
     r.f = 1.0;
     r.hru = (0.42 * ww).max(4.0);
     r.hrv = 0.18 * hh;
-    r.hu = p.tilt * 0.04 * ww;
+    // the head turns toward a scritching hand
+    r.hu = p.tilt * 0.04 * ww + body.dir * body.touch * 0.12 * ww;
     r.hv = 0.745 * hh + p.look_up * 0.03 * hh - p.tilt.abs() * 0.5;
     r.ox = body.cx as f32 + body.dx;
     r.oy = (feet - 1) as f32 + body.dy;
@@ -2322,12 +2323,20 @@ pub fn draw_dog_into(cv: &mut Canvas, body: &Body, _mono: bool, id: u8, w: u16, 
     // walking into the house hides the body behind its walls and roof; asleep inside,
     // only what the door frames shows
     let hide = false;
+    // a scritch leans the whole dog toward the hand, sheared about its feet as the cat is
+    let feet = (ground(w, h).0 - 1) as f32 + body.dy;
     for y in 0..sc.h {
+        let sh = ((y as f32 - feet) * body.lean).round() as i32;
         for x in 0..sc.w {
             let c = sc.cells[y * sc.w + x];
             if c.fg.is_none() {
                 continue;
             }
+            let nx = x as i32 + sh;
+            if nx < 0 || nx as usize >= cv.w {
+                continue;
+            }
+            let x = nx as usize;
             // walking into the house: the body vanishes behind its walls and roof
             // (the open sky beside the roof still shows the dog)
             let (xi, yi) = (x as i32, y as i32);

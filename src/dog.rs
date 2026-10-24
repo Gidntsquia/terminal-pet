@@ -219,6 +219,8 @@ pub const HOLE_STAY: f32 = 6.0;
 pub const HOLE_FILL: f32 = 1.5;
 /// Seconds the dog chases a toy mouse.
 pub const CHASE_T: f32 = 2.4;
+/// Shear (columns per row above the feet) of a scritched dog at full lean, like the cat's.
+pub const DRAG_LEAN: f32 = 0.25;
 
 /// Seconds the head takes to turn from the side view to the front face after stopping.
 pub const TURN_T: f32 = 0.25;
@@ -1087,7 +1089,12 @@ impl App {
             // eyes stay open (the seated eye with its shine) through the whole roll-over
             closed: (self.eyes_closed() && pose.roll == 0.0) || pose.inside,
             blink: self.blinking(),
-            lean: 0.0,
+            // a scritch leans the dog toward the hand (the roll and the nap stay upright)
+            lean: if pose.roll == 0.0 && !pose.inside {
+                -DRAG_LEAN * self.lean_dir() * ease(self.touch.touch)
+            } else {
+                0.0
+            },
             food_x: g.cx as f32 + dx,
             t: self.t,
             touch: ease(self.touch.touch),
@@ -1095,10 +1102,15 @@ impl App {
             ruffle: self.touch.ruffle_k(),
             ruffle_at: self.touch.ruffle_at,
             head_dy: self.touch.dy(),
-            dir: self.touch.dir,
+            dir: self.lean_dir(),
             splat: self.splat,
             ..Body::default()
         }
+    }
+
+    /// -1..1: which way a scritch leans the dog; a hand a little off center is a full lean.
+    fn lean_dir(&self) -> f32 {
+        (self.touch.dir * 3.0).clamp(-1.0, 1.0)
     }
 
     pub(crate) fn dog_msg(k: Key) -> &'static str {
@@ -2158,6 +2170,65 @@ mod tests {
             }
         }
         assert_eq!(seen.len(), ROLL_POSES.len());
+    }
+
+    #[test]
+    fn a_scritch_leans_the_dog_toward_the_hand() {
+        use crate::app::Ptr;
+        // mean column of the dog's cells in its top third, and its feet row
+        fn top_mid(cv: &crate::art::Canvas, w: usize) -> (f32, usize) {
+            let rows: Vec<usize> = (0..cv.owner.len() / w)
+                .filter(|&y| (0..w).any(|x| cv.owner[y * w + x] == 0))
+                .collect();
+            let (y0, y1) = (rows[0], *rows.last().unwrap());
+            let top = y0 + (y1 - y0) / 3;
+            let (mut n, mut sx) = (0.0, 0.0);
+            for y in y0..=top {
+                for x in 0..w {
+                    if cv.owner[y * w + x] == 0 {
+                        n += 1.0;
+                        sx += x as f32;
+                    }
+                }
+            }
+            (sx / n, y1)
+        }
+        for (w, h) in [(86u16, 22u16), (120, 40)] {
+            let mut base = dog(w, h, 5);
+            base.state = State::Idle;
+            let cv = crate::art::render(&base, false);
+            let (mid0, feet0) = top_mid(&cv, w as usize);
+            for side in [-1.0f32, 1.0] {
+                let mut a = dog(w, h, 5);
+                a.state = State::Idle;
+                let cv = crate::art::render(&a, false);
+                a.set_hit(cv.owner.clone());
+                let g = a.geo();
+                let cx = g.cx as f32 + a.offset().0;
+                // a hand on the dog's chest, off to one side
+                let row = (feet0 - 3) as u16;
+                let col = (0..w)
+                    .filter(|&x| cv.owner[row as usize * w as usize + x as usize] == 0)
+                    .min_by_key(|&x| ((x as f32 - (cx + side * 0.25 * g.maxw)).abs() * 10.0) as i32)
+                    .unwrap();
+                a.pointer(Ptr::Down, col, row);
+                for i in 0..24 {
+                    a.pointer(Ptr::Drag, col + (i % 2), row);
+                    a.update(1.0 / 16.0);
+                    a.state = State::Idle;
+                }
+                let p = a.dog_pose();
+                assert!(p.seated() && p.roll == 0.0);
+                let cv = crate::art::render(&a, false);
+                let (mid, feet) = top_mid(&cv, w as usize);
+                assert_eq!(feet, feet0, "{w}x{h}: feet stay planted");
+                assert!(
+                    (mid - mid0) * side >= 2.0,
+                    "{w}x{h} side {side}: head moved {:.1} cols (from {mid0:.1})",
+                    mid - mid0
+                );
+            }
+        }
     }
 
     #[test]
