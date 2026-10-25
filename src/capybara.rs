@@ -1003,9 +1003,10 @@ mod tests {
                 (0.70..=0.81).contains(&frac),
                 "{w}x{h}: {hgt} rows is {frac} of the pane"
             );
+            // the photo's proportions: about 2.1 cells across per row of height
             let k = (r - l + 1) as f32 / hgt as f32;
             assert!(
-                (2.8..=3.3).contains(&k),
+                (1.9..=2.4).contains(&k),
                 "{w}x{h}: {}x{hgt} cells, ratio {k}",
                 r - l + 1
             );
@@ -1026,6 +1027,60 @@ mod tests {
             let cv = frame(&a);
             let hint = &text(&cv).lines().nth(h as usize - 1).unwrap().to_string();
             assert!(hint.contains("[f] melon"), "{w}x{h}: {hint}");
+        }
+    }
+
+    #[test]
+    fn seated_head_is_rounded_with_the_nose_in_front_and_dark_features() {
+        for (w, h) in [(96, 22), (86, 22), (60, 20), (120, 40)] {
+            let mut a = capy(w, h, 2);
+            run(&mut a, 0.3);
+            a.next_idle = 1e9;
+            let cv = frame(&a);
+            let c = capy_cells(&a);
+            let top = c.iter().map(|p| p.1).min().unwrap();
+            // leftmost body cell of each row (the capybara faces left at rest)
+            let front = |y: i32| c.iter().filter(|p| p.1 == y).map(|p| p.0).min();
+            let fg = |x: i32, y: i32| cv.cells[y as usize * cv.w + x as usize].fg;
+            let find = |col: Rgb| -> Vec<(i32, i32)> {
+                c.iter()
+                    .copied()
+                    .filter(|&(x, y)| fg(x, y) == Some(col))
+                    .collect()
+            };
+            let nose = find(art::NOSE);
+            let eye = find(art::EYE);
+            assert!(!nose.is_empty(), "{w}x{h}: no nostril cell");
+            assert!(!eye.is_empty(), "{w}x{h}: no dark eye cell");
+            let (nx, ny) = nose[0];
+            let head_rows = (top..ny + (ny - top)).collect::<Vec<_>>();
+            let tip = head_rows.iter().filter_map(|&y| front(y)).min().unwrap();
+            let profile: Vec<_> = head_rows.iter().map(|&y| front(y)).collect();
+            // the nose is on the front-most column, and nothing below it juts further out
+            assert!(
+                nx - tip <= 1,
+                "{w}x{h}: nose at {nx}, front {tip}: {profile:?}"
+            );
+            for y in ny..ny + (ny - top) {
+                assert!(front(y).unwrap() >= tip, "{w}x{h}: chin ahead of the nose");
+            }
+            // no 90-degree corner: the forehead slopes back from the nose to the crown
+            let crown = front(top).unwrap();
+            assert!(crown - tip >= 3, "{w}x{h}: square head {profile:?}");
+            for y in top + 1..=ny {
+                assert!(
+                    front(y).unwrap() <= front(y - 1).unwrap(),
+                    "{w}x{h}: forehead steps forward at row {y}: {profile:?}"
+                );
+            }
+            // the ear inside is a dark cell near the crown, behind the eye
+            let (ex, _) = eye[0];
+            let dark = c
+                .iter()
+                .filter(|&&(x, y)| x > ex && y <= top + 2)
+                .filter_map(|&(x, y)| fg(x, y))
+                .any(|f| (f.0 as u32 + f.1 as u32 + f.2 as u32) < 3 * 0x50);
+            assert!(dark, "{w}x{h}: no dark ear cell behind the eye");
         }
     }
 

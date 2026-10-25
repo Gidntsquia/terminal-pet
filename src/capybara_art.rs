@@ -1,6 +1,6 @@
 //! Capybara and riverbank drawing (step 4 of the wiki's Adding-a-pet.md: `src/<pet>_art.rs`).
-//! The capybara is one hand-drawn seated side view (`SPRITE`, a cell template) scaled to
-//! the pane by nearest neighbour; every pose is a small edit of it.
+//! The capybara is a seated side view traced from a photo (`SEATED`, a pixel template made
+//! by `scripts/trace_capy.py`) drawn with sextants at 2 x 3 pixels per cell.
 use crate::app::{App, Kind};
 use crate::art::{Body, Canvas, Cell, Geo, Rgb, lerp};
 use crate::capybara::{CapyPose, Extra, ROLL_POSES, RollPose, VARIANTS, Variant};
@@ -27,7 +27,7 @@ const SEED: Rgb = (0x20, 0x18, 0x18);
 const SUN: Rgb = (0xF8, 0xD0, 0x50);
 const CLOUD: Rgb = (0xC8, 0xD0, 0xE0);
 pub const NOSE: Rgb = (0x2C, 0x1C, 0x14);
-const EYE: Rgb = (0x1A, 0x10, 0x0A);
+pub const EYE: Rgb = (0x1A, 0x10, 0x0A);
 const FLUSH: Rgb = (0xF0, 0x70, 0x80);
 const ZZZ: Rgb = (0xB0, 0xC0, 0xF0);
 const BIRD: Rgb = (0x58, 0x88, 0xD8);
@@ -63,13 +63,13 @@ pub fn feet_row(w: u16, h: u16) -> i32 {
 /// it is at least as tall as the cat and about 70-81% of the pane.
 /// On a narrow pane it is capped so the bank right of the smallest pool still holds it.
 pub fn capy_h(w: u16, h: u16, scale: f32) -> f32 {
-    let fit = (w as f32 - 16.0) * BODY_ROWS / SW as f32;
+    let fit = (w as f32 - 16.0) * TH as f32 / (2.0 * TW as f32);
     crate::dog_art::seat_dims(w, h, scale).1.min(fit * scale)
 }
 
 /// Columns the seated capybara reaches (behind, in front) of its centre at height `hh`.
 pub fn reach(_w: u16, _h: u16, hh: f32) -> (f32, f32) {
-    let half = (SW as f32 * unit(hh.max(4.0))).round() / 2.0 + 1.0;
+    let half = (TW as f32 * 2.0 * hh.max(4.0) / TH as f32).round() / 2.0 + 1.0;
     (half, half)
 }
 
@@ -161,8 +161,8 @@ pub fn home_x(w: u16, h: u16, scale: f32) -> f32 {
 /// Column the capybara sits at in the hot spring: its head over the middle of the pool.
 pub fn soak_x(w: u16, h: u16, scale: f32) -> f32 {
     let hh = capy_h(w, h, scale).max(4.0);
-    let s = unit(hh);
-    let width = (SW as f32 * s).round();
+    let s = 2.0 * hh / TH as f32;
+    let width = (TW as f32 * s).round();
     pool(w, h).cx() + width / 2.0 - HEAD_LEN as f32 * s / 2.0
 }
 
@@ -407,84 +407,170 @@ fn draw_rim(cv: &mut Canvas, pl: &Pool, ring: f32) {
 
 // ------------------------------------------------------------ the sprite
 
-/// The seated capybara as a hand-drawn template, facing left (snout in column 0), one
-/// character per half cell at 1x (two template rows per screen row, so its pixels are square
-/// and the outline can curve through `▀`/`▄` half blocks): `B` back fur, `d`/`e` the dithered edge between the back
-/// and belly tones, `L` belly, `C` the chin strip, `H` the tucked hind leg (haunch), `h` the
-/// dithered rim around it, `F` feet. The eye, its highlight, the nostril and the ear are single
-/// cells laid on top (`EYE_AT` and friends, in screen rows), so they stay one cell at every
-/// size. Screen row 0 is the ear's row. Every pose is a small edit of this drawing.
-const SPRITE: [&str; 32] = [
-    ".................................................",
-    ".................................................",
-    ".................................................",
-    "BBBBBBBBBBBB.....................................",
-    "BBBBBBBBBBBBBB...................................",
-    "BBBBBBBBBBBBBBB..................................",
-    "BBBBBBBBBBBBBBBB.................BBBBBBB.........",
-    "BBBBBBBBBBBBBBBBBBB..........BBBBBBBBBBBBBB......",
-    "BBBBBBBBBBBBBBBBBBBBBBB....BBBBBBBBBBBBBBBBB.....",
-    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB...",
-    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB...",
-    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB..",
-    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.",
-    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.",
-    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.",
-    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.",
-    "CCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
-    "CCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
-    "...........ddddddddddddddddddddddddddddddddddddd.",
-    "...........dddddddddddddddddddddddddhhhddddddddd.",
-    "...........eeeeeeeeeeeeeeeeeeeeeehhhhhhhhheeeeee.",
-    "............eeeeeeeeeeeeeeeeeeeehhhHHHHHhhheeeee.",
-    "............LLLLLLLLLLLLLLLLLLLhhhHHHHHHHhhhLLL..",
-    "............LLLLLLLLLLLLLLLLLLLhhHHHHHHHHHhhLLL..",
-    "............LLLLLLLLLLLLLLLLLLLhHHHHHHHHHHHhLL...",
-    "............LLLLLLLLLLLLLLLLLLLhHHHHHHHHHHHhLL...",
-    "............LL..LL......LLLLLLLhhHHHHHHHHHhhL....",
-    "............LL..LL.......LLLLLLhhhHHHHHHHhhh.....",
-    "............LL..LL.........LLLLLhhhHHHHHhhh......",
-    "............LL..LL..........LLLLLhhhhhhhhh.......",
-    "............FF..FF........FFFFFFLLLLLLLLL........",
-    "............FF..FF........FFFFFFLLLLLLLL.........",
+// SOURCES (one photo per template, traced by `python3 -I scripts/trace_capy.py <name> PHOTO`):
+// SEATED: https://commons.wikimedia.org/wiki/File:Capybara_Sitting_Sideways_(18114724916).jpg
+//         (Eric Kilby, CC BY-SA 2.0)
+
+/// The seated capybara traced from a photo, facing left (snout in column 0): square
+/// "pixels", `TH` of them from the ear tip to the feet, each one fur tone band `0`-`9` (dark
+/// to light) or `.` for none. The renderer samples it at 2 x 3 pixels per terminal cell and
+/// draws each cell as a Unicode sextant (or a half block / ASCII fallback) in one of the
+/// look's five fur tones, dithering between them.
+const SEATED: [&str; 90] = [
+    "...............................2111................................................................",
+    "..............................22222233.............................................................",
+    ".........................2222222333333.............................................................",
+    "....................2222222223333333333............................................................",
+    "...................222222222333334433322...........................................................",
+    "...............222222222222233334444332211.........................................................",
+    "...........44333332222222223333444443222111........................................................",
+    ".......766555444433222222223344444433222111........................................................",
+    ".....887776655554433222222233444444332211111.......................................................",
+    "...888888877666555433222223343334443322111111......................................................",
+    "..88889888887766655433223334433334433222111111.....................................................",
+    ".7788899999888776654433333443333333332221111111....................................................",
+    "66677899999988777665544444433333333333222111111....................................................",
+    "556677889998877776666555544333233333332222111111...................................................",
+    "5555667888887776666666665543322233333332222111111..................................................",
+    "45555677888776666677766654332222233333322222211111.................................................",
+    "445556677777666666776665543322222333333222222211112................................................",
+    "5555566777766666677766655433222223333332222222222222...............................................",
+    "55566667777666667777666554332222333333332222222222222..............................................",
+    ".66667777776666777776665544333333344443332222222222222.............................................",
+    ".7777777777777777777666555433333344444433322222222222222...........................................",
+    ".88887777777777777766666555443334445554433322222222222222..........................................",
+    ".8888877766666666666666665554444455555544333222222222222222........................................",
+    "..88877766665555555666666655544455555555443322222222222233322222...................................",
+    "...87776665554444455566666655555555666555443322222222333333333333333...............................",
+    "........555443333344556666655555566666655444333322333333333333333333344............................",
+    ".........44332222233456666665555566666655544433333333333433333333344444444.........................",
+    ".............2222223456676665555666666665555444444444444444444444444444444444......................",
+    "..............22222345677666656666666666655555555555555555555444444444444444444....................",
+    "................22234567766666666666666666665555555555555555555555555544444444444..................",
+    ".................23456677766666677776666666666666666666666665555555555554444444444.................",
+    "..................35567777766677777767777777777777776666666666666555555555555544444................",
+    "..................556777777777777777777777777888888777766666666666665555555555544444...............",
+    "..................6677787777777777777777888888888888777777676666666665555555555544444..............",
+    "..................67788887778887776677788888888888888877777777776666665555555555544443.............",
+    "...................788888888888776667778888899999988888877777777776666655555555555444333...........",
+    "..................7888888888887776667788889999999998888888888877777666655555555555444433...........",
+    "..................77888888888877766777888999999999998888888888887777666555555555554443333..........",
+    "..................778888888888777777778889999999999998888888888888776665555555555444433332.........",
+    "..................7777888888887777777888899999999999999988888888887776655555555544444333222........",
+    "...................7777888888887777778888899899999999999999998888887766555555444444433332222.......",
+    "...................77777788888888877788888888899999999999999999888877665555554444443333222222......",
+    "...................67777777888888887778888888889999999999999999988877666555554444433333222221......",
+    "....................67777778888888777788888888899999999999999999888776665555444443333322222111.....",
+    "....................66777778888888777777778888899999999999999999888776665555444433333222222111.....",
+    "....................666677788888877777777778888999999999999999998887766655554444333332222211111....",
+    "....................6666777788888777677777778889999999999999999988877766655544443333322222111111...",
+    ".....................666777777877766667777778889999999999999999988877776655544443333322221111111...",
+    ".....................6666777777776666666777788899999999999999998888877766655444443333222211111111..",
+    "......................666777767666666666677788899999999999999988888887776655544444333222211111111..",
+    "......................7766666666655556666677888999999999999998888888887766555544443332221111111111.",
+    ".......................766666555555555666677888999999999999888888888887766655555444332221111111100.",
+    "........................666655544444555566677888999999899888888888988887766655554433222111111000000",
+    "........................66655544444445555667788889999888888888888998888776666555443322211111000000.",
+    ".........................6655443333344455566788889999999888888889998888777666655443222211110000000.",
+    ".........................65544333333344455667788899999999988889998888877777666554332221111100000000",
+    "..........................5544333333334455566788999999999999999998888877777665544322211111000000000",
+    "..........................5544333223333445566788999999999999999998888777777665543322211111000000000",
+    "...........................544333333333445556789999999999999999998888777776655433222111110000000000",
+    "...........................544333333333444556789999999999999999998887777766554432222111110000000000",
+    "............................44433333333444556799999999999999999988877776665544322221111100000000000",
+    ".............................443333333444455689999999999999999998887766665544332221111110000000000.",
+    ".............................444433344444455789999999999999999988776666555433222221111100000000000.",
+    "..............................44444444444456789999999999999999887766655544332222211111100000000000.",
+    "...............................4444444444556789999999999999998877665554443322221111111000000000000.",
+    "...............................4444444444556789999999999999998776655544333222211111111000000000000.",
+    "................................334444445556789999999999999988766554443332222111111110000000000000.",
+    ".................................3344444455678999999999999998776554443332222111111111000000000000..",
+    "................................33333444455668999999999999988766554433322221111111110000000000000..",
+    ".................................333334444556789999999999998876655433322222111111110000000000000...",
+    ".................................333333344556788999888888888776554433222221111111100000000000000...",
+    "..................................33333344455678888888888877766554332222221111111100000000000000...",
+    "..................................3333334445.677777777666666665543332222211111111000000000000000...",
+    "..................................333334444...6666666655555555543332222221111111100000000000000....",
+    "..................................334444444...6665555554555444433222222221111111000000000000000....",
+    "..................................34444444....5555444433343333322222222211111111000000000000000....",
+    "...................................4444455.....544333333333322222222222211111111000000000000000....",
+    "...................................4445555.....433322222222222222222222211111111000000000000000....",
+    "...................................4444555.....332222222222222222222222211111111000000000000000....",
+    "...................................3444555.....222222111111111111122222111111111000000000000000....",
+    "...................................334445......22211111111111111112222111111111000000000000000.....",
+    "...................................333445.......1111111111111111112222111111111000000000000000.....",
+    "...................................333445.......1111100011111111112221111111111000000000000000.....",
+    "...................................334445........00000000111111111111111111111100000000000000......",
+    "...................................334455........00000000011111111111111111111000000000000000......",
+    "..................................334445.........0000000001111111111111111111000000000000000.......",
+    "..................................344455.........0000000000111111111111111111000000000000000.......",
+    "................................33344555..........0000000001111111111111111100000000000000.........",
+    "................................3344455................0001111111111111111110000000000000..........",
+    "..................................................................1111111111000000000..............",
 ];
-/// Template width (cells at 1x) and height (screen rows at 1x; `SHP` template rows).
-pub const SW: i32 = 49;
-pub const SH: i32 = 16;
-const SHP: i32 = 2 * SH;
-/// Template rows from the head's top to the feet (the ear sits above them).
-const BODY_ROWS: f32 = 14.5;
+const SEATED_EYE: (i32, i32) = (22, 9);
+const SEATED_NOSTRIL: (i32, i32) = (1, 14);
+const SEATED_EAR: (i32, i32) = (33, 6);
 
-/// Cells per template column for a capybara whose head-to-feet height is `hh` rows.
-fn unit(hh: f32) -> f32 {
-    hh / BODY_ROWS
-}
-/// The head: template columns `0..HEAD_LEN`, screen rows 1 to `JAW`.
-pub const HEAD_LEN: i32 = 16;
-pub const JAW: i32 = 8;
-const EYE_AT: (i32, i32) = (6, 2);
-const EAR_AT: (i32, i32) = (11, 0);
-const NOSTRIL_AT: (i32, i32) = (0, 1);
-const CHEEK_AT: (i32, i32) = (10, 5);
+/// Template width and height (pixels).
+pub const TW: i32 = SEATED[0].len() as i32;
+pub const TH: i32 = SEATED.len() as i32;
+/// The head: template columns `0..HEAD_LEN`, rows down to `JAW`.
+pub const HEAD_LEN: i32 = 40;
+pub const JAW: i32 = 27;
+/// Face features (template pixels, from the photo): eye, nostril, the dark inside of the
+/// ear, the cheek and the mouth corner.
+const EYE_AT: (i32, i32) = SEATED_EYE;
+const NOSTRIL_AT: (i32, i32) = SEATED_NOSTRIL;
+const EAR_AT: (i32, i32) = SEATED_EAR;
+const CHEEK_AT: (i32, i32) = (12, 19);
+const MOUTH_AT: (i32, i32) = (4, 24);
 /// Template columns of the back that rise when it breathes in.
-const BACK: (i32, i32) = (16, 44);
+const BACK: (i32, i32) = (48, 90);
 /// Top of the rump, where the bird perches.
-const RUMP_AT: (i32, i32) = (37, 2);
-/// The two front legs (template columns) and the row they start on.
-const LEG_A: (i32, i32) = (12, 13);
-const LEG_B: (i32, i32) = (16, 17);
-const LEG_ROW: i32 = 13;
+const RUMP_AT: (i32, i32) = (75, 27);
+/// The front leg and the hind foot (template columns) and the row they start on.
+const LEG_A: (i32, i32) = (31, 42);
+const LEG_B: (i32, i32) = (46, 62);
+const LEG_ROW: i32 = 72;
 
-/// Template character at column `u`, half-row `v` (0..SHP).
+/// Template pixel at column `u`, row `v`: `b'.'` or a tone band `b'0'..=b'9'`.
 fn tmpl(u: i32, v: i32) -> u8 {
-    if !(0..SW).contains(&u) || !(0..SHP).contains(&v) {
+    if !(0..TW).contains(&u) || !(0..TH).contains(&v) {
         return b'.';
     }
-    SPRITE[v as usize].as_bytes()[u as usize]
+    SEATED[v as usize].as_bytes()[u as usize]
 }
 
-fn is_head(u: i32, v: i32) -> bool {
-    u < HEAD_LEN && v <= JAW
+/// How cells are drawn: sextants (2 x 3 pixels per cell, the default), half blocks
+/// (`TERM_PET_BLOCKS=half`, for fonts without sextants) or ASCII (`--ascii`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Blocks {
+    Sextant,
+    Half,
+}
+
+pub fn blocks() -> Blocks {
+    static B: std::sync::OnceLock<Blocks> = std::sync::OnceLock::new();
+    *B.get_or_init(|| match std::env::var("TERM_PET_BLOCKS").as_deref() {
+        Ok("half") => Blocks::Half,
+        _ => Blocks::Sextant,
+    })
+}
+
+/// The sextant for filled pixels `bits` (bit 0 top left, bit 1 top right, ... bit 5
+/// bottom right), using `▌`, `▐` and `█` where Unicode has no sextant.
+pub fn sextant(bits: u8) -> char {
+    match bits {
+        0 => ' ',
+        21 => '\u{258C}',
+        42 => '\u{2590}',
+        63 => '\u{2588}',
+        n => {
+            let k = n as u32 - 1 - (n > 21) as u32 - (n > 42) as u32;
+            char::from_u32(0x1FB00 + k).unwrap_or('\u{2588}')
+        }
+    }
 }
 
 /// What the body is doing, from the pose: the roll-over squashes, tilts and flips the
@@ -531,23 +617,25 @@ pub fn variant(i: usize) -> &'static Variant {
 pub struct Sprite {
     /// +1 snout on the right, -1 snout on the left.
     pub f: i32,
-    /// Column of the snout's front edge (template column 0).
-    sx: i32,
-    /// The ground row (template row `SH - 1`).
+    /// Screen x (continuous) of the snout's front edge.
+    x0: f32,
+    /// The ground row (the feet's row).
     pub gy: i32,
-    /// Cells per template cell.
-    s: f32,
+    /// Cells per template pixel across (rows per pixel are half that).
+    pub s: f32,
     /// Roll-over: vertical squash, tilt (template columns per row of height), legs up.
     ky: f32,
     shear: f32,
     flip: bool,
-    /// Head shift in template cells: forward (toward the snout) and down.
+    /// Head shift in template pixels: forward (toward the snout) and down.
     hf: i32,
     hd: i32,
-    /// Front legs stepping (template columns, opposite for the two legs).
+    /// Front leg and hind foot stepping (template pixels, opposite ways).
     step: i32,
-    /// Mouth open: the chin strip drops a row.
+    /// Mouth open (chewing, yawning).
     open: bool,
+    /// Breathing in: how many pixels the back rises.
+    lift: i32,
 }
 
 impl Sprite {
@@ -555,11 +643,11 @@ impl Sprite {
         let v = variant(body.breed);
         let p = &body.cpose;
         let hh = capy_h(w, h, body.scale * v.size).max(4.0);
-        let s = unit(hh);
+        let s = 2.0 * hh / TH as f32;
         let f = if p.face < 0.0 { -1 } else { 1 };
-        let width = (SW as f32 * s).round() as i32;
-        let cx = (body.cx as f32 + body.dx).round() as i32;
-        let sx = cx + f * (width / 2);
+        let width = TW as f32 * s;
+        let cx = (body.cx as f32 + body.dx).round() + 0.5;
+        let x0 = cx + f as f32 * (width / 2.0).round();
         let (sh, side) = shape(p);
         let (ky, shear, flip) = match sh {
             Shape::Loaf => (0.8, 0.0, false),
@@ -568,34 +656,37 @@ impl Sprite {
             _ => (1.0, 0.0, false),
         };
         let upright = matches!(sh, Shape::Sit | Shape::Stand);
+        // one pixel of the template in sextant rows: shifts move at least one of those
+        let px = (TH as f32 / (3.0 * hh)).ceil() as i32;
         let (mut hf, mut hd) = (0, 0);
         if upright {
             let look = p.look * f as f32;
             if p.head_down > 0.5 {
-                hd = 1;
+                hd = 3 * px;
             } else if p.chin > 0.5 {
                 // chin up, toward the scratching hand (forward for a `p` press)
-                hd = -1;
-                let hx = sx as f32 - f as f32 * HEAD_LEN as f32 * s / 2.0;
+                hd = -2 * px;
+                let hx = x0 - f as f32 * HEAD_LEN as f32 * s / 2.0;
                 hf = if body.touch > 0.05 && (body.touch_at.0 - hx) * (f as f32) < 0.0 {
-                    -1
+                    -2 * px
                 } else {
-                    1
+                    2 * px
                 };
             } else if look > 0.5 {
-                hf = 1;
+                hf = 2 * px;
             } else if look < -0.5 {
-                hf = -1;
+                hf = -2 * px;
             }
         }
         let step = match (p.walking, p.step.sin() >= 0.0) {
             (false, _) => 0,
-            (true, true) => 1,
-            (true, false) => -1,
+            (true, true) => 2 * px,
+            (true, false) => -2 * px,
         };
+        let lift = if upright && breath(body.t) { px } else { 0 };
         Sprite {
             f,
-            sx,
+            x0,
             gy: feet_row(w, h) + body.dy.round() as i32,
             s,
             ky,
@@ -605,23 +696,29 @@ impl Sprite {
             hd,
             step,
             open: upright && (p.jaw > 0.5 || p.yawn > 0.3),
+            lift,
         }
     }
 
-    /// The template character at (u, half-row v) after the pose edits.
+    /// Rows per template pixel (after the roll's squash).
+    fn rpp(&self) -> f32 {
+        self.s / 2.0 * self.ky
+    }
+
+    /// The template pixel at (u, v) after the pose edits.
     fn cell(&self, u: i32, v: i32) -> u8 {
         let moved = self.hf != 0 || self.hd != 0;
-        let (hu, hv) = (u + self.hf, v - 2 * self.hd);
-        if (0..HEAD_LEN).contains(&hu) {
-            if moved && hv / 2 <= JAW && tmpl(hu, hv) != b'.' {
+        if moved {
+            let (hu, hv) = (u + self.hf, v - self.hd);
+            if (0..HEAD_LEN - 6).contains(&hu) && hv <= JAW + 2 && tmpl(hu, hv) != b'.' {
                 return tmpl(hu, hv);
             }
-            // chewing or yawning: the chin strip drops, opening the mouth
-            if self.open && hv.div_euclid(2) == JAW + 1 && (1..=8).contains(&hu) {
-                return b'C';
+            // the head's old place is empty, except where the neck joins the shoulder
+            if u < HEAD_LEN - 6 && v <= JAW + 2 {
+                return b'.';
             }
         }
-        if v / 2 >= LEG_ROW && self.step != 0 {
+        if v >= LEG_ROW && self.step != 0 {
             let in_a = |x: i32| (LEG_A.0..=LEG_A.1).contains(&x);
             let in_b = |x: i32| (LEG_B.0..=LEG_B.1).contains(&x);
             if in_a(u - self.step) {
@@ -634,73 +731,111 @@ impl Sprite {
                 return b'.';
             }
         }
-        // a moved head leaves its old place empty, except where it joins the shoulder
-        if moved && is_head(u, v / 2) && (u < 10 || v < 8 || tmpl(u, v) == b'C') {
-            return b'.';
-        }
-        // a moved head pulls the top of the shoulder down with it, so no lone column of the
-        // old outline sticks up beside it
-        if moved && (HEAD_LEN - 6..HEAD_LEN + 10).contains(&u) {
-            let below = |d: i32| tmpl(u, v - d) == b'.';
-            if (u <= HEAD_LEN + 8 && v < 9) || v < 8 || (self.hd > 0 && below(2 * self.hd)) {
-                return b'.';
-            }
+        // breathing in: the back's top edge rises, most in the middle of the back
+        if self.lift > 0 && (BACK.0..=BACK.1).contains(&u) && v < 50 {
+            let k = (u - BACK.0) as f32 / (BACK.1 - BACK.0) as f32;
+            let d = (self.lift as f32 * 1.6 * (std::f32::consts::PI * k).sin()).round() as i32;
+            return tmpl(u, v + d.min(self.lift));
         }
         tmpl(u, v)
     }
 
-    /// Template column and half-row under the top (`lower` false) or bottom half of screen
-    /// cell (x, y).
-    fn uv(&self, x: i32, y: i32, lower: bool) -> (i32, i32) {
-        let hy = (self.gy - y) as f32 + if lower { 0.25 } else { 0.75 };
-        let mut hv = (hy / (self.s * self.ky * 0.5)).floor() as i32;
-        if self.flip {
-            hv = SHP - 1 - hv;
-        }
-        let d = ((self.sx - x) * self.f) as f32;
-        let u = ((d + 0.5) / self.s - self.shear * hv as f32 * 0.5).floor() as i32;
-        (u, SHP - 1 - hv)
+    /// Template pixel (u, v) under screen point (x, y) (continuous, cells).
+    fn uv(&self, x: f32, y: f32) -> (i32, i32) {
+        let vb = (self.gy as f32 + 1.0 - y) / self.rpp();
+        let v = if self.flip { vb } else { TH as f32 - vb };
+        let d = (self.x0 - x) * self.f as f32 / self.s;
+        let u = d - self.shear * vb;
+        (u.floor() as i32, v.floor() as i32)
     }
 
-    /// The pose-edited template character under each half of screen cell (x, y).
-    fn halves(&self, x: i32, y: i32) -> ((i32, i32, u8), (i32, i32, u8)) {
-        let (ut, vt) = self.uv(x, y, false);
-        let (ub, vb) = self.uv(x, y, true);
-        ((ut, vt, self.cell(ut, vt)), (ub, vb, self.cell(ub, vb)))
-    }
-
-    /// Screen cell of template cell (u, v).
+    /// Screen cell of template pixel (u, v).
     pub fn xy(&self, u: i32, v: i32) -> (i32, i32) {
-        let hv = SH - 1 - v;
-        let hvv = if self.flip { SH - 1 - hv } else { hv };
-        let hy = ((hvv as f32 + 0.5) * self.s * self.ky - 0.5).round() as i32;
-        let d = ((u as f32 + 0.5 + self.shear * hv as f32) * self.s - 0.5).round() as i32;
-        (self.sx - self.f * d, self.gy - hy)
+        let vb = if self.flip {
+            v as f32 + 0.5
+        } else {
+            TH as f32 - v as f32 - 0.5
+        };
+        let y = self.gy as f32 + 1.0 - vb * self.rpp();
+        let x = self.x0 - self.f as f32 * (u as f32 + 0.5 + self.shear * vb) * self.s;
+        (x.floor() as i32, y.floor() as i32)
     }
 
-    /// Screen cell of head cell (u, v), following the head's shift.
+    /// Screen cell of head pixel (u, v), following the head's shift.
     pub fn head_xy(&self, u: i32, v: i32) -> (i32, i32) {
         self.xy(u - self.hf, v + self.hd)
     }
 
     /// Columns and rows the sprite can cover (inclusive).
     pub fn bounds(&self) -> (i32, i32, i32, i32) {
-        let (a, _) = self.xy(-4, 0);
-        let (b, _) = self.xy(SW + 4, 0);
-        let lean = (self.shear.abs() * SH as f32 * self.s).ceil() as i32;
-        let top = self.gy - ((SH + 3) as f32 * self.s).ceil() as i32;
+        let (a, _) = self.xy(-8, 0);
+        let (b, _) = self.xy(TW + 8, 0);
+        let lean = (self.shear.abs() * TH as f32 * self.s).ceil() as i32;
+        let top = self.gy - ((TH + 12) as f32 * self.s / 2.0).ceil() as i32;
         (a.min(b) - lean, a.max(b) + lean, top, self.gy + 1)
     }
 
     fn upright(&self) -> bool {
         !self.flip && self.ky == 1.0
     }
+
+    /// Filled pixels of cell (x, y) as sextant bits, and the mean tone band (0..9) of the
+    /// fur in it, sampled 4 x 6 times.
+    fn sample(&self, x: i32, y: i32) -> (u8, Option<f32>) {
+        let mut bits = 0u8;
+        for j in 0..3 {
+            for i in 0..2 {
+                let (u, v) = self.uv(
+                    x as f32 + (i as f32 + 0.5) / 2.0,
+                    y as f32 + (j as f32 + 0.5) / 3.0,
+                );
+                if self.cell(u, v) != b'.' {
+                    bits |= 1 << (j * 2 + i);
+                }
+            }
+        }
+        if bits == 0 {
+            return (0, None);
+        }
+        let (mut sum, mut n) = (0.0, 0);
+        for j in 0..6 {
+            for i in 0..4 {
+                let (u, v) = self.uv(
+                    x as f32 + (i as f32 + 0.5) / 4.0,
+                    y as f32 + (j as f32 + 0.5) / 6.0,
+                );
+                let c = self.cell(u, v);
+                if c != b'.' {
+                    sum += (c - b'0') as f32;
+                    n += 1;
+                }
+            }
+        }
+        (bits, (n > 0).then(|| sum / n as f32))
+    }
+
+    /// Top and bottom halves of cell (x, y) filled, for the half-block fallback.
+    fn halves(&self, x: i32, y: i32) -> (bool, bool) {
+        let hit = |dy: f32| {
+            let (u, v) = self.uv(x as f32 + 0.5, y as f32 + dy);
+            self.cell(u, v) != b'.'
+        };
+        (hit(0.25), hit(0.75))
+    }
 }
 
 pub fn is_block(c: char) -> bool {
     matches!(
         c,
-        '\u{2588}' | '\u{2593}' | '\u{2592}' | '\u{2591}' | '\u{2580}' | '\u{2584}'
+        '\u{2588}'
+            | '\u{2593}'
+            | '\u{2592}'
+            | '\u{2591}'
+            | '\u{2580}'
+            | '\u{2584}'
+            | '\u{258C}'
+            | '\u{2590}'
+            | '\u{1FB00}'..='\u{1FB3B}'
     )
 }
 
@@ -724,13 +859,6 @@ fn breath(t: f32) -> bool {
     t.rem_euclid(3.2) < 0.8
 }
 
-fn ch_at(sc: &Canvas, x: i32, y: i32) -> char {
-    if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
-        return ' ';
-    }
-    sc.cells[y as usize * sc.w + x as usize].ch
-}
-
 /// The topmost painted cell in column `x` between rows `from` and `to`.
 fn top_in(sc: &Canvas, x: i32, from: i32, to: i32) -> Option<i32> {
     if x < 0 || x >= sc.w as i32 {
@@ -740,19 +868,45 @@ fn top_in(sc: &Canvas, x: i32, from: i32, to: i32) -> Option<i32> {
         .find(|&y| sc.cells[y as usize * sc.w + x as usize].fg.is_some())
 }
 
-/// A one-cell face feature at (x, y): drawn as `full` normally, or as the half block the
-/// outline already has there, so it never sticks out past the curve.
+/// Recolour body cell (x, y), keeping its glyph so the outline stays as traced; a cell
+/// outside the body gets `full`.
 fn put_feature(sc: &mut Canvas, x: i32, y: i32, full: char, col: Rgb) {
     if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
         return;
     }
-    let cur = sc.cells[y as usize * sc.w + x as usize].ch;
-    let ch = if full == '\u{2588}' && matches!(cur, '\u{2584}' | '\u{2580}') {
-        cur
+    let c = sc.cells[y as usize * sc.w + x as usize];
+    if c.fg.is_some() {
+        sc.cells[y as usize * sc.w + x as usize].fg = Some(col);
     } else {
-        full
+        sc.put(x, y, full, col);
+    }
+}
+
+/// The five fur tones of a look, dark to light: shadow, back, flank, belly, highlight.
+pub fn tones(coat: Rgb, v: &Variant) -> [Rgb; 5] {
+    [
+        shade(lerp(coat, v.dark, 0.6), -0.25),
+        lerp(coat, v.dark, 0.3),
+        coat,
+        lerp(coat, v.light, 0.55),
+        lerp(v.light, (0xFF, 0xF6, 0xE8), 0.3),
+    ]
+}
+
+/// Tone index (0..4) for a cell whose fur is band `m` (0..9): a band between two tones
+/// is a checkerboard of both, so the blends are dithered.
+fn tone_at(m: f32, x: i32, y: i32) -> usize {
+    let t = (m / 9.0 * 4.0).clamp(0.0, 4.0);
+    let lo = t.floor();
+    let fr = t - lo;
+    let up = if fr < 0.35 {
+        false
+    } else if fr > 0.65 {
+        true
+    } else {
+        (x + y).rem_euclid(2) == 0
     };
-    sc.put(x, y, ch, col);
+    (lo as usize + up as usize).min(4)
 }
 
 /// Paint the sprite for `body` on scratch canvas `sc`.
@@ -763,10 +917,9 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     // napping: the whole capybara dims a little
     let dim = 0.3 * p.flop;
     let night = (0x10, 0x10, 0x18);
-    let back_c = lerp(coat0, night, dim);
-    let belly_c = lerp(lerp(coat0, v.light, 0.5), night, dim);
-    let haunch_c = lerp(belly_c, (0xFF, 0xF0, 0xD8), 0.14);
-    let foot_c = lerp(lerp(v.dark, NOSE, 0.4), night, dim);
+    let tone = tones(coat0, v).map(|c| lerp(c, night, dim));
+    let back_c = tone[1];
+    let belly_c = tone[3];
     let dark_c = shade(lerp(back_c, v.dark, 0.7), -0.4);
     let speck = v.speck.map(|sp| {
         if sc.ascii || is_block(sp) {
@@ -776,68 +929,41 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         }
     });
     let fill = v.fill;
-    let dith = '\u{2593}';
+    let mode = blocks();
     let (x0, x1, y0, y1) = sp.bounds();
     for y in y0.max(0)..=y1.min(sc.h as i32 - 1) {
         for x in x0.max(0)..=x1.min(sc.w as i32 - 1) {
-            let ((ut, vt, ct), (ub, vb, cb)) = sp.halves(x, y);
-            if ct == b'.' && cb == b'.' {
+            let (bits, m) = sp.sample(x, y);
+            if bits == 0 {
                 continue;
             }
-            // a half-filled cell is a `▀`/`▄` half block on the curve of the outline
-            let half = match (ct == b'.', cb == b'.') {
-                (true, _) => Some(g(sc, '\u{2584}', fill)),
-                (_, true) => Some(g(sc, '\u{2580}', fill)),
-                _ => None,
-            };
-            let (u, vv, c) = if ct == b'.' {
-                (ub, vb, cb)
+            let col = tone[tone_at(m.unwrap_or(4.5), x, y)];
+            let full = bits == 63;
+            let ch = if sc.ascii {
+                if full { fill } else { '\u{2593}' }
             } else {
-                (ut, vt, ct)
-            };
-            let inner = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-                .iter()
-                .all(|&(a, b)| sp.cell(u + a, vv + 2 * b) != b'.');
-            let fur = |col: Rgb| match speck {
-                Some(s) if inner && hash(x, y).is_multiple_of(7) => (s, shade(col, -0.15)),
-                _ => (fill, col),
-            };
-            // the dithered edge between the tones: scattered, not a checkerboard
-            let k = hash(x * 5 + 11, y * 3 + 7) % 3;
-            let (ch, col) = match c {
-                b'B' => fur(back_c),
-                b'd' if k == 0 => (fill, belly_c),
-                b'd' if k == 1 => (fill, back_c),
-                b'd' => (dith, back_c),
-                b'e' if k == 0 => (dith, back_c),
-                b'e' => (fill, belly_c),
-                b'L' => fur(belly_c),
-                b'C' => (fill, belly_c),
-                b'H' => (fill, haunch_c),
-                b'h' => (dith, belly_c),
-                _ => ('\u{2588}', foot_c),
-            };
-            sc.put(x, y, half.unwrap_or(ch), col);
-        }
-    }
-    // breathing in: the back's top edge rises half a cell
-    if sp.upright() && breath(body.t) {
-        let (a, _) = sp.xy(BACK.0, 0);
-        let (b, _) = sp.xy(BACK.1, 0);
-        for x in a.min(b)..=a.max(b) {
-            if x < 0 || x >= sc.w as i32 {
-                continue;
-            }
-            let top = (y0.max(0)..=y1.min(sc.h as i32 - 1))
-                .find(|&y| sc.cells[y as usize * sc.w + x as usize].fg.is_some());
-            if let Some(t) = top {
-                let i = t as usize * sc.w + x as usize;
-                if sc.cells[i].ch == '\u{2584}' {
-                    sc.cells[i].ch = '\u{2588}';
-                } else {
-                    sc.put(x, t - 1, g(sc, '\u{2584}', '.'), back_c);
+                match mode {
+                    Blocks::Sextant if full => fill,
+                    Blocks::Sextant => sextant(bits),
+                    Blocks::Half => match sp.halves(x, y) {
+                        (true, true) => fill,
+                        (true, false) => '\u{2580}',
+                        (false, true) => '\u{2584}',
+                        // a sliver too thin for half blocks
+                        _ if bits & 0b001111 != 0 => '\u{2580}',
+                        _ => '\u{2584}',
+                    },
                 }
-            }
+            };
+            let inner = full
+                && [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                    .iter()
+                    .all(|&(a, b)| sp.sample(x + a, y + b).0 == 63);
+            let (ch, col) = match speck {
+                Some(s) if inner && hash(x, y).is_multiple_of(7) => (s, shade(col, -0.15)),
+                _ => (ch, col),
+            };
+            sc.put(x, y, ch, col);
         }
     }
     // grazing: a green sprig at the lowered snout
@@ -845,42 +971,26 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         let (x, y) = sp.head_xy(-1, JAW);
         sc.put(x, y, g(sc, '\u{2584}', ','), GRASS);
     }
-    // nostril (it twitches after a boop), on the top front corner of the snout
+    // nostril (it twitches after a boop), at the top front of the snout
     let wig = p.nose > 0.0 && ((body.t * 18.0) as i32) % 2 == 0;
-    let (nx, ny) = sp.head_xy(NOSTRIL_AT.0, NOSTRIL_AT.1);
-    let ny = if sp.flip {
-        ny
-    } else {
-        top_in(sc, nx, y0, ny).unwrap_or(ny)
-    };
-    let nch = if wig ^ sp.flip {
-        g(sc, '\u{2580}', '\'')
-    } else {
-        g(sc, '\u{2584}', '.')
-    };
-    sc.put(nx, ny, nch, NOSE);
-    // the ear on the row above the head's back corner, flicking now and then
+    let (nx, ny) = sp.head_xy(NOSTRIL_AT.0, NOSTRIL_AT.1 + if wig { 3 } else { 0 });
+    put_feature(sc, nx, ny, g(sc, '\u{2584}', '.'), NOSE);
+    // the dark inside of the ear, flicking now and then
     let shift = if p.ear.abs() > 0.3 {
         p.ear.signum() as i32
     } else {
         ear_flick(body.t) as i32
     };
-    // it stands on the head's outline: a dark cell over the outline's top half block, or a
-    // dark half block on top of a full cell, touching the fur either way
-    let (ex, ey) = sp.head_xy(EAR_AT.0 + shift, EAR_AT.1);
-    let (ey, ech) = if sp.flip {
-        (ey, g(sc, '\u{2584}', 'v'))
+    let (ex, ey) = sp.head_xy(EAR_AT.0, EAR_AT.1);
+    let ex = ex + shift * sp.f;
+    let ey = if sp.flip {
+        ey
     } else {
-        let (ax, hy) = sp.head_xy(EAR_AT.0, 2);
-        match top_in(sc, ax, y0, hy) {
-            Some(t) if ch_at(sc, ax, t) == '\u{2584}' => (t, g(sc, '\u{2588}', '^')),
-            Some(t) => (t - 1, g(sc, '\u{2584}', '^')),
-            None => (ey, g(sc, '\u{2584}', '^')),
-        }
+        top_in(sc, ex, y0, ey).map_or(ey, |t| t.max(ey - 1))
     };
-    sc.put(ex, ey, ech, dark_c);
-    // the eye: one dark cell on the head's top row with a light glint behind it; shut
-    // (fur) for a blink, a nap, a scratch, a yawn and in the hot water
+    put_feature(sc, ex, ey, g(sc, '\u{2584}', '^'), dark_c);
+    // the eye: one dark cell (more on a big capybara) with a light glint; shut (a dark lid
+    // line) for a blink, a nap, a scratch, a yawn and in the hot water
     let closed = body.closed
         || v.sleepy
         || body.blink
@@ -888,98 +998,115 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         || p.bliss
         || p.yawn > 0.3
         || p.sink > 0.5;
-    // on the head's top full row, under the outline's half block
     let (ex, ey) = sp.head_xy(EYE_AT.0, EYE_AT.1);
-    let ey = if sp.flip {
-        ey
-    } else {
-        top_in(sc, ex, y0, ey).map_or(ey, |t| t + (ch_at(sc, ex, t) == '\u{2584}') as i32)
-    };
-    if !closed {
-        put_feature(sc, ex, ey, g(sc, '\u{2588}', '*'), EYE);
-        let (gx, _) = sp.head_xy(EYE_AT.0 + 1, EYE_AT.1);
-        let gy = ey;
-        let glint = lerp(belly_c, (0xFF, 0xFF, 0xFF), 0.45);
-        put_feature(sc, gx, gy, g(sc, '\u{2588}', fill), glint);
-    } else {
-        // shut: a dark lid line, so the eye never leaves the face
-        let lid = lerp(back_c, EYE, 0.55);
-        put_feature(sc, ex, ey, g(sc, '\u{2588}', fill), lid);
+    let wide = (5.0 * sp.s).round().max(1.0) as i32;
+    let lid = lerp(back_c, EYE, 0.55);
+    for k in 0..wide {
+        let x = ex - sp.f * (k - wide / 2);
+        let c = if closed {
+            lid
+        } else if wide >= 3 && k == wide - 1 {
+            lerp(belly_c, (0xFF, 0xFF, 0xFF), 0.45)
+        } else {
+            EYE
+        };
+        put_feature(sc, x, ey, g(sc, '\u{2588}', '*'), c);
+    }
+    if sp.open {
+        let (mx, my) = sp.head_xy(MOUTH_AT.0, MOUTH_AT.1);
+        put_feature(sc, mx, my, g(sc, '\u{2588}', 'o'), shade(NOSE, 0.1));
     }
     if body.blush > 0.2 {
         let (bx, by) = sp.head_xy(CHEEK_AT.0, CHEEK_AT.1);
-        sc.put(bx, by, '\u{2588}', FLUSH);
+        put_feature(sc, bx, by, '\u{2588}', FLUSH);
     }
-    draw_sprite_extra(sc, body, &sp, (ex, ey));
+    draw_sprite_extra(sc, body, &sp, (ex, ey), (y0, y1));
 }
 
 /// Hats, bows, glasses and the rest on the head.
-fn draw_sprite_extra(sc: &mut Canvas, body: &Body, sp: &Sprite, eye: (i32, i32)) {
+fn draw_sprite_extra(sc: &mut Canvas, body: &Body, sp: &Sprite, eye: (i32, i32), rows: (i32, i32)) {
     let v = variant(body.breed);
-    let big = sp.s >= 1.3;
+    let big = sp.s >= 0.6;
     let up = |sc: &Canvas, a: char| if sp.flip { a } else { g(sc, '\u{2584}', a) };
-    let at = |u: i32, v: i32| sp.head_xy(u, v);
+    // the head's top at template column u: (x, first row of fur)
+    let top = |sc: &Canvas, u: i32| {
+        let (x, y) = sp.head_xy(u, 6);
+        (x, top_in(sc, x, rows.0, y).unwrap_or(y))
+    };
+    let cols = |a: i32, b: i32| {
+        let (xa, _) = sp.head_xy(a, 6);
+        let (xb, _) = sp.head_xy(b, 6);
+        xa.min(xb)..=xa.max(xb)
+    };
     match v.extra {
         Extra::None => {}
         Extra::Glasses => {
             // a bright frame in front of the eye and the arm back to the ear
             let frame = (0xF4, 0xEC, 0xD8);
             let ch = g(sc, '\u{2580}', '=');
-            let (fx, _) = at(EYE_AT.0 - 1, EYE_AT.1);
+            let (fx, _) = sp.head_xy(EYE_AT.0 - 4, EYE_AT.1);
             sc.put(fx, eye.1, ch, frame);
-            for u in EYE_AT.0 + 2..EAR_AT.0 {
-                let (x, y) = at(u, EYE_AT.1);
-                sc.put(x, y, ch, lerp(frame, (0x80, 0x70, 0x60), 0.4));
+            let (ax, _) = sp.head_xy(EYE_AT.0 + 4, EYE_AT.1);
+            let (bx, _) = sp.head_xy(EAR_AT.0 - 2, EYE_AT.1);
+            for x in ax.min(bx)..=ax.max(bx) {
+                sc.put(x, eye.1, ch, lerp(frame, (0x80, 0x70, 0x60), 0.4));
             }
         }
         Extra::Yuzu => {
-            let (x, y) = at(5, 0);
+            let (x, y) = top(sc, 20);
             let n = if big { 1 } else { 0 };
             for dx in -n..=n {
-                sc.put(x + dx, y, g(sc, '\u{2588}', '@'), YUZU);
+                sc.put(x + dx, y - 1, g(sc, '\u{2588}', '@'), YUZU);
             }
-            sc.put(x, y - 1, up(sc, '\''), RIND);
+            sc.put(x, y - 2, up(sc, '\''), RIND);
         }
         Extra::Hat => {
             let straw = (0xE8, 0xC8, 0x70);
-            for u in 1..=11 {
-                let (x, y) = at(u, 0);
-                sc.put(x, y, up(sc, '='), straw);
+            let (_, y) = top(sc, 22);
+            for x in cols(6, 36) {
+                sc.put(x, y - 1, up(sc, '='), straw);
             }
-            for u in 4..=8 {
-                let (x, y) = at(u, 0);
-                sc.put(x, y - 1, up(sc, '-'), (0xD0, 0x40, 0x40));
+            for x in cols(14, 28) {
+                sc.put(x, y - 2, up(sc, '-'), (0xD0, 0x40, 0x40));
                 if big {
-                    sc.put(x, y - 2, g(sc, '\u{2588}', '#'), straw);
+                    sc.put(x, y - 3, g(sc, '\u{2588}', '#'), straw);
                 }
             }
         }
         Extra::Bow => {
             let pink = (0xF0, 0x70, 0xA8);
-            let (x, y) = at(9, 0);
-            let (x2, _) = at(10, 0);
-            let (x3, _) = at(8, 0);
-            sc.put(x3, y, g(sc, '\u{2588}', '>'), pink);
-            sc.put(x, y, up(sc, 'o'), shade(pink, -0.3));
-            sc.put(x2, y, g(sc, '\u{2588}', '<'), pink);
+            let (x, y) = top(sc, 28);
+            sc.put(x - 1, y - 1, g(sc, '\u{2588}', '>'), pink);
+            sc.put(x, y - 1, up(sc, 'o'), shade(pink, -0.3));
+            sc.put(x + 1, y - 1, g(sc, '\u{2588}', '<'), pink);
         }
         Extra::Crown => {
-            for u in 1..=10 {
-                let (x, y) = at(u, 0);
-                let (ch, c) = match u % 4 {
+            let (_, y) = top(sc, 22);
+            for (i, x) in cols(8, 34).enumerate() {
+                let (ch, c) = match i % 4 {
                     0 => ('*', (0xF0, 0x70, 0xA8)),
                     2 => ('@', (0xF8, 0xE0, 0x70)),
                     _ => (',', RIND),
                 };
-                sc.put(x, y, up(sc, ch), c);
+                sc.put(x, y - 1, up(sc, ch), c);
             }
         }
         Extra::Scarf => {
             // a striped band where the head meets the shoulder
-            for vv in 4..=JAW {
-                for u in [HEAD_LEN - 1, HEAD_LEN] {
-                    let (x, y) = sp.xy(u, vv);
-                    let (ch, c, a) = if (vv + u).rem_euclid(2) == 0 {
+            let (_, ya) = sp.xy(HEAD_LEN, 12);
+            let (_, yb) = sp.xy(HEAD_LEN, JAW + 4);
+            for y in ya.min(yb)..=ya.max(yb) {
+                for x in cols(HEAD_LEN - 4, HEAD_LEN + 2) {
+                    let i = y as usize * sc.w + x as usize;
+                    if x < 0
+                        || y < 0
+                        || x >= sc.w as i32
+                        || y >= sc.h as i32
+                        || sc.cells[i].fg.is_none()
+                    {
+                        continue;
+                    }
+                    let (ch, c, a) = if (x + y).rem_euclid(2) == 0 {
                         ('\u{2588}', (0xD0, 0x40, 0x40), '#')
                     } else {
                         ('\u{2593}', (0xF4, 0xE8, 0xD8), '%')
@@ -1087,7 +1214,7 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     // the water line: everything below it is under water. In its own pool the
     // capybara also drops into the water so only the back and head stay above it.
     // only while its head is over the water: on the bank it walks in or out whole
-    let hx = sp.head_xy(HEAD_LEN / 2, 2).0;
+    let hx = sp.head_xy(HEAD_LEN / 2, 8).0;
     let sink = if pool.is_some_and(|pl| hx < pl.x0 || hx > pl.x1) {
         0.0
     } else {
@@ -1142,7 +1269,7 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     }
     if p.asleep {
         // drifting up and out past the snout, clear of the body, kept on screen
-        let (hx, hy) = sp.head_xy(0, 1);
+        let (hx, hy) = sp.head_xy(0, 6);
         let hy = hy + dy;
         for i in 0..3 {
             let k = (body.t / 1.5 + i as f32 * 0.33) % 1.0;
@@ -1166,7 +1293,11 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     }
     // fresh out of the water: a few drops fall off the chin and belly
     if p.drip > 0.0 && p.sink == 0.0 {
-        let xs = [sp.head_xy(4, JAW).0, sp.xy(24, 0).0, sp.xy(40, 0).0];
+        let xs = [
+            sp.head_xy(6, JAW).0,
+            sp.xy(50, TH - 1).0,
+            sp.xy(80, TH - 1).0,
+        ];
         let k = ((DRIP_SECS - p.drip) * 5.0) as i32;
         for (i, x) in xs.into_iter().enumerate() {
             if x < 0 || x as usize >= cv.w {
@@ -1264,14 +1395,14 @@ fn draw_bird(cv: &mut Canvas, body: &Body, at: (i32, i32), st: f32) {
 /// jaw, so the slice sits at the snout.
 pub fn mouth_pos(body: &Body, w: u16, h: u16) -> (f32, f32) {
     let sp = Sprite::new(body, w, h);
-    let (x, y) = sp.head_xy(-3, JAW);
-    (x as f32, y as f32)
+    let (x, y) = sp.head_xy(0, JAW - 4);
+    ((x + 3 * sp.f) as f32, y as f32)
 }
 
 /// The top of the head (cell coordinates), where hearts rise from.
 pub fn head_top(body: &Body, w: u16, h: u16) -> (f32, f32) {
     let sp = Sprite::new(body, w, h);
-    let (x, y) = sp.head_xy(HEAD_LEN / 2, 0);
+    let (x, y) = sp.head_xy(HEAD_LEN / 2, 3);
     (x as f32, y as f32)
 }
 
