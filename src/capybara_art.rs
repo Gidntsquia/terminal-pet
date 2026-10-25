@@ -1,8 +1,6 @@
 //! Capybara and riverbank drawing (step 4 of the wiki's Adding-a-pet.md: `src/<pet>_art.rs`).
-//! The capybara is a side view built from ellipses and rounded boxes in a local frame:
-//! `p` runs forward along the facing direction and `q` up from the feet, both in units of
-//! the seated height `H` (one unit of `p` is two columns, since cells are about twice as
-//! tall as they are wide).
+//! The capybara is one hand-drawn seated side view (`SPRITE`, a cell template) scaled to
+//! the pane by nearest neighbour; every pose is a small edit of it.
 use crate::app::{App, Kind};
 use crate::art::{Body, Canvas, Cell, Geo, Rgb, lerp};
 use crate::capybara::{CapyPose, Extra, ROLL_POSES, RollPose, VARIANTS, Variant};
@@ -63,15 +61,16 @@ pub fn feet_row(w: u16, h: u16) -> i32 {
 
 /// Seated height in rows (head top to feet) at a size factor: the seated dog's height, so
 /// it is at least as tall as the cat and about 70-81% of the pane.
+/// On a narrow pane it is capped so the bank right of the smallest pool still holds it.
 pub fn capy_h(w: u16, h: u16, scale: f32) -> f32 {
-    crate::dog_art::seat_dims(w, h, scale).1
+    let fit = (w as f32 - 16.0) * BODY_ROWS / SW as f32;
+    crate::dog_art::seat_dims(w, h, scale).1.min(fit * scale)
 }
 
 /// Columns the seated capybara reaches (behind, in front) of its centre at height `hh`.
-pub fn reach(w: u16, h: u16, hh: f32) -> (f32, f32) {
-    // the resting loaf is longer than the standing side view when seated
-    let half = loaf_dims(w, h, hh.max(4.0)).1 as f32 / 2.0 + 1.0;
-    ((2.0 * 0.49 * hh).max(half), (2.0 * 0.55 * hh).max(half))
+pub fn reach(_w: u16, _h: u16, hh: f32) -> (f32, f32) {
+    let half = (SW as f32 * unit(hh.max(4.0))).round() / 2.0 + 1.0;
+    (half, half)
 }
 
 pub fn geo_capy(w: u16, h: u16, scale: f32) -> Geo {
@@ -128,9 +127,13 @@ impl Pool {
 pub fn pool(w: u16, h: u16) -> Pool {
     let feet = feet_row(w, h) + 1;
     let hz = crate::dog_art::horizon(w, h);
+    // narrower where the bank would otherwise be too short for the capybara
+    let room = w as i32 - (2.0 * reach(w, h, capy_h(w, h, 1.0)).1).round() as i32 - 5;
     let x1 = ((w as f32 * 0.34).round() as i32)
         .clamp(16, 36)
-        .min(w as i32 / 2);
+        .min(w as i32 / 2)
+        .min(room)
+        .max(12);
     Pool {
         x0: 1,
         x1,
@@ -141,24 +144,26 @@ pub fn pool(w: u16, h: u16) -> Pool {
 
 /// Column the capybara rolls at: the mud patch just right of the pool.
 pub fn mud_x(w: u16, h: u16, scale: f32) -> f32 {
-    // the rolling capybara reaches about 1.55 heights each way: clear of the pool
-    // when the pane is wide enough, never past the right edge
-    let hh = capy_h(w, h, scale);
-    let clear = pool(w, h).x1 as f32 + 2.0 + 1.55 * hh;
-    clear
-        .min(w as f32 - 1.0 - 1.55 * hh)
-        .max(pool(w, h).x1 as f32 + 2.0)
+    let half = reach(w, h, capy_h(w, h, scale)).1;
+    (pool(w, h).x1 as f32 + 2.0 + half)
+        .min(w as f32 - 1.0 - half)
+        .max(half)
 }
 
-/// Column the capybara sits at alone in its scene: on the bank right of the pool and
-/// the mud, so the walk to either shows.
+/// Column the capybara sits at alone in its scene: on the bank right of the pool.
 pub fn home_x(w: u16, h: u16, scale: f32) -> f32 {
     let (back, front) = reach(w, h, capy_h(w, h, scale));
-    let hh = capy_h(w, h, scale);
-    let mud_end = mud_x(w, h, scale) + 0.35 * hh + 2.0;
-    let lo = (pool(w, h).x1 as f32 + 3.0).max(mud_end) + back;
+    let lo = pool(w, h).x1 as f32 + 3.0 + back;
     let hi = w as f32 - 2.0 - front;
-    (w as f32 * 0.62).max(lo).min(hi)
+    (w as f32 * 0.62).max(lo).min(hi).max(back)
+}
+
+/// Column the capybara sits at in the hot spring: its head over the middle of the pool.
+pub fn soak_x(w: u16, h: u16, scale: f32) -> f32 {
+    let hh = capy_h(w, h, scale).max(4.0);
+    let s = unit(hh);
+    let width = (SW as f32 * s).round();
+    pool(w, h).cx() + width / 2.0 - HEAD_LEN as f32 * s / 2.0
 }
 
 // ------------------------------------------------------------ scene
@@ -319,11 +324,10 @@ pub fn yuzu_spots(app: &App) -> [(i32, i32); 3] {
     let mut s = [at(0.20, 0.60), at(0.45, 0.50), at(0.75, 0.62)];
     if app.kind == Kind::Capybara && app.capy.sink > 0.5 {
         let body = app.host_body();
-        let (r, _) = rig(&body, app.w, app.h);
-        let head = head_of(&body);
-        let (nx, _) = r.xy_of(head.at(head.len, 0.0));
+        let sp = Sprite::new(&body, app.w, app.h);
+        let (nx, _) = sp.head_xy(0, 1);
         let line = soak_line(&pl);
-        let f = (r.f * head.dir).signum() as i32;
+        let f = sp.f;
         s[0] = (nx + 2 * f, line);
     }
     s
@@ -401,111 +405,90 @@ fn draw_rim(cv: &mut Canvas, pl: &Pool, ring: f32) {
     }
 }
 
-// ------------------------------------------------------------ body rig
-// ------------------------------------------------------------ body rig
+// ------------------------------------------------------------ the sprite
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Role {
-    Coat,
-    Light,
-    Dark,
-    Foot,
+/// The seated capybara as a hand-drawn template, facing left (snout in column 0), one
+/// character per half cell at 1x (two template rows per screen row, so its pixels are square
+/// and the outline can curve through `▀`/`▄` half blocks): `B` back fur, `d`/`e` the dithered edge between the back
+/// and belly tones, `L` belly, `C` the chin strip, `H` the tucked hind leg (haunch), `h` the
+/// dithered rim around it, `F` feet. The eye, its highlight, the nostril and the ear are single
+/// cells laid on top (`EYE_AT` and friends, in screen rows), so they stay one cell at every
+/// size. Screen row 0 is the ear's row. Every pose is a small edit of this drawing.
+const SPRITE: [&str; 32] = [
+    ".................................................",
+    ".................................................",
+    ".................................................",
+    "BBBBBBBBBBBB.....................................",
+    "BBBBBBBBBBBBBB...................................",
+    "BBBBBBBBBBBBBBB..................................",
+    "BBBBBBBBBBBBBBBB.................BBBBBBB.........",
+    "BBBBBBBBBBBBBBBBBBB..........BBBBBBBBBBBBBB......",
+    "BBBBBBBBBBBBBBBBBBBBBBB....BBBBBBBBBBBBBBBBB.....",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB...",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB...",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB..",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.",
+    "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.",
+    "CCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "CCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "...........ddddddddddddddddddddddddddddddddddddd.",
+    "...........dddddddddddddddddddddddddhhhddddddddd.",
+    "...........eeeeeeeeeeeeeeeeeeeeeehhhhhhhhheeeeee.",
+    "............eeeeeeeeeeeeeeeeeeeehhhHHHHHhhheeeee.",
+    "............LLLLLLLLLLLLLLLLLLLhhhHHHHHHHhhhLLL..",
+    "............LLLLLLLLLLLLLLLLLLLhhHHHHHHHHHhhLLL..",
+    "............LLLLLLLLLLLLLLLLLLLhHHHHHHHHHHHhLL...",
+    "............LLLLLLLLLLLLLLLLLLLhHHHHHHHHHHHhLL...",
+    "............LL..LL......LLLLLLLhhHHHHHHHHHhhL....",
+    "............LL..LL.......LLLLLLhhhHHHHHHHhhh.....",
+    "............LL..LL.........LLLLLhhhHHHHHhhh......",
+    "............LL..LL..........LLLLLhhhhhhhhh.......",
+    "............FF..FF........FFFFFFLLLLLLLLL........",
+    "............FF..FF........FFFFFFLLLLLLLL.........",
+];
+/// Template width (cells at 1x) and height (screen rows at 1x; `SHP` template rows).
+pub const SW: i32 = 49;
+pub const SH: i32 = 16;
+const SHP: i32 = 2 * SH;
+/// Template rows from the head's top to the feet (the ear sits above them).
+const BODY_ROWS: f32 = 14.5;
+
+/// Cells per template column for a capybara whose head-to-feet height is `hh` rows.
+fn unit(hh: f32) -> f32 {
+    hh / BODY_ROWS
+}
+/// The head: template columns `0..HEAD_LEN`, screen rows 1 to `JAW`.
+pub const HEAD_LEN: i32 = 16;
+pub const JAW: i32 = 8;
+const EYE_AT: (i32, i32) = (6, 2);
+const EAR_AT: (i32, i32) = (11, 0);
+const NOSTRIL_AT: (i32, i32) = (0, 1);
+const CHEEK_AT: (i32, i32) = (10, 5);
+/// Template columns of the back that rise when it breathes in.
+const BACK: (i32, i32) = (16, 44);
+/// Top of the rump, where the bird perches.
+const RUMP_AT: (i32, i32) = (37, 2);
+/// The two front legs (template columns) and the row they start on.
+const LEG_A: (i32, i32) = (12, 13);
+const LEG_B: (i32, i32) = (16, 17);
+const LEG_ROW: i32 = 13;
+
+/// Template character at column `u`, half-row `v` (0..SHP).
+fn tmpl(u: i32, v: i32) -> u8 {
+    if !(0..SW).contains(&u) || !(0..SHP).contains(&v) {
+        return b'.';
+    }
+    SPRITE[v as usize].as_bytes()[u as usize]
 }
 
-#[derive(Clone, Copy)]
-struct Part {
-    c: (f32, f32),
-    r: (f32, f32),
-    rot: f32,
-    pw: f32,
-    role: Role,
+fn is_head(u: i32, v: i32) -> bool {
+    u < HEAD_LEN && v <= JAW
 }
 
-const fn part(c: (f32, f32), r: (f32, f32), role: Role) -> Part {
-    Part {
-        c,
-        r,
-        rot: 0.0,
-        pw: 2.0,
-        role,
-    }
-}
-
-impl Part {
-    fn inside(&self, p: f32, q: f32) -> bool {
-        let (dp, dq) = (p - self.c.0, q - self.c.1);
-        let (sn, cs) = self.rot.sin_cos();
-        let s = dp * cs + dq * sn;
-        let r = -dp * sn + dq * cs;
-        (s / self.r.0).abs().powf(self.pw) + (r / self.r.1).abs().powf(self.pw) <= 1.0
-    }
-}
-
-/// The head: a rounded box with a frame for the face features. `dir` is -1 when the head
-/// is turned back over the shoulder; `flip` when the capybara lies on its back.
-#[derive(Clone, Copy)]
-struct Head {
-    c: (f32, f32),
-    pitch: f32,
-    len: f32,
-    ht: f32,
-    dir: f32,
-    flip: bool,
-}
-
-impl Head {
-    fn rot(&self) -> f32 {
-        self.pitch * self.dir
-    }
-    /// Body-frame point of head-frame (s forward along the snout, r up).
-    fn at(&self, s: f32, r: f32) -> (f32, f32) {
-        let r = if self.flip { -r } else { r };
-        let s = s * self.dir;
-        let (sn, cs) = self.rot().sin_cos();
-        (self.c.0 + s * cs - r * sn, self.c.1 + s * sn + r * cs)
-    }
-    fn local(&self, p: f32, q: f32) -> (f32, f32) {
-        let (dp, dq) = (p - self.c.0, q - self.c.1);
-        let (sn, cs) = self.rot().sin_cos();
-        let s = (dp * cs + dq * sn) * self.dir;
-        let r = -dp * sn + dq * cs;
-        (s, if self.flip { -r } else { r })
-    }
-    fn part(&self) -> Part {
-        Part {
-            c: self.c,
-            r: (self.len, self.ht),
-            rot: self.rot(),
-            pw: 3.0,
-            role: Role::Coat,
-        }
-    }
-}
-
-struct Rig {
-    cx: f32,
-    /// Bottom edge of the feet row (rows).
-    fy: f32,
-    f: f32,
-    hh: f32,
-}
-
-impl Rig {
-    fn xy(&self, p: f32, q: f32) -> (i32, i32) {
-        (
-            (self.cx + self.f * p * self.hh * 2.0).round() as i32,
-            (self.fy - q * self.hh - 0.5).round() as i32,
-        )
-    }
-    fn pq(&self, x: i32, y: i32) -> (f32, f32) {
-        (
-            (x as f32 - self.cx) * self.f / (2.0 * self.hh),
-            (self.fy - (y as f32 + 0.5)) / self.hh,
-        )
-    }
-}
-
-/// What the body is doing, from the pose.
+/// What the body is doing, from the pose: the roll-over squashes, tilts and flips the
+/// seated sprite; everything else draws it upright.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shape {
     Sit,
@@ -531,14 +514,7 @@ pub fn shape(p: &CapyPose) -> (Shape, f32) {
             }
         };
     }
-    if p.flop > 0.55 {
-        (Shape::Side, 1.0)
-    } else if p.flop > 0.0 {
-        (Shape::Loaf, 1.0)
-    } else if p.sink > 0.0 {
-        // sits in the water: head and back above it, short enough to fit the pool
-        (Shape::Sit, 1.0)
-    } else if p.walking || p.head_down > 0.0 {
+    if p.walking || p.head_down > 0.0 {
         (Shape::Stand, 1.0)
     } else {
         (Shape::Sit, 1.0)
@@ -549,199 +525,249 @@ pub fn variant(i: usize) -> &'static Variant {
     &VARIANTS[i.min(VARIANTS.len() - 1)]
 }
 
-fn rig(body: &Body, w: u16, h: u16) -> (Rig, f32) {
-    let v = variant(body.breed);
-    let hh = capy_h(w, h, body.scale * v.size).max(4.0);
-    let face = if body.cpose.face < 0.0 { -1.0 } else { 1.0 };
-    let (_, flip) = shape(&body.cpose);
-    (
-        Rig {
-            cx: body.cx as f32 + body.dx,
-            fy: (feet_row(w, h) + 1) as f32 + body.dy,
-            f: face * flip,
-            hh,
-        },
-        hh,
-    )
-}
-
-// ------------------------------------------------------------ resting loaf
-
-/// The seated capybara: a side-view resting loaf drawn cell by cell. `u` counts columns
-/// back from the snout, `v` rows up from the ground row.
+/// The sprite placed on screen for one body: where its snout and ground row are, its
+/// scale, and the pose's edits (head shift, stepping legs, open mouth, roll transform).
 #[derive(Clone, Copy, Debug)]
-pub struct Loaf {
+pub struct Sprite {
     /// +1 snout on the right, -1 snout on the left.
-    f: i32,
-    /// Column of the snout's front edge.
+    pub f: i32,
+    /// Column of the snout's front edge (template column 0).
     sx: i32,
-    /// The ground (belly) row.
-    gy: i32,
-    /// Rows from the ground to the top of the back (and the head).
-    ht: i32,
-    /// Columns from the snout to the rump.
-    len: i32,
-    /// Head length and height.
-    hl: i32,
-    hh: i32,
-    /// First column of the chest.
-    u0: i32,
+    /// The ground row (template row `SH - 1`).
+    pub gy: i32,
+    /// Cells per template cell.
+    s: f32,
+    /// Roll-over: vertical squash, tilt (template columns per row of height), legs up.
+    ky: f32,
+    shear: f32,
+    flip: bool,
+    /// Head shift in template cells: forward (toward the snout) and down.
+    hf: i32,
+    hd: i32,
+    /// Front legs stepping (template columns, opposite for the two legs).
+    step: i32,
+    /// Mouth open: the chin strip drops a row.
+    open: bool,
 }
 
-/// Loaf rows and columns for a seated height `hh` (the seated dog's): about 4/5 of it and
-/// 2.6 times as long, at most the cat. `CAPY_LOAF=long` (for comparing, round 4) draws a
-/// lower, longer loaf that looks 2.5:1 on screen (cells are twice as tall as wide).
-fn loaf_dims(w: u16, h: u16, hh: f32) -> (i32, i32) {
-    if long_loaf() {
-        // as long as the bank right of the pool allows
-        let room = (w as i32 - pool(w, h).x1 - 6).max(20);
-        let ht = ((hh * 0.56).round() as i32).min(room / 5).max(5);
-        (ht, (ht as f32 * 5.0).round() as i32)
-    } else {
-        let ht = ((hh * 0.78).round() as i32).max(6);
-        (ht, (ht as f32 * 2.6).round() as i32)
-    }
-}
-
-fn long_loaf() -> bool {
-    static LONG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *LONG.get_or_init(|| std::env::var("CAPY_LOAF").is_ok_and(|v| v == "long"))
-}
-
-impl Loaf {
-    fn new(body: &Body, w: u16, h: u16) -> Loaf {
+impl Sprite {
+    pub fn new(body: &Body, w: u16, h: u16) -> Sprite {
         let v = variant(body.breed);
+        let p = &body.cpose;
         let hh = capy_h(w, h, body.scale * v.size).max(4.0);
-        let (ht, len) = loaf_dims(w, h, hh);
-        let hl = (len as f32 * 0.34).round() as i32;
-        let hh = ((ht as f32 * 0.56).round() as i32).max(3);
-        let f = if body.cpose.face < 0.0 { -1 } else { 1 };
+        let s = unit(hh);
+        let f = if p.face < 0.0 { -1 } else { 1 };
+        let width = (SW as f32 * s).round() as i32;
         let cx = (body.cx as f32 + body.dx).round() as i32;
-        Loaf {
-            f,
-            sx: cx + f * (len / 2),
-            gy: feet_row(w, h) + body.dy.round() as i32,
-            ht,
-            len,
-            hl,
-            hh,
-            u0: (hl as f32 * 0.6).round() as i32,
-        }
-    }
-    fn xy(&self, u: i32, v: i32) -> (i32, i32) {
-        (self.sx - self.f * u, self.gy - v)
-    }
-    fn uv(&self, x: i32, y: i32) -> (i32, i32) {
-        ((self.sx - x) * self.f, self.gy - y)
-    }
-    /// Centre column and height of the round haunch, and its radius in columns.
-    fn haunch(&self) -> (f32, f32, f32) {
-        let r = (self.ht as f32 * 1.1).min((self.len - self.hl) as f32 * 0.75);
-        (self.len as f32 - r, self.ht as f32 * 0.45, r)
-    }
-    /// Height of the back over column `u` (rows, fractional): level from the head to the
-    /// shoulder, a gentle slope down the back, then the round haunch down to the rear.
-    fn back(&self, u: i32) -> f32 {
-        let us = self.hl as f32;
-        let (uc, vc, r) = self.haunch();
-        let x = u as f32 + 0.5;
-        let ht = self.ht as f32;
-        if x < us {
-            return ht;
-        }
-        let slope = |x: f32| ht * (1.0 - 0.08 * ((x - us) / (uc - us).max(1.0)).clamp(0.0, 1.0));
-        if x <= uc {
-            return slope(x);
-        }
-        let d = (x - uc) / r;
-        if d >= 1.0 {
-            return 0.0;
-        }
-        vc + (slope(uc) - vc) * (1.0 - d * d).sqrt()
-    }
-    /// Last column of row `v`: the haunch curves in below its widest point.
-    fn rear(&self, v: i32) -> i32 {
-        let (uc, vc, r) = self.haunch();
-        let y = (vc - (v as f32 + 0.5)) / (vc * 1.3);
-        if y <= 0.0 {
-            return self.len - 1;
-        }
-        (uc + r * (1.0 - y * y).max(0.0).sqrt() - 0.5).round() as i32
-    }
-    fn in_head(&self, u: i32, v: i32) -> bool {
-        let bottom = self.ht - self.hh;
-        (0..self.hl).contains(&u)
-            && (bottom..self.ht).contains(&v)
-            // the jaw rounds into the neck
-            && !(u == self.hl - 1 && v == bottom)
-    }
-    /// Top of the fur over column `u` (rows above the ground row, fractional), or 0.
-    fn top(&self, u: i32, breath: bool) -> f32 {
-        if (0..self.hl).contains(&u) {
-            return self.ht as f32;
-        }
-        if u < self.u0 || u >= self.len {
-            return 0.0;
-        }
-        let b = self.back(u);
-        // inhaling: the back swells half a row behind the shoulder, not the rump
-        let swell = if breath && b >= self.ht as f32 * 0.7 {
-            0.5
-        } else {
-            0.0
+        let sx = cx + f * (width / 2);
+        let (sh, side) = shape(p);
+        let (ky, shear, flip) = match sh {
+            Shape::Loaf => (0.8, 0.0, false),
+            Shape::Side => (0.62, 0.45 * side, false),
+            Shape::Back => (0.7, 0.0, true),
+            _ => (1.0, 0.0, false),
         };
-        b + swell
-    }
-    fn in_body(&self, u: i32, v: i32) -> bool {
-        if u < self.u0 || u >= self.len || v < 0 {
-            return false;
+        let upright = matches!(sh, Shape::Sit | Shape::Stand);
+        let (mut hf, mut hd) = (0, 0);
+        if upright {
+            let look = p.look * f as f32;
+            if p.head_down > 0.5 {
+                hd = 1;
+            } else if p.chin > 0.5 {
+                // chin up, toward the scratching hand (forward for a `p` press)
+                hd = -1;
+                let hx = sx as f32 - f as f32 * HEAD_LEN as f32 * s / 2.0;
+                hf = if body.touch > 0.05 && (body.touch_at.0 - hx) * (f as f32) < 0.0 {
+                    -1
+                } else {
+                    1
+                };
+            } else if look > 0.5 {
+                hf = 1;
+            } else if look < -0.5 {
+                hf = -1;
+            }
         }
-        // the chest's lower front corner is rounded off over the paws, and the haunch's
-        // lower rear corner curves in to the ground
-        if (u == self.u0 && v == 0) || u > self.rear(v) {
-            return false;
+        let step = match (p.walking, p.step.sin() >= 0.0) {
+            (false, _) => 0,
+            (true, true) => 1,
+            (true, false) => -1,
+        };
+        Sprite {
+            f,
+            sx,
+            gy: feet_row(w, h) + body.dy.round() as i32,
+            s,
+            ky,
+            shear,
+            flip,
+            hf,
+            hd,
+            step,
+            open: upright && (p.jaw > 0.5 || p.yawn > 0.3),
         }
-        (v as f32) < self.top(u, true)
     }
-    fn paw(&self, u: i32, v: i32) -> bool {
-        v == 0 && [self.u0 - 2, self.u0 - 1, self.u0 + 2, self.u0 + 3].contains(&u)
+
+    /// The template character at (u, half-row v) after the pose edits.
+    fn cell(&self, u: i32, v: i32) -> u8 {
+        let moved = self.hf != 0 || self.hd != 0;
+        let (hu, hv) = (u + self.hf, v - 2 * self.hd);
+        if (0..HEAD_LEN).contains(&hu) {
+            if moved && hv / 2 <= JAW && tmpl(hu, hv) != b'.' {
+                return tmpl(hu, hv);
+            }
+            // chewing or yawning: the chin strip drops, opening the mouth
+            if self.open && hv.div_euclid(2) == JAW + 1 && (1..=8).contains(&hu) {
+                return b'C';
+            }
+        }
+        if v / 2 >= LEG_ROW && self.step != 0 {
+            let in_a = |x: i32| (LEG_A.0..=LEG_A.1).contains(&x);
+            let in_b = |x: i32| (LEG_B.0..=LEG_B.1).contains(&x);
+            if in_a(u - self.step) {
+                return tmpl(u - self.step, v);
+            }
+            if in_b(u + self.step) {
+                return tmpl(u + self.step, v);
+            }
+            if in_a(u) || in_b(u) {
+                return b'.';
+            }
+        }
+        // a moved head leaves its old place empty, except where it joins the shoulder
+        if moved && is_head(u, v / 2) && (u < 10 || v < 8 || tmpl(u, v) == b'C') {
+            return b'.';
+        }
+        // a moved head pulls the top of the shoulder down with it, so no lone column of the
+        // old outline sticks up beside it
+        if moved && (HEAD_LEN - 6..HEAD_LEN + 6).contains(&u) {
+            let below = |d: i32| tmpl(u, v - d) == b'.';
+            if v < 9 || (self.hd > 0 && below(2 * self.hd)) {
+                return b'.';
+            }
+        }
+        tmpl(u, v)
     }
-    fn eye(&self) -> (i32, i32) {
-        ((self.hl as f32 * 0.4).round() as i32, self.ht - 1)
+
+    /// Template column and half-row under the top (`lower` false) or bottom half of screen
+    /// cell (x, y).
+    fn uv(&self, x: i32, y: i32, lower: bool) -> (i32, i32) {
+        let hy = (self.gy - y) as f32 + if lower { 0.25 } else { 0.75 };
+        let mut hv = (hy / (self.s * self.ky * 0.5)).floor() as i32;
+        if self.flip {
+            hv = SHP - 1 - hv;
+        }
+        let d = ((self.sx - x) * self.f) as f32;
+        let u = ((d + 0.5) / self.s - self.shear * hv as f32 * 0.5).floor() as i32;
+        (u, SHP - 1 - hv)
     }
-    fn ear(&self) -> (i32, i32) {
-        (self.hl - 2, self.ht)
+
+    /// The pose-edited template character under each half of screen cell (x, y).
+    fn halves(&self, x: i32, y: i32) -> ((i32, i32, u8), (i32, i32, u8)) {
+        let (ut, vt) = self.uv(x, y, false);
+        let (ub, vb) = self.uv(x, y, true);
+        ((ut, vt, self.cell(ut, vt)), (ub, vb, self.cell(ub, vb)))
     }
-    /// Columns of the loaf, left to right.
-    fn span(&self) -> (i32, i32) {
-        let (a, _) = self.xy(self.u0 - 2, 0);
-        let (b, _) = self.xy(self.len - 1, 0);
-        let (c, _) = self.xy(0, 0);
-        (a.min(b).min(c), a.max(b).max(c))
+
+    /// Screen cell of template cell (u, v).
+    pub fn xy(&self, u: i32, v: i32) -> (i32, i32) {
+        let hv = SH - 1 - v;
+        let hvv = if self.flip { SH - 1 - hv } else { hv };
+        let hy = ((hvv as f32 + 0.5) * self.s * self.ky - 0.5).round() as i32;
+        let d = ((u as f32 + 0.5 + self.shear * hv as f32) * self.s - 0.5).round() as i32;
+        (self.sx - self.f * d, self.gy - hy)
+    }
+
+    /// Screen cell of head cell (u, v), following the head's shift.
+    pub fn head_xy(&self, u: i32, v: i32) -> (i32, i32) {
+        self.xy(u - self.hf, v + self.hd)
+    }
+
+    /// Columns and rows the sprite can cover (inclusive).
+    pub fn bounds(&self) -> (i32, i32, i32, i32) {
+        let (a, _) = self.xy(-4, 0);
+        let (b, _) = self.xy(SW + 4, 0);
+        let lean = (self.shear.abs() * SH as f32 * self.s).ceil() as i32;
+        let top = self.gy - ((SH + 3) as f32 * self.s).ceil() as i32;
+        (a.min(b) - lean, a.max(b) + lean, top, self.gy + 1)
+    }
+
+    fn upright(&self) -> bool {
+        !self.flip && self.ky == 1.0
     }
 }
 
-fn is_block(c: char) -> bool {
+pub fn is_block(c: char) -> bool {
     matches!(
         c,
         '\u{2588}' | '\u{2593}' | '\u{2592}' | '\u{2591}' | '\u{2580}' | '\u{2584}'
     )
 }
 
-/// Paint the resting loaf on `sc`.
-fn draw_loaf(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat: Rgb) {
+/// The ear flicks one column for a moment every 10-20 s. The gaps come from a hash of the
+/// flick count, so neither rng stream is drawn from.
+fn ear_flick(t: f32) -> bool {
+    let mut at = 6.0;
+    let mut n = 0u32;
+    while at + 1.0 <= t {
+        n += 1;
+        let mut k = n.wrapping_mul(2_246_822_519) ^ 0x85EB_CA6B;
+        k = (k ^ (k >> 13)).wrapping_mul(3_266_489_917);
+        k ^= k >> 16;
+        at += 10.0 + 10.0 * (k % 1000) as f32 / 1000.0;
+    }
+    t >= at && t < at + 1.0
+}
+
+/// The back is raised (inhaling) for 0.8 s of every 3.2 s.
+fn breath(t: f32) -> bool {
+    t.rem_euclid(3.2) < 0.8
+}
+
+fn ch_at(sc: &Canvas, x: i32, y: i32) -> char {
+    if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
+        return ' ';
+    }
+    sc.cells[y as usize * sc.w + x as usize].ch
+}
+
+/// The topmost painted cell in column `x` between rows `from` and `to`.
+fn top_in(sc: &Canvas, x: i32, from: i32, to: i32) -> Option<i32> {
+    if x < 0 || x >= sc.w as i32 {
+        return None;
+    }
+    (from.max(0)..=to.min(sc.h as i32 - 1))
+        .find(|&y| sc.cells[y as usize * sc.w + x as usize].fg.is_some())
+}
+
+/// A one-cell face feature at (x, y): drawn as `full` normally, or as the half block the
+/// outline already has there, so it never sticks out past the curve.
+fn put_feature(sc: &mut Canvas, x: i32, y: i32, full: char, col: Rgb) {
+    if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
+        return;
+    }
+    let cur = sc.cells[y as usize * sc.w + x as usize].ch;
+    let ch = if full == '\u{2588}' && matches!(cur, '\u{2584}' | '\u{2580}') {
+        cur
+    } else {
+        full
+    };
+    sc.put(x, y, ch, col);
+}
+
+/// Paint the sprite for `body` on scratch canvas `sc`.
+fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     let v = variant(body.breed);
     let p = &body.cpose;
-    let l = Loaf::new(body, w, h);
-    // two fur tones (a darker reddish back, the coat) and a lighter yellow-brown belly
-    let back_c = shade(lerp(coat, (0x90, 0x40, 0x20), 0.15), -0.4);
-    let band_c = lerp(lerp(coat, v.light, 0.5), (0xE0, 0xB8, 0x70), 0.12);
-    let crease_c = shade(coat, -0.22);
-    let ridge = if l.ht >= 11 { 2.0 } else { 1.0 };
-    let nose_c = lerp(coat, v.light, 0.5);
-    let pad_c = lerp(v.light, (0xF0, 0xD8, 0xB0), 0.3);
-    let dark_c = shade(lerp(coat, v.dark, 0.7), -0.4);
-    let band = (l.ht + 1) / 3;
+    let sp = Sprite::new(body, w, h);
+    // napping: the whole capybara dims a little
+    let dim = 0.3 * p.flop;
+    let night = (0x10, 0x10, 0x18);
+    let back_c = lerp(coat0, night, dim);
+    let belly_c = lerp(lerp(coat0, v.light, 0.5), night, dim);
+    let haunch_c = lerp(belly_c, (0xFF, 0xF0, 0xD8), 0.14);
+    let foot_c = lerp(lerp(v.dark, NOSE, 0.4), night, dim);
+    let dark_c = shade(lerp(back_c, v.dark, 0.7), -0.4);
     let speck = v.speck.map(|sp| {
         if sc.ascii || is_block(sp) {
             sp
@@ -750,359 +776,219 @@ fn draw_loaf(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat: Rgb) {
         }
     });
     let fill = v.fill;
-    let (x0, x1) = l.span();
-    let inhale = breath(body.t);
-    for y in (l.gy - l.ht - 1).max(0)..=(l.gy).min(sc.h as i32 - 1) {
+    let dith = '\u{2593}';
+    let (x0, x1, y0, y1) = sp.bounds();
+    for y in y0.max(0)..=y1.min(sc.h as i32 - 1) {
         for x in x0.max(0)..=x1.min(sc.w as i32 - 1) {
-            let (u, vv) = l.uv(x, y);
-            if l.paw(u, vv) {
-                sc.put(x, y, '\u{2588}', pad_c);
+            let ((ut, vt, ct), (ub, vb, cb)) = sp.halves(x, y);
+            if ct == b'.' && cb == b'.' {
                 continue;
             }
-            let head = l.in_head(u, vv);
-            let top = l.top(u, inhale);
-            let fill_here = head || (l.in_body(u, vv) && (vv as f32) < top);
-            if !fill_here {
-                continue;
-            }
-            // the top edge in half rows: a lower-half block where the fur ends mid-cell
-            let frac = top - vv as f32;
-            let half = !head && frac < 0.75;
-            if !head && frac < 0.25 {
-                continue;
-            }
-            let chin = head && vv == l.ht - l.hh && u < (l.hl as f32 * 0.8) as i32;
-            // the jaw line where the head meets the neck
-            let crease = !head && u == l.hl && vv >= l.ht - l.hh && (vv as f32) < top - ridge;
-            let col = if chin || (!head && vv < band) {
-                band_c
-            } else if frac < ridge {
-                back_c
-            } else if crease {
-                crease_c
-            } else {
-                coat
+            // a half-filled cell is a `▀`/`▄` half block on the curve of the outline
+            let half = match (ct == b'.', cb == b'.') {
+                (true, _) => Some(g(sc, '\u{2584}', fill)),
+                (_, true) => Some(g(sc, '\u{2580}', fill)),
+                _ => None,
             };
-            let ch = if half {
-                g(sc, '\u{2584}', '.')
+            let (u, vv, c) = if ct == b'.' {
+                (ub, vb, cb)
             } else {
-                match speck {
-                    Some(sp) if hash(x, y).is_multiple_of(7) && col != band_c => sp,
-                    _ => fill,
-                }
+                (ut, vt, ct)
             };
-            sc.put(x, y, ch, col);
+            let inner = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .iter()
+                .all(|&(a, b)| sp.cell(u + a, vv + 2 * b) != b'.');
+            let fur = |col: Rgb| match speck {
+                Some(s) if inner && hash(x, y).is_multiple_of(7) => (s, shade(col, -0.15)),
+                _ => (fill, col),
+            };
+            // the dithered edge between the tones: scattered, not a checkerboard
+            let k = hash(x * 5 + 11, y * 3 + 7) % 3;
+            let (ch, col) = match c {
+                b'B' => fur(back_c),
+                b'd' if k == 0 => (fill, belly_c),
+                b'd' if k == 1 => (fill, back_c),
+                b'd' => (dith, back_c),
+                b'e' if k == 0 => (dith, back_c),
+                b'e' => (fill, belly_c),
+                b'L' => fur(belly_c),
+                b'C' => (fill, belly_c),
+                b'H' => (fill, haunch_c),
+                b'h' => (dith, belly_c),
+                _ => ('\u{2588}', foot_c),
+            };
+            sc.put(x, y, half.unwrap_or(ch), col);
         }
     }
-    // nose: a lighter 2x2 patch at the top front corner, one dark nostril
-    for (du, dv) in [(0, 1), (1, 1), (0, 2), (1, 2)] {
-        let (x, y) = l.xy(du, l.ht - dv);
-        sc.put(x, y, fill, nose_c);
+    // breathing in: the back's top edge rises half a cell
+    if sp.upright() && breath(body.t) {
+        let (a, _) = sp.xy(BACK.0, 0);
+        let (b, _) = sp.xy(BACK.1, 0);
+        for x in a.min(b)..=a.max(b) {
+            if x < 0 || x >= sc.w as i32 {
+                continue;
+            }
+            let top = (y0.max(0)..=y1.min(sc.h as i32 - 1))
+                .find(|&y| sc.cells[y as usize * sc.w + x as usize].fg.is_some());
+            if let Some(t) = top {
+                let i = t as usize * sc.w + x as usize;
+                if sc.cells[i].ch == '\u{2584}' {
+                    sc.cells[i].ch = '\u{2588}';
+                } else {
+                    sc.put(x, t - 1, g(sc, '\u{2584}', '.'), back_c);
+                }
+            }
+        }
     }
+    // grazing: a green sprig at the lowered snout
+    if p.head_down > 0.5 && sp.upright() {
+        let (x, y) = sp.head_xy(-1, JAW);
+        sc.put(x, y, g(sc, '\u{2584}', ','), GRASS);
+    }
+    // nostril (it twitches after a boop), on the top front corner of the snout
     let wig = p.nose > 0.0 && ((body.t * 18.0) as i32) % 2 == 0;
-    let (nx, ny) = l.xy(0, l.ht - 2 + wig as i32);
-    sc.put(nx, ny, '\u{2588}', NOSE);
-    // the ear, raised a row above the head's back corner
-    let (eu, ev) = l.ear();
-    let (x, y) = l.xy(eu, ev + (p.ear.abs() > 0.3) as i32);
-    sc.put(x, y, '\u{2588}', dark_c);
-    // the eye: a half-closed slit on the head's top row; a blink shuts it to fur
-    let (eu, ev) = l.eye();
-    let (ex, ey) = l.xy(eu, ev);
-    let closed = body.closed || v.sleepy || body.blink || p.asleep || p.sink > 0.5;
-    if closed {
-        sc.put(ex, ey, fill, back_c);
+    let (nx, ny) = sp.head_xy(NOSTRIL_AT.0, NOSTRIL_AT.1);
+    let ny = if sp.flip {
+        ny
     } else {
-        sc.put(ex, ey, g(sc, '\u{2584}', '_'), EYE);
+        top_in(sc, nx, y0, ny).unwrap_or(ny)
+    };
+    let nch = if wig ^ sp.flip {
+        g(sc, '\u{2580}', '\'')
+    } else {
+        g(sc, '\u{2584}', '.')
+    };
+    sc.put(nx, ny, nch, NOSE);
+    // the ear on the row above the head's back corner, flicking now and then
+    let shift = if p.ear.abs() > 0.3 {
+        p.ear.signum() as i32
+    } else {
+        ear_flick(body.t) as i32
+    };
+    // it stands on the head's outline: a dark cell over the outline's top half block, or a
+    // dark half block on top of a full cell, touching the fur either way
+    let (ex, ey) = sp.head_xy(EAR_AT.0 + shift, EAR_AT.1);
+    let (ey, ech) = if sp.flip {
+        (ey, g(sc, '\u{2584}', 'v'))
+    } else {
+        let (ax, hy) = sp.head_xy(EAR_AT.0, 2);
+        match top_in(sc, ax, y0, hy) {
+            Some(t) if ch_at(sc, ax, t) == '\u{2584}' => (t, g(sc, '\u{2588}', '^')),
+            Some(t) => (t - 1, g(sc, '\u{2584}', '^')),
+            None => (ey, g(sc, '\u{2584}', '^')),
+        }
+    };
+    sc.put(ex, ey, ech, dark_c);
+    // the eye: one dark cell on the head's top row with a light glint behind it; shut
+    // (fur) for a blink, a nap, a scratch, a yawn and in the hot water
+    let closed = body.closed
+        || v.sleepy
+        || body.blink
+        || p.asleep
+        || p.bliss
+        || p.yawn > 0.3
+        || p.sink > 0.5;
+    // on the head's top full row, under the outline's half block
+    let (ex, ey) = sp.head_xy(EYE_AT.0, EYE_AT.1);
+    let ey = if sp.flip {
+        ey
+    } else {
+        top_in(sc, ex, y0, ey).map_or(ey, |t| t + (ch_at(sc, ex, t) == '\u{2584}') as i32)
+    };
+    if !closed {
+        put_feature(sc, ex, ey, g(sc, '\u{2588}', '*'), EYE);
+        let (gx, _) = sp.head_xy(EYE_AT.0 + 1, EYE_AT.1);
+        let gy = ey;
+        let glint = lerp(belly_c, (0xFF, 0xFF, 0xFF), 0.45);
+        put_feature(sc, gx, gy, g(sc, '\u{2588}', fill), glint);
+    } else {
+        // shut: a dark lid line, so the eye never leaves the face
+        let lid = lerp(back_c, EYE, 0.55);
+        put_feature(sc, ex, ey, g(sc, '\u{2588}', fill), lid);
     }
-    draw_loaf_extra(sc, body, &l, ex, ey, dark_c);
+    if body.blush > 0.2 {
+        let (bx, by) = sp.head_xy(CHEEK_AT.0, CHEEK_AT.1);
+        sc.put(bx, by, '\u{2588}', FLUSH);
+    }
+    draw_sprite_extra(sc, body, &sp, (ex, ey));
 }
 
-/// The back is raised (inhaling) for 0.8 s of every 3.2 s.
-fn breath(t: f32) -> bool {
-    t.rem_euclid(3.2) < 0.8
-}
-
-/// Hats, bows, glasses and the rest on the loaf's head.
-fn draw_loaf_extra(sc: &mut Canvas, body: &Body, l: &Loaf, ex: i32, ey: i32, _dark: Rgb) {
+/// Hats, bows, glasses and the rest on the head.
+fn draw_sprite_extra(sc: &mut Canvas, body: &Body, sp: &Sprite, eye: (i32, i32)) {
     let v = variant(body.breed);
-    let big = l.ht >= 11;
-    let mid = l.hl / 2;
+    let big = sp.s >= 1.3;
+    let up = |sc: &Canvas, a: char| if sp.flip { a } else { g(sc, '\u{2584}', a) };
+    let at = |u: i32, v: i32| sp.head_xy(u, v);
     match v.extra {
         Extra::None => {}
         Extra::Glasses => {
+            // a bright frame in front of the eye and the arm back to the ear
             let frame = (0xF4, 0xEC, 0xD8);
             let ch = g(sc, '\u{2580}', '=');
-            for d in [-1, 1] {
-                sc.put(ex + d, ey, ch, frame);
-            }
-            // the arm back to the ear
-            let (_, y) = l.xy(0, l.ht - 1);
-            for u in (l.eye().0 + 2)..(l.hl - 2) {
-                let (x, _) = l.xy(u, 0);
+            let (fx, _) = at(EYE_AT.0 - 1, EYE_AT.1);
+            sc.put(fx, eye.1, ch, frame);
+            for u in EYE_AT.0 + 2..EAR_AT.0 {
+                let (x, y) = at(u, EYE_AT.1);
                 sc.put(x, y, ch, lerp(frame, (0x80, 0x70, 0x60), 0.4));
             }
         }
         Extra::Yuzu => {
-            let (x, y) = l.xy(mid, l.ht);
+            let (x, y) = at(5, 0);
             let n = if big { 1 } else { 0 };
             for dx in -n..=n {
                 sc.put(x + dx, y, g(sc, '\u{2588}', '@'), YUZU);
             }
-            sc.put(x, y - 1, g(sc, '\u{2584}', '\''), RIND);
+            sc.put(x, y - 1, up(sc, '\''), RIND);
         }
         Extra::Hat => {
             let straw = (0xE8, 0xC8, 0x70);
-            let (x, y) = l.xy(mid, l.ht);
-            let half = (l.hl / 2 + 1).max(2);
-            for dx in -half..=half {
-                sc.put(x + dx, y, g(sc, '\u{2584}', '='), straw);
+            for u in 1..=11 {
+                let (x, y) = at(u, 0);
+                sc.put(x, y, up(sc, '='), straw);
             }
-            let c = (half / 2).max(1);
-            for dx in -c..=c {
-                sc.put(x + dx, y - 1, g(sc, '\u{2584}', '-'), (0xD0, 0x40, 0x40));
+            for u in 4..=8 {
+                let (x, y) = at(u, 0);
+                sc.put(x, y - 1, up(sc, '-'), (0xD0, 0x40, 0x40));
                 if big {
-                    sc.put(x + dx, y - 2, g(sc, '\u{2588}', '#'), straw);
+                    sc.put(x, y - 2, g(sc, '\u{2588}', '#'), straw);
                 }
             }
         }
         Extra::Bow => {
-            let (x, y) = l.xy(l.ear().0, l.ht + 1);
             let pink = (0xF0, 0x70, 0xA8);
-            sc.put(x - 1, y, g(sc, '\u{2588}', '>'), pink);
-            sc.put(x, y, g(sc, '\u{2584}', 'o'), shade(pink, -0.3));
-            sc.put(x + 1, y, g(sc, '\u{2588}', '<'), pink);
+            let (x, y) = at(9, 0);
+            let (x2, _) = at(10, 0);
+            let (x3, _) = at(8, 0);
+            sc.put(x3, y, g(sc, '\u{2588}', '>'), pink);
+            sc.put(x, y, up(sc, 'o'), shade(pink, -0.3));
+            sc.put(x2, y, g(sc, '\u{2588}', '<'), pink);
         }
         Extra::Crown => {
-            let n = l.hl / 2;
-            let (x, y) = l.xy(mid, l.ht);
-            for i in -n..=n {
-                let (ch, c) = match (i + n) % 4 {
-                    0 => (g(sc, '\u{2584}', '*'), (0xF0, 0x70, 0xA8)),
-                    2 => (g(sc, '\u{2584}', '@'), (0xF8, 0xE0, 0x70)),
-                    _ => (g(sc, '\u{2584}', ','), RIND),
+            for u in 1..=10 {
+                let (x, y) = at(u, 0);
+                let (ch, c) = match u % 4 {
+                    0 => ('*', (0xF0, 0x70, 0xA8)),
+                    2 => ('@', (0xF8, 0xE0, 0x70)),
+                    _ => (',', RIND),
                 };
-                sc.put(x + i, y, ch, c);
+                sc.put(x, y, up(sc, ch), c);
             }
         }
         Extra::Scarf => {
-            // a striped band where the head meets the body
-            for vv in (l.ht - l.hh - 1)..l.ht {
-                for du in 0..2 {
-                    let (x, y) = l.xy(l.hl + du, vv);
-                    let (ch, c) = if (vv + du).rem_euclid(2) == 0 {
-                        ('\u{2588}', (0xD0, 0x40, 0x40))
+            // a striped band where the head meets the shoulder
+            for vv in 4..=JAW {
+                for u in [HEAD_LEN - 1, HEAD_LEN] {
+                    let (x, y) = sp.xy(u, vv);
+                    let (ch, c, a) = if (vv + u).rem_euclid(2) == 0 {
+                        ('\u{2588}', (0xD0, 0x40, 0x40), '#')
                     } else {
-                        ('\u{2593}', (0xF4, 0xE8, 0xD8))
+                        ('\u{2593}', (0xF4, 0xE8, 0xD8), '%')
                     };
-                    sc.put(x, y, g(sc, ch, if c.0 == 0xD0 { '#' } else { '%' }), c);
+                    sc.put(x, y, g(sc, ch, a), c);
                 }
             }
         }
     }
-}
-
-/// Body parts in painting order, and the head.
-fn build(body: &Body) -> (Vec<Part>, Head) {
-    let p = &body.cpose;
-    let v = variant(body.breed);
-    let pup = v.pup;
-    let (len, ht) = if pup { (0.21, 0.15) } else { (0.27, 0.15) };
-    let (sh, _) = shape(p);
-    let mut parts = vec![];
-
-    let head = match sh {
-        Shape::Sit => {
-            let bw = if pup { 0.31 } else { 0.34 };
-            parts.push(part((-0.21, 0.25), (0.27, 0.25), Role::Coat));
-            parts.push(Part {
-                rot: 0.45,
-                pw: 2.2,
-                ..part((-0.02, 0.38), (bw, 0.26), Role::Coat)
-            });
-            parts.push(part((0.15, 0.42), (0.15, 0.24), Role::Light));
-            parts.push(Part {
-                pw: 3.0,
-                ..part((0.20, 0.17), (0.055, 0.17), Role::Coat)
-            });
-            parts.push(Part {
-                pw: 2.5,
-                ..part((0.225, 0.035), (0.08, 0.04), Role::Foot)
-            });
-            parts.push(Part {
-                pw: 2.5,
-                ..part((-0.10, 0.035), (0.14, 0.045), Role::Foot)
-            });
-            parts.push(part((0.13, 0.62), (0.14, 0.14), Role::Coat));
-            // chin up for a scratch; a yawn tips the nose up too
-            let pitch = -0.12 + 0.45 * p.chin + 0.25 * p.yawn;
-            let mut c = (if pup { 0.22 } else { 0.26 }, 0.78);
-            c.1 -= 0.03 * body.head_dy.clamp(-1.0, 4.0) / 4.0;
-            c.1 += 0.04 * p.chin;
-            Head {
-                c,
-                pitch,
-                len,
-                ht,
-                dir: 1.0,
-                flip: false,
-            }
-        }
-        Shape::Stand => {
-            let sw = if p.walking { p.step.sin() } else { 0.0 };
-            let lift = |ph: f32| 0.035 * ph.max(0.0);
-            let legs = [(0.26, sw), (-0.28, -sw), (0.20, -sw), (-0.22, sw)];
-            for (i, (lp, s)) in legs.into_iter().enumerate() {
-                let role = if i < 2 { Role::Dark } else { Role::Coat };
-                let lp = lp + 0.05 * s;
-                parts.push(Part {
-                    pw: 3.0,
-                    ..part((lp, 0.14 + lift(s)), (0.05, 0.13), role)
-                });
-                parts.push(Part {
-                    pw: 2.5,
-                    ..part((lp + 0.02, 0.03 + lift(s)), (0.07, 0.035), Role::Foot)
-                });
-                if i == 1 {
-                    parts.push(Part {
-                        pw: 2.2,
-                        ..part((-0.02, 0.42), (0.44, 0.22), Role::Coat)
-                    });
-                    parts.push(part((0.18, 0.36), (0.16, 0.14), Role::Light));
-                }
-            }
-            parts.push(part((0.30, 0.50), (0.12, 0.13), Role::Coat));
-            let d = p.head_down;
-            let c = (0.50 + 0.04 * d, 0.56 - 0.38 * d);
-            Head {
-                c,
-                pitch: -0.15 - 0.75 * d,
-                len,
-                ht,
-                dir: 1.0,
-                flip: false,
-            }
-        }
-        Shape::Loaf => {
-            parts.push(Part {
-                pw: 2.5,
-                ..part((0.22, 0.03), (0.08, 0.035), Role::Foot)
-            });
-            parts.push(Part {
-                pw: 2.5,
-                ..part((-0.30, 0.03), (0.10, 0.035), Role::Foot)
-            });
-            parts.push(Part {
-                pw: 2.2,
-                ..part((-0.02, 0.22), (0.46, 0.21), Role::Coat)
-            });
-            parts.push(part((0.18, 0.16), (0.16, 0.12), Role::Light));
-            parts.push(part((0.30, 0.30), (0.12, 0.12), Role::Coat));
-            Head {
-                c: (0.50, 0.32),
-                pitch: -0.05 + 0.2 * p.chin,
-                len,
-                ht,
-                dir: 1.0,
-                flip: false,
-            }
-        }
-        Shape::Side => {
-            parts.push(Part {
-                rot: -0.25,
-                ..part((0.30, 0.10), (0.12, 0.04), Role::Coat)
-            });
-            parts.push(Part {
-                rot: -0.25,
-                ..part((-0.20, 0.08), (0.13, 0.045), Role::Coat)
-            });
-            parts.push(part((0.41, 0.07), (0.05, 0.04), Role::Foot));
-            parts.push(part((-0.09, 0.05), (0.05, 0.04), Role::Foot));
-            parts.push(Part {
-                pw: 2.2,
-                ..part((-0.02, 0.19), (0.47, 0.17), Role::Coat)
-            });
-            parts.push(part((0.30, 0.18), (0.12, 0.10), Role::Coat));
-            Head {
-                c: (0.52, 0.15),
-                pitch: 0.04,
-                len,
-                ht,
-                dir: 1.0,
-                flip: false,
-            }
-        }
-        Shape::Back => {
-            for lp in [-0.28, -0.15, 0.12, 0.25] {
-                parts.push(Part {
-                    pw: 3.0,
-                    ..part((lp, 0.43), (0.04, 0.09), Role::Coat)
-                });
-                parts.push(part((lp, 0.52), (0.05, 0.035), Role::Foot));
-            }
-            parts.push(Part {
-                pw: 2.2,
-                ..part((0.0, 0.22), (0.44, 0.20), Role::Light)
-            });
-            parts.push(Part {
-                pw: 2.2,
-                ..part((0.0, 0.12), (0.44, 0.12), Role::Coat)
-            });
-            Head {
-                c: (0.50, 0.16),
-                pitch: 0.1,
-                len,
-                ht,
-                dir: 1.0,
-                flip: true,
-            }
-        }
-    };
-    // looking back over the shoulder turns the head around the neck
-    let mut head = head;
-    if p.look * body.cpose.face.signum() < -0.5 && sh != Shape::Back {
-        let pivot = 0.10;
-        head.c.0 = pivot - (head.c.0 - pivot) * 0.8;
-        head.c.1 += 0.04;
-        head.dir = -1.0;
-    } else if p.look * body.cpose.face.signum() > 0.5 {
-        head.c.0 += 0.03;
-        head.pitch += 0.12;
-    }
-    (parts, head)
-}
-
-/// The head part and the ear, painted after the body.
-fn head_parts(head: &Head) -> [Part; 2] {
-    let ear = head.at(-0.18 * head.len / 0.27, head.ht * 0.92);
-    [
-        Part {
-            pw: 2.0,
-            ..part(ear, (0.045, 0.05), Role::Dark)
-        },
-        head.part(),
-    ]
-}
-
-/// Glyph and color of the fur at a cell.
-fn fur(v: &Variant, coat: Rgb, role: Role, q: f32, x: i32, y: i32) -> (char, Rgb) {
-    let base = match role {
-        Role::Coat => coat,
-        Role::Light => lerp(coat, v.light, 0.55),
-        Role::Dark => shade(lerp(coat, v.dark, 0.6), -0.3),
-        Role::Foot => lerp(v.dark, NOSE, 0.4),
-    };
-    let c = shade(base, (q - 0.45) * 0.9);
-    if role == Role::Foot {
-        return ('\u{2588}', c);
-    }
-    if let Some(sp) = v.speck
-        && hash(x, y).is_multiple_of(7)
-    {
-        // a soft fleck in the coat: the glyph keeps variants apart in --ascii
-        return (sp, shade(c, -0.15));
-    }
-    (v.fill, c)
 }
 
 /// Brown mud flecks over a body painted on scratch canvas `sc`; `k` (0..1) is how many.
@@ -1140,30 +1026,6 @@ pub fn mud_flecks(sc: &mut Canvas, k: f32) {
     }
 }
 
-/// Soft darker rim on block cells that border empty space.
-fn edge_pass(sc: &mut Canvas) {
-    let (w, h) = (sc.w as i32, sc.h as i32);
-    let src: Vec<Cell> = sc.cells.clone();
-    let at = |x: i32, y: i32| -> bool {
-        x >= 0 && y >= 0 && x < w && y < h && src[(y * w + x) as usize].fg.is_some()
-    };
-    for y in 0..h {
-        for x in 0..w {
-            let c = src[(y * w + x) as usize];
-            let Some(col) = c.fg else { continue };
-            if c.ch != '\u{2588}' && c.ch != '\u{2593}' {
-                continue;
-            }
-            if !(at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1)) {
-                sc.cells[(y * w + x) as usize] = Cell {
-                    ch: '\u{2592}',
-                    fg: Some(lerp(col, (0, 0, 0), 0.28)),
-                };
-            }
-        }
-    }
-}
-
 /// Paint the capybara's body on `sc` (a scratch canvas the size of the pane).
 pub fn draw_capy(sc: &mut Canvas, body: &Body, w: u16, h: u16) {
     let v = variant(body.breed);
@@ -1171,44 +1033,7 @@ pub fn draw_capy(sc: &mut Canvas, body: &Body, w: u16, h: u16) {
     let coat = lerp(from.coat, v.coat, body.bfade);
     let coat = lerp(coat, (255, 255, 255), 0.3 * body.bright);
     let coat = lerp(coat, (0x30, 0x30, 0x38), 0.8 * body.dark);
-    if shape(&body.cpose).0 == Shape::Sit {
-        draw_loaf(sc, body, w, h, coat);
-        mud_flecks(sc, body.mud);
-        ruffle_puffs(sc, body, coat);
-        return;
-    }
-    let (r, hh) = rig(body, w, h);
-    let (mut parts, head) = build(body);
-    parts.extend(head_parts(&head));
-    let span = (hh * 2.6) as i32 + 4;
-    let cxi = r.cx.round() as i32;
-    let y0 = (r.fy - hh * 1.35) as i32 - 1;
-    let y1 = r.fy.ceil() as i32 + 1;
-    for y in y0.max(0)..=y1.min(sc.h as i32 - 1) {
-        for x in (cxi - span).max(0)..=(cxi + span).min(sc.w as i32 - 1) {
-            let (p, q) = r.pq(x, y);
-            if let Some(pt) = parts.iter().rev().find(|pt| pt.inside(p, q)) {
-                let (ch, c) = fur(v, coat, pt.role, q, x, y);
-                sc.put(x, y, ch, c);
-            }
-        }
-    }
-    // a lighter muzzle line and the dark blunt nose pad at the front of the snout
-    for y in y0.max(0)..=y1.min(sc.h as i32 - 1) {
-        for x in (cxi - span).max(0)..=(cxi + span).min(sc.w as i32 - 1) {
-            let (p, q) = r.pq(x, y);
-            if !head.part().inside(p, q) {
-                continue;
-            }
-            let (s, rr) = head.local(p, q);
-            if s > head.len * 0.80 && rr > -0.03 {
-                sc.put(x, y, '\u{2588}', lerp(coat, NOSE, 0.55));
-            }
-        }
-    }
-    edge_pass(sc);
-    draw_face(sc, body, &r, &head, coat);
-    draw_extra(sc, body, &r, &head, &parts, coat);
+    draw_sprite(sc, body, w, h, coat);
     mud_flecks(sc, body.mud);
     ruffle_puffs(sc, body, coat);
 }
@@ -1249,182 +1074,26 @@ fn ruffle_puffs(sc: &mut Canvas, body: &Body, coat: Rgb) {
     }
 }
 
-fn draw_face(sc: &mut Canvas, body: &Body, r: &Rig, head: &Head, coat: Rgb) {
-    let p = &body.cpose;
-    let v = variant(body.breed);
-    let big = r.hh >= 13.0;
-    let fwd = r.f * head.dir;
-    let ls = head.len / 0.27;
-    // eye
-    let (ex, ey) = r.xy_of(head.at(-0.02 * ls, 0.055));
-    let closed = body.closed
-        || v.sleepy
-        || body.blink
-        || p.bliss
-        || p.asleep
-        || p.yawn > 0.3
-        || p.sink > 0.5;
-    let n = if big { 2 } else { 1 };
-    for i in 0..n {
-        let x = ex + i * fwd as i32;
-        let ch = if closed {
-            g(sc, '\u{25e1}', '-')
-        } else if p.wide {
-            g(sc, '\u{25cf}', 'o')
-        } else {
-            g(sc, '\u{25ac}', '=')
-        };
-        sc.put(x, ey, ch, if closed { shade(coat, -0.9) } else { EYE });
-    }
-    if v.extra == Extra::Glasses {
-        let fx = |d: f32| ex + (d * fwd).round() as i32;
-        // bright round frames so they show on every coat
-        let frame = (0xF4, 0xEC, 0xD8);
-        let (l, rr) = if fwd > 0.0 { ('(', ')') } else { (')', '(') };
-        let back = -1.0;
-        let front = if big { 2.0 } else { 1.0 };
-        sc.put(fx(back), ey, l, frame);
-        sc.put(fx(front), ey, rr, frame);
-        sc.put(fx(back - 1.0), ey, '-', frame);
-        sc.put(fx(back - 2.0), ey, '-', frame);
-    }
-    // nostril, wiggling after a boop
-    let (nx, ny) = r.xy_of(head.at(head.len * 0.9, 0.06));
-    let wig = p.nose > 0.0 && ((body.t * 18.0) as i32) % 2 == 0;
-    sc.put(
-        nx,
-        ny - wig as i32,
-        if wig { ':' } else { '.' },
-        lerp(NOSE, (0xD0, 0xB0, 0xA0), 0.5),
-    );
-    // whisker dots
-    for (s, rr) in [(0.62, -0.01), (0.70, 0.02)] {
-        let (wx, wy) = r.xy_of(head.at(head.len * s, rr));
-        sc.put(wx, wy, g(sc, '\u{b7}', '.'), shade(coat, 0.9));
-    }
-    // mouth: calm smile, blissed grin, chewing or a yawn
-    let (mx, my) = r.xy_of(head.at(head.len * 0.74, -0.085));
-    let open = p.jaw.max(p.yawn);
-    if open > 0.25 {
-        let ch = if open > 0.7 { 'O' } else { 'o' };
-        sc.put(mx, my, ch, (0x50, 0x18, 0x20));
-        if open > 0.7 && big {
-            sc.put(mx + fwd as i32, my, ch, (0x50, 0x18, 0x20));
-        }
-    } else {
-        let c = shade(coat, -0.9);
-        let smile = g(sc, '\u{203f}', '_');
-        sc.put(mx, my, smile, c);
-        if p.bliss || body.blush > 0.3 {
-            sc.put(mx - fwd as i32, my, smile, c);
-        }
-    }
-    // rosy cheek
-    if body.blush > 0.2 {
-        let (bx, by) = r.xy_of(head.at(head.len * 0.25, -0.05));
-        sc.put(bx, by, g(sc, '\u{25cf}', '*'), FLUSH);
-    }
-}
-
-impl Rig {
-    fn xy_of(&self, pq: (f32, f32)) -> (i32, i32) {
-        self.xy(pq.0, pq.1)
-    }
-}
-
-fn draw_extra(sc: &mut Canvas, body: &Body, r: &Rig, head: &Head, parts: &[Part], _coat: Rgb) {
-    let v = variant(body.breed);
-    let ls = head.len / 0.27;
-    let p = &body.cpose;
-    // a flicking ear: the tip twitches up a row
-    if p.ear.abs() > 0.3 {
-        let (x, y) = r.xy_of(head.at(-0.18 * ls, head.ht * 0.92 + 0.06));
-        sc.put(x, y, '\'', shade(v.dark, -0.2));
-    }
-    let top = |s: f32| r.xy_of(head.at(s * ls, head.ht + 0.035));
-    match v.extra {
-        Extra::None | Extra::Glasses => {}
-        Extra::Yuzu => {
-            let (x, y) = top(0.0);
-            let y = y - 1;
-            let n = if r.hh >= 13.0 { 1 } else { 0 };
-            for dx in -n..=n {
-                sc.put(x + dx, y, '@', YUZU);
-            }
-            sc.put(x, y - 1, '\'', RIND);
-        }
-        Extra::Hat => {
-            let (x, y) = top(-0.04);
-            let straw = (0xE8, 0xC8, 0x70);
-            let half = (r.hh * 0.30).round() as i32;
-            for dx in -half..=half {
-                sc.put(x + dx, y, '=', straw);
-            }
-            let ch = (half / 2).max(1);
-            for dx in -ch..=ch {
-                sc.put(x + dx, y - 1, '-', (0xD0, 0x40, 0x40));
-                if r.hh >= 11.0 {
-                    sc.put(x + dx, y - 2, '\u{2588}', straw);
-                }
-            }
-        }
-        Extra::Bow => {
-            let (x, y) = r.xy_of(head.at(-0.18 * ls, head.ht + 0.07));
-            let pink = (0xF0, 0x70, 0xA8);
-            sc.text(x - 1, y, ">o<", pink);
-        }
-        Extra::Crown => {
-            let n = (r.hh * 0.35).round() as i32;
-            let (x, y) = top(-0.06);
-            let y = y - 1;
-            for i in -n..=n {
-                let (ch, c) = match (i + n) % 4 {
-                    0 => ('*', (0xF0, 0x70, 0xA8)),
-                    2 => ('@', (0xF8, 0xE0, 0x70)),
-                    _ => (',', RIND),
-                };
-                sc.put(x + i, y, ch, c);
-            }
-        }
-        Extra::Scarf => {
-            // a striped band around the neck part, its end hanging down the chest
-            let neck = parts
-                .iter()
-                .rev()
-                .find(|pt| pt.role == Role::Coat && pt.r.0 < 0.16 && pt.r.1 < 0.16)
-                .copied();
-            if let Some(nk) = neck {
-                let (cxn, cyn) = r.xy(nk.c.0, nk.c.1);
-                let half = (nk.r.0 * r.hh * 2.0).round() as i32;
-                for dx in -half..=half {
-                    let (ch, c) = if (dx + cxn).rem_euclid(2) == 0 {
-                        ('\u{2593}', (0xD0, 0x40, 0x40))
-                    } else {
-                        ('\u{2591}', (0xF4, 0xE8, 0xD8))
-                    };
-                    sc.put(cxn + dx, cyn, ch, c);
-                }
-                let fx = (r.f * (half as f32 * 0.4)).round() as i32;
-                for dy in 1..=2 {
-                    sc.put(cxn + fx, cyn + dy, '\u{2593}', (0xD0, 0x40, 0x40));
-                }
-            }
-        }
-    }
-}
-
 /// Paint the capybara onto `cv` with owner `id`: through a scratch canvas, leaning toward a
 /// scratching hand (sheared about the feet row) and, while it soaks, sunk into the water up
 /// to its back.
 pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool: Option<Pool>) {
     let mut sc = Canvas::new(w, h, cv.ascii);
     draw_capy(&mut sc, body, w, h);
-    let (r, hh) = rig(body, w, h);
+    let sp = Sprite::new(body, w, h);
+    let hh = capy_h(w, h, body.scale * variant(body.breed).size).max(4.0);
     let p = &body.cpose;
-    let feet = r.fy - 1.0;
+    let feet = sp.gy as f32;
     // the water line: everything below it is under water. In its own pool the
     // capybara also drops into the water so only the back and head stay above it.
-    let (dy, clip) = soak_shift(&sc, p.sink, pool, r.fy, hh);
+    // only while its head is over the water: on the bank it walks in or out whole
+    let hx = sp.head_xy(HEAD_LEN / 2, 2).0;
+    let sink = if pool.is_some_and(|pl| hx < pl.x0 || hx > pl.x1) {
+        0.0
+    } else {
+        p.sink
+    };
+    let (dy, clip) = soak_shift(&sc, sink, pool, feet + 1.0, hh);
     if dy > 0 {
         let mut moved = Canvas::new(w, h, cv.ascii);
         for y in 0..sc.h.saturating_sub(dy as usize) {
@@ -1433,6 +1102,7 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
         }
         sc = moved;
     }
+    let in_pool = sink > 0.3;
     for y in 0..sc.h {
         let sh = ((y as f32 - feet) * body.lean).round() as i32;
         for x in 0..sc.w {
@@ -1445,6 +1115,14 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                 continue;
             }
             let i = y * cv.w + nx as usize;
+            // sitting in the pool: the bank and the near rim hide what is past the water
+            // sunk into it: what hangs past the pool's ends is hidden by the bank
+            if let Some(pl) = pool
+                && ((in_pool && y as i32 >= pl.top && !pl.contains(nx, y as i32))
+                    || (dy > 0 && (nx < pl.x0 - 1 || nx > pl.x1 + 1)))
+            {
+                continue;
+            }
             if let Some(cl) = clip
                 && y as i32 >= cl
             {
@@ -1462,49 +1140,35 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
             cv.owner[i] = id;
         }
     }
-    let loaf = loaf_of(body, w, h);
     if p.asleep {
-        let (hx, hy) = match loaf {
-            Some(l) => l.xy(0, l.ht + 1),
-            None => r.xy_of(head_of(body).at(0.0, 0.2)),
-        };
+        // drifting up and out past the snout, clear of the body, kept on screen
+        let (hx, hy) = sp.head_xy(0, 1);
+        let hy = hy + dy;
         for i in 0..3 {
             let k = (body.t / 1.5 + i as f32 * 0.33) % 1.0;
             cv.put(
-                hx + (k * 4.0) as i32 + i * 2,
-                hy - 1 - (k * 3.0) as i32 - i,
+                hx + sp.f * (2 + (k * 3.0) as i32 + i * 2),
+                (hy - (k * 2.0) as i32 - i).max(0),
                 ['z', 'Z', 'z'][i as usize],
                 ZZZ,
             );
         }
     }
     if let Some(st) = p.bird {
-        let at = match loaf {
-            Some(l) => l.xy(l.hl / 2, l.ht - 1),
-            None => {
-                let head = head_of(body);
-                r.xy_of(head.at(-0.04 * head.len / 0.27, head.ht + 0.03))
-            }
-        };
-        draw_bird(cv, body, at, st);
+        // it lands on the top of the rump
+        let (bx, by) = sp.xy(RUMP_AT.0, RUMP_AT.1);
+        let top = (0..cv.h as i32)
+            .find(|&y| {
+                bx >= 0 && (bx as usize) < cv.w && cv.owner[y as usize * cv.w + bx as usize] == id
+            })
+            .unwrap_or(by);
+        draw_bird(cv, body, (bx, top), st);
     }
     // fresh out of the water: a few drops fall off the chin and belly
     if p.drip > 0.0 && p.sink == 0.0 {
-        let head = head_of(body);
-        let (cx, bx, rx) = match loaf {
-            Some(l) => (
-                l.xy(l.hl * 2 / 5, 0).0,
-                l.xy(l.len / 2, 0).0,
-                l.xy(l.len * 4 / 5, 0).0,
-            ),
-            None => (
-                r.xy_of(head.at(head.len * 0.4, 0.0)).0,
-                r.xy_of((0.0, 0.0)).0,
-                r.xy_of((-0.30, 0.0)).0,
-            ),
-        };
+        let xs = [sp.head_xy(4, JAW).0, sp.xy(24, 0).0, sp.xy(40, 0).0];
         let k = ((DRIP_SECS - p.drip) * 5.0) as i32;
-        for (i, x) in [cx, bx, rx].into_iter().enumerate() {
+        for (i, x) in xs.into_iter().enumerate() {
             if x < 0 || x as usize >= cv.w {
                 continue;
             }
@@ -1519,7 +1183,6 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
             }
         }
     }
-    let _ = hh;
 }
 
 /// Rows to drop the soaking body by and the water line, both scaled by `sink`.
@@ -1546,15 +1209,6 @@ fn soak_shift(sc: &Canvas, sink: f32, pool: Option<Pool>, fy: f32, hh: f32) -> (
         dy,
         Some(line.min((fy - 0.30 * hh * sink).round() as i32 + dy)),
     )
-}
-
-/// The loaf when the capybara is seated (its head anchors hearts, the bird and zzz).
-fn loaf_of(body: &Body, w: u16, h: u16) -> Option<Loaf> {
-    (shape(&body.cpose).0 == Shape::Sit).then(|| Loaf::new(body, w, h))
-}
-
-fn head_of(body: &Body) -> Head {
-    build(body).1
 }
 
 /// The little bird: flies in, sits on the head, hops once and flies off.
@@ -1606,27 +1260,18 @@ fn draw_bird(cv: &mut Canvas, body: &Body, at: (i32, i32), st: f32) {
     }
 }
 
-/// Where the capybara's mouth is (cell coordinates), for the melon.
+/// Where the capybara's mouth is (cell coordinates), for the melon: just in front of the
+/// jaw, so the slice sits at the snout.
 pub fn mouth_pos(body: &Body, w: u16, h: u16) -> (f32, f32) {
-    if let Some(l) = loaf_of(body, w, h) {
-        let (x, y) = l.xy(-1, l.ht - l.hh);
-        return (x as f32, y as f32);
-    }
-    let (r, _) = rig(body, w, h);
-    let head = head_of(body);
-    let (x, y) = r.xy_of(head.at(head.len * 0.95, -0.06));
+    let sp = Sprite::new(body, w, h);
+    let (x, y) = sp.head_xy(-3, JAW);
     (x as f32, y as f32)
 }
 
 /// The top of the head (cell coordinates), where hearts rise from.
 pub fn head_top(body: &Body, w: u16, h: u16) -> (f32, f32) {
-    if let Some(l) = loaf_of(body, w, h) {
-        let (x, y) = l.xy(l.hl / 2, l.ht);
-        return (x as f32, y as f32);
-    }
-    let (r, _) = rig(body, w, h);
-    let head = head_of(body);
-    let (x, y) = r.xy_of(head.at(0.0, head.ht));
+    let sp = Sprite::new(body, w, h);
+    let (x, y) = sp.head_xy(HEAD_LEN / 2, 0);
     (x as f32, y as f32)
 }
 

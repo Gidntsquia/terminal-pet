@@ -324,8 +324,7 @@ impl App {
 
     /// Where the capybara sits in the hot spring.
     fn pool_x(&self) -> f32 {
-        let pl = art::pool(self.w, self.h);
-        pl.cx() + 0.15 * art::capy_h(self.w, self.h, self.capy_size())
+        art::soak_x(self.w, self.h, self.capy_size())
     }
 
     fn soaking(&self) -> bool {
@@ -980,10 +979,11 @@ mod tests {
     }
 
     #[test]
-    fn loaf_fits_is_long_and_no_taller_than_the_cat() {
+    fn seated_sprite_size_matches_the_cat_and_fits() {
         for (w, h) in [(96, 22), (86, 22), (60, 20), (120, 40)] {
             let mut a = capy(w, h, 2);
             run(&mut a, 1.0);
+            a.next_idle = 1e9;
             let c = capy_cells(&a);
             let top = c.iter().map(|p| p.1).min().unwrap();
             let bot = c.iter().map(|p| p.1).max().unwrap();
@@ -997,12 +997,18 @@ mod tests {
             let cat_h =
                 cc.iter().map(|p| p.1).max().unwrap() - cc.iter().map(|p| p.1).min().unwrap() + 1;
             let hgt = bot - top + 1;
-            assert!(hgt <= cat_h, "{w}x{h}: capybara {hgt} rows, cat {cat_h}");
+            assert!(hgt >= cat_h, "{w}x{h}: capybara {hgt} rows, cat {cat_h}");
+            let frac = hgt as f32 / h as f32;
+            assert!(
+                (0.70..=0.81).contains(&frac),
+                "{w}x{h}: {hgt} rows is {frac} of the pane"
+            );
             let k = (r - l + 1) as f32 / hgt as f32;
-            assert!(k >= 2.3, "{w}x{h}: {}x{hgt} cells is not a loaf", r - l + 1);
-            if (w, h) == (60, 20) {
-                assert!(r - l + 1 >= 18 && hgt >= 7, "{w}x{h}: {}x{hgt}", r - l + 1);
-            }
+            assert!(
+                (2.8..=3.3).contains(&k),
+                "{w}x{h}: {}x{hgt} cells, ratio {k}",
+                r - l + 1
+            );
             assert!(l >= 0 && r < w as i32, "{w}x{h}: {l}..{r}");
             assert_eq!(
                 bot,
@@ -1020,6 +1026,70 @@ mod tests {
             let cv = frame(&a);
             let hint = &text(&cv).lines().nth(h as usize - 1).unwrap().to_string();
             assert!(hint.contains("[f] melon"), "{w}x{h}: {hint}");
+        }
+    }
+
+    /// Cells of the capybara inside its bounding box that are not block glyphs.
+    fn stray_glyphs(a: &App) -> String {
+        let cv = frame(a);
+        let c = capy_cells(a);
+        let (l, r) = (
+            c.iter().map(|p| p.0).min().unwrap(),
+            c.iter().map(|p| p.0).max().unwrap(),
+        );
+        let (t, b) = (
+            c.iter().map(|p| p.1).min().unwrap(),
+            c.iter().map(|p| p.1).max().unwrap(),
+        );
+        let mut out = String::new();
+        for y in t..=b {
+            for x in l..=r {
+                let i = y as usize * cv.w + x as usize;
+                if cv.owner[i] == 0 && !art::is_block(cv.cells[i].ch) {
+                    out.push(cv.cells[i].ch);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn body_is_all_block_glyphs_in_every_still_pose() {
+        type Go = fn(&mut App);
+        let poses: [(&str, Go); 5] = [
+            ("seated", |_| {}),
+            ("graze", |a| {
+                start(a, Behavior::Graze);
+                run(a, 2.0);
+            }),
+            ("nap", |a| {
+                start(a, Behavior::Flop);
+                run(a, 2.5);
+            }),
+            ("melon", |a| {
+                a.press(Key::Feed);
+                run(a, 1.3);
+            }),
+            ("soak", |a| {
+                start(a, Behavior::Soak);
+                run(a, 8.0);
+            }),
+        ];
+        for (i, var) in VARIANTS.iter().enumerate() {
+            for (name, go) in poses {
+                let mut a = capy(96, 22, 5);
+                a.init_color(i, false);
+                run(&mut a, 0.3);
+                a.next_idle = 1e9;
+                go(&mut a);
+                let s = stray_glyphs(&a);
+                assert!(
+                    s.is_empty(),
+                    "{} {name}: {s:?}\n{}",
+                    var.name,
+                    text(&frame(&a))
+                );
+            }
         }
     }
 
@@ -1165,8 +1235,10 @@ mod tests {
         a.press(Key::Play);
         assert_eq!(a.msg, Some("Mud roll!"));
         let mut shapes = vec![];
+        let mut muddy = false;
         for _ in 0..200 {
             a.update(0.05);
+            muddy |= a.capy.mud > 0.0 && a.host_body().mud > 0.0;
             let s = art::shape(&a.capy_pose()).0;
             if shapes.last() != Some(&s) {
                 shapes.push(s);
@@ -1174,7 +1246,7 @@ mod tests {
         }
         assert!(shapes.contains(&art::Shape::Back), "{shapes:?}");
         assert!(shapes.contains(&art::Shape::Side), "{shapes:?}");
-        assert!(a.capy.mud > 0.0 && a.host_body().mud > 0.0);
+        assert!(muddy, "muddy after the roll");
         run(&mut a, 4.0);
         assert!((a.capy.x - home).abs() < 0.5);
         assert_eq!(art::shape(&a.capy_pose()).0, art::Shape::Sit);
@@ -1218,7 +1290,10 @@ mod tests {
         run(&mut a, 0.5);
         let cv = frame(&a);
         a.set_hit(cv.owner.clone());
-        let (x, y) = capy_cells(&a)[capy_cells(&a).len() / 2];
+        // the middle of the back, so the stroke stays on the fur
+        let c = capy_cells(&a);
+        let x = (c.iter().map(|p| p.0).min().unwrap() + c.iter().map(|p| p.0).max().unwrap()) / 2;
+        let y = c.iter().filter(|p| p.0 == x).map(|p| p.1).min().unwrap() + 2;
         a.pointer(Ptr::Down, x as u16, y as u16);
         for i in 0..40 {
             a.pointer(Ptr::Drag, x as u16 + 2 * (i % 2) as u16, y as u16 + 2);
