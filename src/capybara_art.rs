@@ -527,7 +527,8 @@ pub const JAW: i32 = 30;
 /// ear, the cheek and the mouth corner.
 const EYE_AT: (i32, i32) = SEATED_EYE;
 /// The open eye's sextant pixels at size 1: (toward the tail, down) from the top-left
-/// pixel of the eye cell; a 4 x 2 slit in the upper two thirds of the cell.
+/// pixel of the eye cell; a 4 x 2 slit in the upper two thirds of the cell (dropped one
+/// step on a capybara twice as big or more).
 const EYE_SLIT: [(i32, i32); 8] = [
     (-1, 0),
     (0, 0),
@@ -1123,7 +1124,9 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
                 for b in 0..size {
                     let uu = u * size + a;
                     let px = if front < 0 { ox + uu } else { ox + 1 - uu };
-                    let py = oy + v * size + b;
+                    // the small slit sits high in the fur; from 2x up it sits one
+                    // slit-step lower, which reads better on the bigger head
+                    let py = oy + (v + (size >= 2) as i32) * size + b;
                     let key = (px.div_euclid(2), py.div_euclid(3));
                     let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
                     match cells.iter_mut().find(|c| c.0 == key) {
