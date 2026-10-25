@@ -1073,8 +1073,17 @@ mod tests {
                     "{w}x{h}: forehead steps forward at row {y}: {profile:?}"
                 );
             }
+            // the eye sits in the fur: full body cells above and below it, not a notch
+            let (ex, ey) = eye[0];
+            for y in [ey - 1, ey + 1] {
+                let cell = cv.cells[y as usize * cv.w + ex as usize];
+                assert!(
+                    c.contains(&(ex, y)) && cell.ch == '\u{2588}',
+                    "{w}x{h}: eye at ({ex},{ey}) has {:?} at row {y}",
+                    cell.ch
+                );
+            }
             // the ear inside is a dark cell near the crown, behind the eye
-            let (ex, _) = eye[0];
             let dark = c
                 .iter()
                 .filter(|&&(x, y)| x > ex && y <= top + 2)

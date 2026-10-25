@@ -521,6 +521,10 @@ pub const JAW: i32 = 27;
 /// Face features (template pixels, from the photo): eye, nostril, the dark inside of the
 /// ear, the cheek and the mouth corner.
 const EYE_AT: (i32, i32) = SEATED_EYE;
+/// How far (template pixels) the eye cell is drawn below the traced eye centre.
+const EYE_DROP: i32 = 6;
+/// Template columns from the snout that count as the muzzle.
+const MUZZLE: i32 = 14;
 const NOSTRIL_AT: (i32, i32) = SEATED_NOSTRIL;
 const EAR_AT: (i32, i32) = SEATED_EAR;
 const CHEEK_AT: (i32, i32) = (12, 19);
@@ -937,7 +941,14 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
             if bits == 0 {
                 continue;
             }
-            let col = tone[tone_at(m.unwrap_or(4.5), x, y)];
+            // the muzzle's sunlit fur stops at the flank tone, so no pale cell next to the
+            // nose competes with the eye
+            let (u, w) = sp.uv(x as f32 + 0.5, y as f32 + 0.5);
+            let mut m = m.unwrap_or(4.5);
+            if u < MUZZLE && w < JAW {
+                m = m.min(6.75);
+            }
+            let col = tone[tone_at(m, x, y)];
             let full = bits == 63;
             let ch = if sc.ascii {
                 if full { fill } else { '\u{2593}' }
@@ -998,14 +1009,16 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         || p.bliss
         || p.yawn > 0.3
         || p.sink > 0.5;
-    let (ex, ey) = sp.head_xy(EYE_AT.0, EYE_AT.1);
-    let wide = (5.0 * sp.s).round().max(1.0) as i32;
+    // EYE_DROP pixels below the traced eye centre, so even a small capybara has fur all
+    // round the eye cell and the eye does not read as a notch in the crown
+    let (ex, ey) = sp.head_xy(EYE_AT.0, EYE_AT.1 + EYE_DROP);
+    let wide = (3.0 * sp.s).round().max(1.0) as i32;
     let lid = lerp(back_c, EYE, 0.55);
     for k in 0..wide {
         let x = ex - sp.f * (k - wide / 2);
         let c = if closed {
             lid
-        } else if wide >= 3 && k == wide - 1 {
+        } else if wide >= 2 && k == wide - 1 {
             lerp(belly_c, (0xFF, 0xFF, 0xFF), 0.45)
         } else {
             EYE
