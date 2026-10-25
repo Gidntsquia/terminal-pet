@@ -1083,6 +1083,40 @@ mod tests {
                     cell.ch
                 );
             }
+            // the ear stands up: the top row is a short nub well behind the eye, and the
+            // skull a row or two lower carries on ahead of it toward the nose
+            // (cells of the top row with fur in their top third: the skull may fill the
+            // bottom of that row on a small capybara)
+            let bits = |ch: char| (0u8..64).find(|&b| art::sextant(b) == ch).unwrap_or(0);
+            let ear: Vec<i32> = c
+                .iter()
+                .filter(|p| p.1 == top)
+                .filter(|p| bits(cv.cells[top as usize * cv.w + p.0 as usize].ch) & 0b11 != 0)
+                .map(|p| p.0)
+                .collect();
+            let (ea, eb) = (*ear.iter().min().unwrap(), *ear.iter().max().unwrap());
+            let skull = front(top + 2).unwrap();
+            assert!(ea > ex + 1, "{w}x{h}: ear top at {ea}, eye at {ex}");
+            assert!(
+                eb - ea < (nx - eb).abs() / 3,
+                "{w}x{h}: ear {ea}..={eb} is not a nub"
+            );
+            assert!(skull < ea - 1, "{w}x{h}: no skull ahead of the ear");
+            // and it rises at least two sextant rows (a third of a cell each) above the
+            // skull just in front of it
+            let sub_top = |x: i32| {
+                c.iter()
+                    .filter(|p| p.0 == x)
+                    .filter_map(|&(x, y)| {
+                        let b = bits(cv.cells[y as usize * cv.w + x as usize].ch);
+                        (0..3).find(|j| b >> (2 * j) & 0b11 != 0).map(|j| 3 * y + j)
+                    })
+                    .min()
+                    .unwrap()
+            };
+            let ear_top = (ea..=eb).map(sub_top).min().unwrap();
+            let rise = sub_top(ea - 2) - ear_top;
+            assert!(rise >= 2, "{w}x{h}: the ear rises {rise} sextant rows");
             // the ear inside is a dark cell near the crown, behind the eye
             let dark = c
                 .iter()

@@ -29,7 +29,8 @@ import subprocess
 import sys
 import urllib.request
 
-ROWS = 90
+# template rows from the frame top (`top`, or the outline's) to the feet
+ROWS = 93
 # smoothing radius (template pixels) for the tone bands: gradients, not fur noise
 BLUR = 4
 
@@ -40,9 +41,15 @@ PHOTOS = {
         "Capybara_Sitting_Sideways_%2818114724916%29.jpg/"
         "960px-Capybara_Sitting_Sideways_%2818114724916%29.jpg",
         "credit": "Eric Kilby, CC BY-SA 2.0",
-        # clockwise from the back of the ear, snout to the right as in the photo
+        # clockwise from the back of the ear, snout to the right as in the photo. The ear is
+        # stood up: in this photo the head is raised and the ears are laid back, so they barely
+        # break the skull line, but standing, lying and swimming capybaras (the swimming one in
+        # the SOURCES list is a true profile) carry them upright as a rounded cup about an
+        # eighth of the head's length tall above the skull. That is what the points from
+        # (553, 96) to (594, 99) draw, over the photo's dark background.
         "outline": [
-            (556, 104), (562, 95), (575, 91), (590, 92), (600, 99), (615, 105),
+            (552, 108), (551, 96), (553, 86), (558, 79), (566, 75), (580, 75),
+            (588, 78), (593, 84), (595, 92), (595, 100), (599, 104), (615, 105),
             (640, 108), (660, 112), (695, 122), (730, 134), (750, 145), (760, 155),
             (764, 167), (763, 185), (759, 200), (752, 215), (740, 224), (720, 230),
             (700, 237), (685, 248), (670, 262), (663, 282), (665, 303), (660, 330),
@@ -55,9 +62,21 @@ PHOTOS = {
             (325, 252), (365, 237), (410, 222), (450, 208), (480, 195), (510, 162),
             (530, 138), (548, 118),
         ],
-        "features": {"EYE": (645, 139), "NOSTRIL": (756, 166), "EAR": (584, 124)},
+        "features": {"EYE": (645, 139), "NOSTRIL": (756, 166), "EAR": (586, 92)},
+        # the frame's top edge (photo y): one ear-height above the photo's own ear tip, so
+        # the template keeps the photo's scale (480 px / 90 rows) with the ear stood up
+        "top": 75,
+        # regions whose tone comes from elsewhere in the photo, unsmoothed: the stood-up ear
+        # (its pixels above the skull are background in the photo) takes the colour of the
+        # photo's own pale ear cup (its rim, not the dark fold, which the renderer draws)
+        "regions": [
+            {
+                "area": [(550, 70), (600, 70), (600, 104), (550, 112)],
+                "from": [(558, 104), (578, 104), (578, 138), (560, 138)],
+            },
+        ],
         # hand-cleaning after the trace: (row, column, text) in the finished template
-        "fixes": [(0, 31, "2111")],
+        "fixes": [],
     },
 }
 
@@ -93,6 +112,7 @@ def trace(spec, raw, w, h, rows=ROWS):
     xs = [p[0] for p in poly]
     ys = [p[1] for p in poly]
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    y0 = min(y0, spec.get("top", y0))
     step = (y1 - y0) / rows
     cols = math.ceil((x1 - x0) / step)
 
@@ -131,6 +151,9 @@ def trace(spec, raw, w, h, rows=ROWS):
         for c in range(cols):
             if not 0.0 < cover[r][c] < 1.0:
                 continue
+            cx, cy = x0 + (c + 0.5) * step, y0 + (r + 0.5) * step
+            if any(inside(reg["area"], cx, cy) for reg in spec.get("regions", [])):
+                continue  # drawn, not photographed: keep the traced line
             fur, bg = [], []
             for dr in range(-k, k + 1):
                 for dc in range(-k, k + 1):
@@ -151,6 +174,24 @@ def trace(spec, raw, w, h, rows=ROWS):
 
     # luminance, smoothed over the fur around each pixel
     lum = [[0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2] for m in row] for row in mean]
+    fixed = {}
+    for reg in spec.get("regions", []):
+        src = reg["from"]
+        sx = [p[0] for p in src]
+        sy = [p[1] for p in src]
+        acc = []
+        for py in range(min(sy), max(sy) + 1):
+            for px in range(min(sx), max(sx) + 1):
+                if inside(src, px, py):
+                    q = rgb(px, py)
+                    acc.append(0.299 * q[0] + 0.587 * q[1] + 0.114 * q[2])
+        v = sum(acc) / len(acc)
+        for r in range(rows):
+            for c in range(cols):
+                cx, cy = x0 + (c + 0.5) * step, y0 + (r + 0.5) * step
+                if mask[r][c] and inside(reg["area"], cx, cy):
+                    lum[r][c] = v
+                    fixed[(r, c)] = v
     smooth = [[0.0] * cols for _ in range(rows)]
     for r in range(rows):
         for c in range(cols):
@@ -164,7 +205,7 @@ def trace(spec, raw, w, h, rows=ROWS):
                         wgt = math.exp(-(dr * dr + dc * dc) / (BLUR * BLUR))
                         acc += lum[rr][cc] * wgt
                         wsum += wgt
-            smooth[r][c] = acc / wsum
+            smooth[r][c] = fixed.get((r, c), acc / wsum)
     vals = sorted(smooth[r][c] for r in range(rows) for c in range(cols) if mask[r][c])
     cuts = [vals[int(len(vals) * q / 10)] for q in range(1, 10)]
 
