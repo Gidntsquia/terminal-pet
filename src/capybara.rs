@@ -520,6 +520,17 @@ impl App {
             let x = art::mud_x(self.w, self.h, self.capy_size()).max(self.capy_walk_range().0);
             return (x, WALK, Sil::Stand);
         }
+        // a melon, a pet or a chin scratch (which end the running idle) are taken where it
+        // is, in the rest silhouette it is in or going to: lying, standing or seated
+        let fuss = self.feed.on || self.pet.on || !self.capy_melons().is_empty();
+        if self.capy_idle().is_none() && fuss && c.sink == 0.0 {
+            let (a, b, k) = c.sil;
+            let now = match if k >= 0.5 { b } else { a } {
+                Sil::Soak | Sil::Back => Sil::Stand,
+                s => s,
+            };
+            return (c.x, WALK, now);
+        }
         match self.capy_idle() {
             Some(Idle::Walk) => {
                 let (lo, hi) = self.capy_walk_range();
@@ -1756,6 +1767,50 @@ mod tests {
         );
         run(&mut a, 4.5);
         assert!(a.capy_pose().bird.is_none());
+    }
+
+    #[test]
+    fn melon_and_chin_scratch_keep_the_current_rest_silhouette() {
+        for (idle, sil) in [(Idle::Lie, Sil::Lie), (Idle::Graze, Sil::Stand)] {
+            let mut a = capy(96, 22, 3);
+            run(&mut a, 0.5);
+            start(&mut a, idle);
+            let rest = (sil, sil, 0.0);
+            assert!(run_until(&mut a, 3.0, |a| a.capy.sil == rest), "{idle:?}");
+            assert!(a.press(Key::Feed));
+            run(&mut a, 0.5);
+            assert_eq!(a.capy_melons().len(), 1, "{idle:?}: melon");
+            assert!(
+                text(&frame(&a)).contains('\u{2593}'),
+                "{idle:?}: melon slice"
+            );
+            assert_eq!(a.capy.sil, rest, "{idle:?}: the melon kept the silhouette");
+            run(&mut a, 0.8);
+            assert!(
+                a.capy_pose().jaw > 0.0 || a.capy_melons()[0].2 > CHEW_FROM,
+                "{idle:?}: chews"
+            );
+            assert_eq!(a.capy.sil, rest, "{idle:?}: chewing kept the silhouette");
+            // a chin scratch (a stroke on the body) lifts the chin without getting up
+            let cv = frame(&a);
+            a.set_hit(cv.owner.clone());
+            let c = capy_cells(&a);
+            let (x, y) = c
+                .iter()
+                .copied()
+                .find(|&(x, y)| c.contains(&(x + 3, y)))
+                .unwrap();
+            a.pointer(Ptr::Down, x as u16, y as u16);
+            a.pointer(Ptr::Drag, x as u16 + 3, y as u16);
+            run(&mut a, 0.4);
+            assert!(a.capy.chin > 0.5, "{idle:?}: chin {}", a.capy.chin);
+            if idle == Idle::Lie {
+                assert_eq!(
+                    a.capy.sil, rest,
+                    "{idle:?}: the scratch kept the silhouette"
+                );
+            }
+        }
     }
 
     #[test]
