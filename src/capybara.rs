@@ -134,6 +134,8 @@ pub const MUD_T: f32 = 6.0;
 pub const CHEW_FROM: f32 = 1.0;
 /// Seconds of chewing (three bites).
 pub const CHEW_T: f32 = 1.5;
+/// Seconds a slow blink keeps the eye shut.
+const BLINK: f32 = 0.35;
 /// Columns per second the capybara waddles.
 const WALK: f32 = 12.0;
 /// Columns per second while grazing.
@@ -215,6 +217,9 @@ pub struct CapyState {
     graze_dir: f32,
     /// Seconds of dripping left after a soak.
     drip: f32,
+    /// Next slow blink (seconds) and how many blinks so far.
+    blink_at: f32,
+    blink_n: u32,
     /// `CAPY_IDLE=graze|soak|nap|bird|yawn`: start that idle soon and repeat it (for showing).
     force: Option<Behavior>,
 }
@@ -230,7 +235,9 @@ fn tri(s: f32, a: f32, b: f32) -> f32 {
 impl App {
     pub fn init_capy(&mut self) {
         self.kind = Kind::Capybara;
-        self.capy.face = 1.0;
+        // facing the pool on its left
+        self.capy.face = -1.0;
+        self.capy.blink_at = 3.0;
         self.capy.force = std::env::var("CAPY_IDLE")
             .ok()
             .and_then(|s| match s.as_str() {
@@ -340,8 +347,21 @@ impl App {
         (home, WALK)
     }
 
+    /// A slow blink: the eye shuts for `BLINK` s every 4-8 s. The gaps come from a hash of
+    /// the blink count, so the shared rng stream is never drawn from.
+    fn capy_blinking(&self) -> bool {
+        self.t >= self.capy.blink_at && self.t < self.capy.blink_at + BLINK
+    }
+
     fn capy_update(&mut self, dt: f32) {
         let c = &mut self.capy;
+        if self.t >= c.blink_at + BLINK {
+            c.blink_n += 1;
+            let mut k = c.blink_n.wrapping_mul(2_654_435_761) ^ 0x9E37_79B9;
+            k = (k ^ (k >> 15)).wrapping_mul(2_246_822_519);
+            k ^= k >> 13;
+            c.blink_at = self.t + 4.0 + 4.0 * (k % 1000) as f32 / 1000.0;
+        }
         c.mud = (c.mud - dt).max(0.0);
         c.flick = (c.flick - dt).max(0.0);
         c.watch.1 = (c.watch.1 - dt).max(0.0);
@@ -381,6 +401,14 @@ impl App {
             self.capy.step += dt * if speed < WALK { 4.0 } else { 9.0 };
         }
         self.capy.walking = moving;
+        // settled at home alone, it turns back to face the pool on its left
+        if !moving
+            && self.guests.is_empty()
+            && matches!(self.state, State::Idle)
+            && !self.capy.to_mud
+        {
+            self.capy.face = -1.0;
+        }
         // in the pool: sink once there, climb out near the end
         let in_pool = self.soaking()
             && !moving
@@ -554,7 +582,7 @@ impl App {
             bright: self.fx.bright,
             dark: self.fx.dark,
             closed: self.eyes_closed() || pose.asleep,
-            blink: self.blinking(),
+            blink: self.capy_blinking(),
             lean: if upright {
                 -DRAG_LEAN * (self.touch.dir * 3.0).clamp(-1.0, 1.0) * ease(self.touch.touch)
             } else {
@@ -751,10 +779,14 @@ impl Pet for CapyPet {
     }
     fn visit_scale(&self, app: &App, target: f32) -> f32 {
         let (l, r) = self.stage(app);
-        let (back, front) = art::reach(art::capy_h(app.w, app.h, 1.0));
+        let (back, front) = art::reach(app.w, app.h, art::capy_h(app.w, app.h, 1.0));
         let mut need = back + front;
         for g in &app.guests {
-            let (gb, gf) = art::reach(art::capy_h(app.w, app.h, app.guest_fit(g.kind).0));
+            let (gb, gf) = art::reach(
+                app.w,
+                app.h,
+                art::capy_h(app.w, app.h, app.guest_fit(g.kind).0),
+            );
             need += gb + gf + 2.0;
         }
         let fit = (r - l) / need;
@@ -762,7 +794,7 @@ impl Pet for CapyPet {
     }
     fn host_x(&self, app: &App, x: f32) -> f32 {
         let (l, r) = self.stage(app);
-        let (back, front) = art::reach(art::capy_h(app.w, app.h, app.scale));
+        let (back, front) = art::reach(app.w, app.h, art::capy_h(app.w, app.h, app.scale));
         let (lo, hi) = (l + back, r - front);
         if lo <= hi {
             x.clamp(lo, hi)
@@ -948,7 +980,7 @@ mod tests {
     }
 
     #[test]
-    fn fits_and_is_70_to_81_percent_of_the_pane() {
+    fn loaf_fits_is_long_and_no_taller_than_the_cat() {
         for (w, h) in [(96, 22), (86, 22), (60, 20), (120, 40)] {
             let mut a = capy(w, h, 2);
             run(&mut a, 1.0);
@@ -957,8 +989,20 @@ mod tests {
             let bot = c.iter().map(|p| p.1).max().unwrap();
             let l = c.iter().map(|p| p.0).min().unwrap();
             let r = c.iter().map(|p| p.0).max().unwrap();
-            let k = (bot - top + 1) as f32 / h as f32;
-            assert!((0.70..=0.815).contains(&k), "{w}x{h}: height {k}");
+            // the cat at the same size, for height
+            let mut cat = App::new(w, h, 2);
+            cat.init_cat();
+            run(&mut cat, 1.0);
+            let cc = capy_cells(&cat);
+            let cat_h =
+                cc.iter().map(|p| p.1).max().unwrap() - cc.iter().map(|p| p.1).min().unwrap() + 1;
+            let hgt = bot - top + 1;
+            assert!(hgt <= cat_h, "{w}x{h}: capybara {hgt} rows, cat {cat_h}");
+            let k = (r - l + 1) as f32 / hgt as f32;
+            assert!(k >= 2.3, "{w}x{h}: {}x{hgt} cells is not a loaf", r - l + 1);
+            if (w, h) == (60, 20) {
+                assert!(r - l + 1 >= 18 && hgt >= 7, "{w}x{h}: {}x{hgt}", r - l + 1);
+            }
             assert!(l >= 0 && r < w as i32, "{w}x{h}: {l}..{r}");
             assert_eq!(
                 bot,
@@ -1300,8 +1344,19 @@ mod tests {
             .iter()
             .map(|&(x, y)| cv.cells[y as usize * cv.w + x as usize].ch)
             .collect();
-        assert!(face.contains('\u{25e1}'), "closed eyes above water: {face}");
-        assert!(face.contains('.'), "nostril above water: {face}");
+        // the eye is shut to fur in the hot water; the dark nostril stays above it
+        let cols: Vec<_> = capy_cells(&a)
+            .iter()
+            .map(|&(x, y)| cv.cells[y as usize * cv.w + x as usize].fg)
+            .collect();
+        assert!(
+            !cols.contains(&Some((0x1A, 0x10, 0x0A))),
+            "eye shut while soaking: {face}"
+        );
+        assert!(
+            cols.contains(&Some(art::NOSE)),
+            "nostril above water: {face}"
+        );
         let mut drips = false;
         for _ in 0..400 {
             run(&mut a, 0.05);
