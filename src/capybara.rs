@@ -908,6 +908,52 @@ mod tests {
         s
     }
 
+    /// Sextant pixels of the open eye: the largest patch of pixels left out of body cells
+    /// that have body on all four sides (the slit shows the dark night through the fur).
+    fn eye_holes(cv: &Canvas, c: &[(i32, i32)]) -> Vec<(i32, i32)> {
+        let set: std::collections::HashSet<_> = c.iter().copied().collect();
+        let mut holes = std::collections::HashSet::new();
+        for &(x, y) in c {
+            if ![(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .iter()
+                .all(|&(a, b)| set.contains(&(x + a, y + b)))
+            {
+                continue;
+            }
+            let ch = cv.cells[y as usize * cv.w + x as usize].ch;
+            let bits = if ch == ' ' {
+                0
+            } else {
+                art::sextant_bits(ch).unwrap_or(63)
+            };
+            for bit in 0..6 {
+                if bits & (1 << bit) == 0 {
+                    holes.insert((2 * x + bit % 2, 3 * y + bit / 2));
+                }
+            }
+        }
+        let mut best: Vec<(i32, i32)> = vec![];
+        let mut seen = std::collections::HashSet::new();
+        for &h in &holes {
+            if !seen.insert(h) {
+                continue;
+            }
+            let (mut part, mut todo) = (vec![], vec![h]);
+            while let Some((x, y)) = todo.pop() {
+                part.push((x, y));
+                for q in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                    if holes.contains(&q) && seen.insert(q) {
+                        todo.push(q);
+                    }
+                }
+            }
+            if part.len() > best.len() {
+                best = part;
+            }
+        }
+        best
+    }
+
     fn capy_cells(a: &App) -> Vec<(i32, i32)> {
         let cv = frame(a);
         let mut v = vec![];
@@ -1031,30 +1077,36 @@ mod tests {
     }
 
     #[test]
-    fn a_big_capybara_has_a_tall_eye_and_no_lone_tone_specks() {
-        for (w, h) in [(96, 22), (120, 40)] {
+    fn the_eye_is_a_sideways_slit_and_a_big_capybara_has_no_lone_tone_specks() {
+        for (w, h) in [(60, 20), (86, 22), (96, 22), (120, 40)] {
             let mut a = capy(w, h, 2);
             run(&mut a, 0.3);
             a.next_idle = 1e9;
             let cv = frame(&a);
             let c = capy_cells(&a);
             let fg = |x: i32, y: i32| cv.cells[y as usize * cv.w + x as usize].fg;
-            // the eye is a solid block as many columns as rows (taller than wide on 1:2
-            // cells), growing with the capybara: 1 x 1 at 96x22, 2 x 2 at 120x40
-            let eye: Vec<_> = c
-                .iter()
-                .copied()
-                .filter(|&(x, y)| fg(x, y) == Some(art::EYE))
-                .collect();
-            let cols: std::collections::BTreeSet<_> = eye.iter().map(|p| p.0).collect();
-            let rows: std::collections::BTreeSet<_> = eye.iter().map(|p| p.1).collect();
-            let want = if h >= 40 { 2 } else { 1 };
-            assert_eq!(
-                (cols.len(), rows.len()),
-                (want, want),
-                "{w}x{h}: eye {eye:?}"
+            let set: std::collections::HashSet<_> = c.iter().copied().collect();
+            // the open eye is a slit of sextant pixels left out of the fur, 4 x 2 pixels
+            // per size step (as big as one tall cell turned on its side)
+            let holes = eye_holes(&cv, &c);
+            assert!(!holes.is_empty(), "{w}x{h}: no eye");
+            let (x0, x1) = (
+                holes.iter().map(|p| p.0).min().unwrap(),
+                holes.iter().map(|p| p.0).max().unwrap(),
             );
-            assert_eq!(eye.len(), want * want, "{w}x{h}: eye {eye:?}");
+            let (y0, y1) = (
+                holes.iter().map(|p| p.1).min().unwrap(),
+                holes.iter().map(|p| p.1).max().unwrap(),
+            );
+            let n = if h >= 40 { 2 } else { 1 };
+            assert_eq!(
+                (x1 - x0 + 1, y1 - y0 + 1, holes.len() as i32),
+                (4 * n, 2 * n, 8 * n * n),
+                "{w}x{h}: eye pixels {holes:?}"
+            );
+            // fur above it: the eye is not a notch in the crown
+            let (ex, ey) = (x0 / 2, y0 / 3);
+            assert!(set.contains(&(ex, ey - 1)), "{w}x{h}: no fur over the eye");
             // a fur cell whose four neighbours all share one other colour is a speck
             let set: std::collections::HashSet<_> = c.iter().copied().collect();
             let specks = c
@@ -1094,9 +1146,12 @@ mod tests {
                     .collect()
             };
             let nose = find(art::NOSE);
-            let eye = find(art::EYE);
+            let holes = eye_holes(&cv, &c);
+            let mut eye: Vec<(i32, i32)> = holes.iter().map(|p| (p.0 / 2, p.1 / 3)).collect();
+            eye.sort();
+            eye.dedup();
             assert!(!nose.is_empty(), "{w}x{h}: no nostril cell");
-            assert!(!eye.is_empty(), "{w}x{h}: no dark eye cell");
+            assert!(holes.len() >= 8, "{w}x{h}: no dark eye: {holes:?}");
             let (nx, ny) = nose[0];
             let head_rows = (top..ny + (ny - top)).collect::<Vec<_>>();
             let tip = head_rows.iter().filter_map(|&y| front(y)).min().unwrap();
@@ -1118,15 +1173,25 @@ mod tests {
                     "{w}x{h}: forehead steps forward at row {y}: {profile:?}"
                 );
             }
-            // the eye sits in the fur: full body cells above and below it, not a notch
-            let (ex, ey) = eye[0];
-            for y in [ey - 1, ey + 1] {
-                let cell = cv.cells[y as usize * cv.w + ex as usize];
-                assert!(
-                    c.contains(&(ex, y)) && cell.ch == '\u{2588}',
-                    "{w}x{h}: eye at ({ex},{ey}) has {:?} at row {y}",
-                    cell.ch
-                );
+            // the eye sits in the fur: a fur pixel right above and right below every
+            // column of the slit, so it is not a notch in the crown or the cheek
+            let ex = eye.iter().map(|p| p.0).min().unwrap();
+            let filled = |px: i32, py: i32| {
+                let (x, y) = (px / 2, py / 3);
+                c.contains(&(x, y)) && {
+                    let ch = cv.cells[y as usize * cv.w + x as usize].ch;
+                    let b = art::sextant_bits(ch).unwrap_or(0);
+                    b & (1 << ((py % 3) * 2 + px % 2)) != 0
+                }
+            };
+            let (py0, py1) = (
+                holes.iter().map(|p| p.1).min().unwrap(),
+                holes.iter().map(|p| p.1).max().unwrap(),
+            );
+            for &(px, _) in &holes {
+                for py in [py0 - 1, py1 + 1] {
+                    assert!(filled(px, py), "{w}x{h}: eye {holes:?} open at ({px},{py})");
+                }
             }
             // the ear stands up: the top row is a short nub well behind the eye, and the
             // skull a row or two lower carries on ahead of it toward the nose

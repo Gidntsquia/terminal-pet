@@ -526,6 +526,18 @@ pub const JAW: i32 = 30;
 /// Face features (template pixels, from the photo): eye, nostril, the dark inside of the
 /// ear, the cheek and the mouth corner.
 const EYE_AT: (i32, i32) = SEATED_EYE;
+/// The open eye's sextant pixels at size 1: (toward the tail, down) from the top-left
+/// pixel of the eye cell; a 4 x 2 slit in the upper two thirds of the cell.
+const EYE_SLIT: [(i32, i32); 8] = [
+    (-1, 0),
+    (0, 0),
+    (1, 0),
+    (2, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+    (2, 1),
+];
 /// How far (template pixels) the eye cell is drawn below the traced eye centre.
 const EYE_DROP: i32 = 6;
 /// Template columns from the snout that count as the muzzle.
@@ -569,6 +581,20 @@ pub fn blocks() -> Blocks {
 
 /// The sextant for filled pixels `bits` (bit 0 top left, bit 1 top right, ... bit 5
 /// bottom right), using `▌`, `▐` and `█` where Unicode has no sextant.
+pub fn sextant_bits(c: char) -> Option<u8> {
+    match c {
+        '\u{258C}' => Some(21),
+        '\u{2590}' => Some(42),
+        '\u{2588}' => Some(63),
+        c if ('\u{1FB00}'..='\u{1FB3B}').contains(&c) => {
+            let k = c as u32 - 0x1FB00 + 1;
+            let n = k + (k >= 21) as u32;
+            Some((n + (n >= 42) as u32) as u8)
+        }
+        _ => None,
+    }
+}
+
 pub fn sextant(bits: u8) -> char {
     match bits {
         0 => ' ',
@@ -1075,25 +1101,74 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     // EYE_DROP pixels below the traced eye centre, so even a small capybara has fur all
     // round the eye cell and the eye does not read as a notch in the crown
     let (ex, ey) = sp.head_xy(EYE_AT.0, EYE_AT.1 + EYE_DROP);
-    // a tall eye, as big next to the head as the 96x22 one: one cell (twice as high as
-    // wide) on a 16-row capybara, 2 x 2 cells on a 28-row one, and so on; a light glint
-    // only once it is 3 cells wide; shut, it is one lid row
+    // the open eye is a sideways slit, 4 sextant pixels wide by 2 high on a 16-row
+    // capybara (as big as one tall cell, turned on its side) and scaled up with it: the
+    // eye pixels are left out of the fur cells, so they show the dark night behind. The
+    // half-block and ASCII fallbacks, and a shut eye, use whole cells: one tall dark cell
+    // per size step (with a light glint once 3 cells wide), or one lid row.
     let size = sp.tone_k().round().max(1.0) as i32;
     let wide = size;
     let rows = if closed { 1 } else { size };
     let lid = lerp(back_c, EYE, 0.55);
-    for j in 0..rows {
-        let y = ey - (rows - 1) + j;
-        for k in 0..wide {
-            let x = ex - sp.f * (k - wide / 2);
-            let c = if closed {
-                lid
-            } else if wide >= 3 && j == 0 && k == wide - 1 {
-                lerp(belly_c, (0xFF, 0xFF, 0xFF), 0.45)
-            } else {
-                EYE
+    if !closed && !sc.ascii && blocks() == Blocks::Sextant {
+        let front = if sp.head_xy(MOUTH_AT.0, MOUTH_AT.1).0 < ex {
+            -1
+        } else {
+            1
+        };
+        let (ox, oy) = (2 * ex, 3 * (ey - (size - 1)));
+        let mut cells: Vec<((i32, i32), u8)> = Vec::new();
+        for &(u, v) in &EYE_SLIT {
+            for a in 0..size {
+                for b in 0..size {
+                    let uu = u * size + a;
+                    let px = if front < 0 { ox + uu } else { ox + 1 - uu };
+                    let py = oy + v * size + b;
+                    let key = (px.div_euclid(2), py.div_euclid(3));
+                    let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
+                    match cells.iter_mut().find(|c| c.0 == key) {
+                        Some(c) => c.1 |= bit,
+                        None => cells.push((key, bit)),
+                    }
+                }
+            }
+        }
+        for ((x, y), eye) in cells {
+            if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
+                continue;
+            }
+            let i = y as usize * sc.w + x as usize;
+            let Some(fur) = sextant_bits(sc.cells[i].ch) else {
+                continue;
             };
-            put_feature(sc, x, y, g(sc, '\u{2588}', '*'), c);
+            if sc.cells[i].fg.is_none() {
+                continue;
+            }
+            let left = fur & !eye;
+            if left == 0 {
+                // a cell that is all eye is left blank too, so the whole slit is one dark
+                sc.cells[i] = Cell {
+                    ch: ' ',
+                    fg: Some(EYE),
+                };
+            } else {
+                sc.cells[i].ch = sextant(left);
+            }
+        }
+    } else {
+        for j in 0..rows {
+            let y = ey - (rows - 1) + j;
+            for k in 0..wide {
+                let x = ex - sp.f * (k - wide / 2);
+                let c = if closed {
+                    lid
+                } else if wide >= 3 && j == 0 && k == wide - 1 {
+                    lerp(belly_c, (0xFF, 0xFF, 0xFF), 0.45)
+                } else {
+                    EYE
+                };
+                put_feature(sc, x, y, g(sc, '\u{2588}', '*'), c);
+            }
         }
     }
     if sp.open {
