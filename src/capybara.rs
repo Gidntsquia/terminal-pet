@@ -1031,6 +1031,51 @@ mod tests {
     }
 
     #[test]
+    fn a_big_capybara_has_a_tall_eye_and_no_lone_tone_specks() {
+        for (w, h) in [(96, 22), (120, 40)] {
+            let mut a = capy(w, h, 2);
+            run(&mut a, 0.3);
+            a.next_idle = 1e9;
+            let cv = frame(&a);
+            let c = capy_cells(&a);
+            let fg = |x: i32, y: i32| cv.cells[y as usize * cv.w + x as usize].fg;
+            // the eye is a solid block as many columns as rows (taller than wide on 1:2
+            // cells), growing with the capybara: 1 x 1 at 96x22, 2 x 2 at 120x40
+            let eye: Vec<_> = c
+                .iter()
+                .copied()
+                .filter(|&(x, y)| fg(x, y) == Some(art::EYE))
+                .collect();
+            let cols: std::collections::BTreeSet<_> = eye.iter().map(|p| p.0).collect();
+            let rows: std::collections::BTreeSet<_> = eye.iter().map(|p| p.1).collect();
+            let want = if h >= 40 { 2 } else { 1 };
+            assert_eq!(
+                (cols.len(), rows.len()),
+                (want, want),
+                "{w}x{h}: eye {eye:?}"
+            );
+            assert_eq!(eye.len(), want * want, "{w}x{h}: eye {eye:?}");
+            // a fur cell whose four neighbours all share one other colour is a speck
+            let set: std::collections::HashSet<_> = c.iter().copied().collect();
+            let specks = c
+                .iter()
+                .filter(|&&(x, y)| {
+                    let n: Vec<_> = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                        .iter()
+                        .map(|&(a, b)| (x + a, y + b))
+                        .filter(|p| set.contains(p))
+                        .map(|(x, y)| fg(x, y))
+                        .collect();
+                    n.len() == 4 && n.iter().all(|&q| q == n[0]) && n[0] != fg(x, y)
+                })
+                .count();
+            if h >= 40 {
+                assert!(specks <= 3, "{w}x{h}: {specks} lone tone specks");
+            }
+        }
+    }
+
+    #[test]
     fn seated_head_is_rounded_with_the_nose_in_front_and_dark_features() {
         for (w, h) in [(96, 22), (86, 22), (60, 20), (120, 40)] {
             let mut a = capy(w, h, 2);

@@ -515,6 +515,8 @@ const SEATED_EYE: (i32, i32) = (22, 12);
 const SEATED_NOSTRIL: (i32, i32) = (1, 17);
 const SEATED_EAR: (i32, i32) = (33, 3);
 
+/// Rows tall (about the 96x22 capybara) above which the tones stop gaining detail.
+const TONE_ROWS: f32 = 16.0;
 /// Template width and height (pixels).
 pub const TW: i32 = SEATED[0].len() as i32;
 pub const TH: i32 = SEATED.len() as i32;
@@ -786,8 +788,14 @@ impl Sprite {
         !self.flip && self.ky == 1.0
     }
 
+    /// Cells (across and down) of the patch a cell's tone is averaged over: 1 up to a
+    /// `TONE_ROWS`-tall capybara, growing with it beyond that.
+    fn tone_k(&self) -> f32 {
+        (self.s * TH as f32 / (2.0 * TONE_ROWS)).max(1.0)
+    }
+
     /// Filled pixels of cell (x, y) as sextant bits, and the mean tone band (0..9) of the
-    /// fur in it, sampled 4 x 6 times.
+    /// fur around it (see `tone_k`).
     fn sample(&self, x: i32, y: i32) -> (u8, Option<f32>) {
         let mut bits = 0u8;
         for j in 0..3 {
@@ -804,12 +812,19 @@ impl Sprite {
         if bits == 0 {
             return (0, None);
         }
+        // the tone is the mean over a patch of fur as big as one cell of a TONE_ROWS-tall
+        // capybara (or the cell, if bigger), centred on the cell: a big capybara then has
+        // the same soft shading as the 96x22 one, with a finer outline, instead of showing
+        // the photo's fur blotches cell by cell
+        let k = self.tone_k();
+        let (ni, nj) = (4 * k.ceil() as i32, 6 * k.ceil() as i32);
+        let (cx, cy) = (x as f32 + 0.5 - k / 2.0, y as f32 + 0.5 - k / 2.0);
         let (mut sum, mut n) = (0.0, 0);
-        for j in 0..6 {
-            for i in 0..4 {
+        for j in 0..nj {
+            for i in 0..ni {
                 let (u, v) = self.uv(
-                    x as f32 + (i as f32 + 0.5) / 4.0,
-                    y as f32 + (j as f32 + 0.5) / 6.0,
+                    cx + (i as f32 + 0.5) / ni as f32 * k,
+                    cy + (j as f32 + 0.5) / nj as f32 * k,
                 );
                 let c = self.cell(u, v);
                 if c != b'.' {
@@ -902,13 +917,16 @@ pub fn tones(coat: Rgb, v: &Variant) -> [Rgb; 5] {
 
 /// Tone index (0..4) for a cell whose fur is band `m` (0..9): a band between two tones
 /// is a checkerboard of both, so the blends are dithered.
-fn tone_at(m: f32, x: i32, y: i32) -> usize {
+fn tone_at(m: f32, x: i32, y: i32, k: f32) -> usize {
     let t = (m / 9.0 * 4.0).clamp(0.0, 4.0);
     let lo = t.floor();
     let fr = t - lo;
-    let up = if fr < 0.35 {
+    // the dithered band narrows as the shading spreads over more cells (`k`), so the
+    // checkerboard stays about one cell wide at any size
+    let half = 0.15 / (k * k);
+    let up = if fr < 0.5 - half {
         false
-    } else if fr > 0.65 {
+    } else if fr > 0.5 + half {
         true
     } else {
         (x + y).rem_euclid(2) == 0
@@ -938,8 +956,14 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     let fill = v.fill;
     let mode = blocks();
     let (x0, x1, y0, y1) = sp.bounds();
-    for y in y0.max(0)..=y1.min(sc.h as i32 - 1) {
-        for x in x0.max(0)..=x1.min(sc.w as i32 - 1) {
+    let (xa, xb) = (x0.max(0), x1.min(sc.w as i32 - 1));
+    let (ya, yb) = (y0.max(0), y1.min(sc.h as i32 - 1));
+    // first pass: each cell's tone index (None off the body)
+    let gw = (xb - xa + 1).max(0) as usize;
+    let gh = (yb - ya + 1).max(0) as usize;
+    let mut grid: Vec<Option<usize>> = vec![None; gw * gh];
+    for y in ya..=yb {
+        for x in xa..=xb {
             let (bits, m) = sp.sample(x, y);
             if bits == 0 {
                 continue;
@@ -951,7 +975,40 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
             if u < MUZZLE && w < JAW {
                 m = m.min(6.75);
             }
-            let col = tone[tone_at(m, x, y)];
+            grid[(y - ya) as usize * gw + (x - xa) as usize] = Some(tone_at(m, x, y, sp.tone_k()));
+        }
+    }
+    // a capybara taller than TONE_ROWS: a lone cell whose tone none of its four
+    // neighbours share takes theirs when they agree (no stray specks of light or dark)
+    if sp.tone_k() > 1.0 {
+        let at = |g: &Vec<Option<usize>>, x: i32, y: i32| {
+            if (xa..=xb).contains(&x) && (ya..=yb).contains(&y) {
+                g[(y - ya) as usize * gw + (x - xa) as usize]
+            } else {
+                None
+            }
+        };
+        let old = grid.clone();
+        for y in ya..=yb {
+            for x in xa..=xb {
+                let Some(t) = at(&old, x, y) else { continue };
+                let n: Vec<usize> = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                    .iter()
+                    .filter_map(|&(a, b)| at(&old, x + a, y + b))
+                    .collect();
+                if n.len() == 4 && !n.contains(&t) && n.iter().all(|&q| q == n[0]) {
+                    grid[(y - ya) as usize * gw + (x - xa) as usize] = Some(n[0]);
+                }
+            }
+        }
+    }
+    for y in ya..=yb {
+        for x in xa..=xb {
+            let Some(ti) = grid[(y - ya) as usize * gw + (x - xa) as usize] else {
+                continue;
+            };
+            let bits = sp.sample(x, y).0;
+            let col = tone[ti];
             let full = bits == 63;
             let ch = if sc.ascii {
                 if full { fill } else { '\u{2593}' }
@@ -1006,7 +1063,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     if let Some(ey) = fold {
         put_feature(sc, ex, ey, '\u{2588}', dark_c);
     }
-    // the eye: one dark cell (more on a big capybara) with a light glint; shut (a dark lid
+    // the eye: one tall dark cell (wider on a huge capybara, with a light glint); shut (a dark lid
     // line) for a blink, a nap, a scratch, a yawn and in the hot water
     let closed = body.closed
         || v.sleepy
@@ -1018,18 +1075,26 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     // EYE_DROP pixels below the traced eye centre, so even a small capybara has fur all
     // round the eye cell and the eye does not read as a notch in the crown
     let (ex, ey) = sp.head_xy(EYE_AT.0, EYE_AT.1 + EYE_DROP);
-    let wide = (3.0 * sp.s).round().max(1.0) as i32;
+    // a tall eye, as big next to the head as the 96x22 one: one cell (twice as high as
+    // wide) on a 16-row capybara, 2 x 2 cells on a 28-row one, and so on; a light glint
+    // only once it is 3 cells wide; shut, it is one lid row
+    let size = sp.tone_k().round().max(1.0) as i32;
+    let wide = size;
+    let rows = if closed { 1 } else { size };
     let lid = lerp(back_c, EYE, 0.55);
-    for k in 0..wide {
-        let x = ex - sp.f * (k - wide / 2);
-        let c = if closed {
-            lid
-        } else if wide >= 2 && k == wide - 1 {
-            lerp(belly_c, (0xFF, 0xFF, 0xFF), 0.45)
-        } else {
-            EYE
-        };
-        put_feature(sc, x, ey, g(sc, '\u{2588}', '*'), c);
+    for j in 0..rows {
+        let y = ey - (rows - 1) + j;
+        for k in 0..wide {
+            let x = ex - sp.f * (k - wide / 2);
+            let c = if closed {
+                lid
+            } else if wide >= 3 && j == 0 && k == wide - 1 {
+                lerp(belly_c, (0xFF, 0xFF, 0xFF), 0.45)
+            } else {
+                EYE
+            };
+            put_feature(sc, x, y, g(sc, '\u{2588}', '*'), c);
+        }
     }
     if sp.open {
         let (mx, my) = sp.head_xy(MOUTH_AT.0, MOUTH_AT.1);
