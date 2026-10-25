@@ -109,23 +109,36 @@ pub const VARIANTS: [Variant; 12] = [
     v("flower crown", Extra::Crown),
 ];
 
-/// The roll-over flipbook at the mud patch, one pose per `ROLL_STEP` seconds.
+/// The rest silhouettes: seated (the photo), standing, lying flat, soaking and on its
+/// back (traced torsos wearing the seated head; see `capybara_art::Frame`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sil {
+    #[default]
+    Sit,
+    Stand,
+    Lie,
+    Soak,
+    Back,
+}
+
+/// The roll-over flipbook at the mud patch, one pose per `ROLL_STEP` seconds: standing,
+/// tipping over, on its back, kicking, rolling back and up again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RollPose {
-    Loaf,
-    Side,
+    Crouch,
+    Tip,
     Back,
-    Other,
-    Belly,
-    Sit,
+    Kick,
+    Right,
+    Up,
 }
 pub const ROLL_POSES: [RollPose; 6] = [
-    RollPose::Loaf,
-    RollPose::Side,
+    RollPose::Crouch,
+    RollPose::Tip,
     RollPose::Back,
-    RollPose::Other,
-    RollPose::Belly,
-    RollPose::Sit,
+    RollPose::Kick,
+    RollPose::Right,
+    RollPose::Up,
 ];
 pub const ROLL_STEP: f32 = 0.55;
 /// Seconds of mud flecks on the coat after a roll or a splash.
@@ -136,8 +149,10 @@ pub const CHEW_FROM: f32 = 1.0;
 pub const CHEW_T: f32 = 1.5;
 /// Seconds a slow blink keeps the eye shut.
 const BLINK: f32 = 0.35;
-/// Columns per second the capybara waddles.
-const WALK: f32 = 12.0;
+/// Columns per second the capybara walks.
+const WALK: f32 = 6.0;
+/// Seconds per walk frame (four frames a stride).
+const STEP_T: f32 = 0.15;
 /// Columns per second while grazing.
 const GRAZE_WALK: f32 = 0.8;
 /// Lean (columns per row) toward a scratching hand.
@@ -175,6 +190,14 @@ pub struct CapyPose {
     pub bird: Option<f32>,
     /// Seconds of dripping left after climbing out of the pool.
     pub drip: f32,
+    /// The silhouette: changing from `.0` to `.1`, `.2` (0..1) of the way.
+    pub sil: (Sil, Sil, f32),
+    /// 0..1 front legs reaching forward in a stretch (standing, mouth open).
+    pub stretch: f32,
+    /// 0..1 head turned toward the viewer.
+    pub turn: f32,
+    /// Shaking the ears (the head tosses too).
+    pub shake: bool,
 }
 
 impl CapyPose {
@@ -189,18 +212,120 @@ impl CapyPose {
     }
 }
 
+/// The capybara's own idles. Each rides on one of the shared `Behavior`s (so the shared
+/// loop, visits and stats see an ordinary idle) and keeps its own clock and length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Idle {
+    /// Stand up, waddle along the bank and back, sit down again.
+    Walk,
+    Graze,
+    /// Lie flat, awake.
+    Lie,
+    /// Lie flat, asleep.
+    Nap,
+    /// Walk to the hot spring, wade in, soak, wade out, shiver, walk back.
+    Soak,
+    Bird,
+    Stretch,
+    Shiver,
+    /// Head turned toward the viewer.
+    Turn,
+    EarShake,
+    Yawn,
+    LookLeft,
+    LookRight,
+}
+
+impl Idle {
+    const ALL: [Idle; 13] = [
+        Idle::Walk,
+        Idle::Graze,
+        Idle::Lie,
+        Idle::Nap,
+        Idle::Soak,
+        Idle::Bird,
+        Idle::Stretch,
+        Idle::Shiver,
+        Idle::Turn,
+        Idle::EarShake,
+        Idle::Yawn,
+        Idle::LookLeft,
+        Idle::LookRight,
+    ];
+
+    /// The shared behaviour it rides on (one each, so the idle can be read back).
+    pub fn carrier(self) -> Behavior {
+        match self {
+            Idle::Walk => Behavior::Sniff,
+            Idle::Graze => Behavior::Graze,
+            Idle::Lie => Behavior::Nap,
+            Idle::Nap => Behavior::Flop,
+            Idle::Soak => Behavior::Soak,
+            Idle::Bird => Behavior::Bird,
+            Idle::Stretch => Behavior::Stretch,
+            Idle::Shiver => Behavior::Groom,
+            Idle::Turn => Behavior::TailSpin,
+            Idle::EarShake => Behavior::EarScratch,
+            Idle::Yawn => Behavior::Yawn,
+            Idle::LookLeft => Behavior::LookLeft,
+            Idle::LookRight => Behavior::LookRight,
+        }
+    }
+
+    pub fn of(b: Behavior) -> Option<Idle> {
+        Idle::ALL.into_iter().find(|i| i.carrier() == b)
+    }
+
+    /// `CAPY_IDLE` names.
+    pub fn parse(s: &str) -> Option<Idle> {
+        Some(match s {
+            "walk" => Idle::Walk,
+            "graze" => Idle::Graze,
+            "lie" => Idle::Lie,
+            "nap" | "flop" => Idle::Nap,
+            "soak" => Idle::Soak,
+            "bird" => Idle::Bird,
+            "stretch" => Idle::Stretch,
+            "shiver" => Idle::Shiver,
+            "turn" => Idle::Turn,
+            "shake" | "ears" => Idle::EarShake,
+            "yawn" => Idle::Yawn,
+            _ => return None,
+        })
+    }
+
+    /// Seconds it lasts on its own clock (`None`: the shared `idle_duration` of its
+    /// carrier). Walk is 4-8 s (drawn when it starts); the soak's 10 s are in the water.
+    fn length(self) -> Option<f32> {
+        match self {
+            Idle::Graze => Some(4.0),
+            Idle::Lie | Idle::Nap => Some(8.0),
+            Idle::Soak => Some(10.0),
+            Idle::Stretch => Some(2.0),
+            Idle::Shiver => Some(1.0),
+            Idle::Turn => Some(1.6),
+            Idle::EarShake => Some(1.2),
+            Idle::Walk | Idle::Bird | Idle::Yawn | Idle::LookLeft | Idle::LookRight => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct CapyState {
-    bag: Vec<Behavior>,
-    /// Core idles (graze, soak, nap, bird) go first so they all show up early.
+    bag: Vec<Idle>,
+    /// Core idles (walk, graze, soak, lie, nap, bird) go first so they all show up early.
     core_done: bool,
     pub face: f32,
     /// Current column of the body centre (0 = not placed yet).
     pub x: f32,
     walking: bool,
     step: f32,
-    /// 0..1 sunk into the pool; 0..1 flopped over.
+    /// The silhouette: settled on `sil.0` or changing to `sil.1`, `sil.2` (0..1) of the
+    /// way.
+    pub sil: (Sil, Sil, f32),
+    /// 0..1 waded into the pool (0 on the bank, 1 soaking).
     pub sink: f32,
+    /// 0..1 asleep (napping).
     pub flop: f32,
     /// Seconds into the roll at the mud patch, once there.
     roll_t: Option<f32>,
@@ -220,8 +345,22 @@ pub struct CapyState {
     /// Next slow blink (seconds) and how many blinks so far.
     blink_at: f32,
     blink_n: u32,
-    /// `CAPY_IDLE=graze|soak|nap|bird|yawn`: start that idle soon and repeat it (for showing).
-    force: Option<Behavior>,
+    /// `CAPY_IDLE=...`: start that idle a second after sitting down, again and again.
+    force: Option<Idle>,
+    /// Seconds settled (seated at home, no idle).
+    settled: f32,
+    /// Seconds into the current idle (its own clock), and the walk's length.
+    it: f32,
+    walk_len: f32,
+    /// Which way the walk is heading (-1 to the pool, 1 to the right margin).
+    walk_dir: f32,
+    /// Seconds soaked so far, and whether the soak is over (wading out).
+    soaked: f32,
+    soak_done: bool,
+    /// Seconds of shivering left; front legs reaching (0..1); head turned (0..1).
+    shiver: f32,
+    stretch: f32,
+    turn: f32,
 }
 
 fn tri(s: f32, a: f32, b: f32) -> f32 {
@@ -232,6 +371,9 @@ fn tri(s: f32, a: f32, b: f32) -> f32 {
     }
 }
 
+/// Seconds a change of silhouette takes (three in-between frames at 10 fps).
+const SIL_T: f32 = 0.5;
+
 impl App {
     pub fn init_capy(&mut self) {
         self.kind = Kind::Capybara;
@@ -240,46 +382,51 @@ impl App {
         self.capy.blink_at = 3.0;
         self.capy.force = std::env::var("CAPY_IDLE")
             .ok()
-            .and_then(|s| match s.as_str() {
-                "graze" => Some(Behavior::Graze),
-                "soak" => Some(Behavior::Soak),
-                "nap" | "flop" => Some(Behavior::Flop),
-                "bird" => Some(Behavior::Bird),
-                "yawn" => Some(Behavior::Yawn),
-                _ => None,
-            });
-        if self.capy.force.is_some() {
-            self.next_idle = self.next_idle.min(1.5);
-        }
+            .and_then(|s| Idle::parse(&s));
     }
 
     fn capy_variant(&self) -> &'static Variant {
         art::variant(self.color_idx())
     }
 
+    /// The capybara idle running now, if any.
+    pub fn capy_idle(&self) -> Option<Idle> {
+        match self.state {
+            State::IdleBehavior(b) => Idle::of(b),
+            State::Idle => None,
+        }
+    }
+
     fn capy_pick_idle(&mut self) -> Behavior {
         if let Some(b) = self.capy.force {
-            return b;
+            return b.carrier();
         }
         if self.capy.bag.is_empty() {
             let mut core = vec![
-                Behavior::Graze,
-                Behavior::Soak,
-                Behavior::Flop,
-                Behavior::Bird,
+                Idle::Walk,
+                Idle::Graze,
+                Idle::Soak,
+                Idle::Lie,
+                Idle::Nap,
+                Idle::Bird,
             ];
             core.shuffle(&mut self.rng);
             let mut rest = vec![
-                Behavior::Yawn,
-                Behavior::LookLeft,
-                Behavior::LookRight,
-                Behavior::Graze,
-                Behavior::Soak,
-                Behavior::Flop,
-                Behavior::Bird,
+                Idle::Yawn,
+                Idle::LookLeft,
+                Idle::LookRight,
+                Idle::Stretch,
+                Idle::Turn,
+                Idle::EarShake,
+                Idle::Walk,
+                Idle::Graze,
+                Idle::Soak,
+                Idle::Lie,
+                Idle::Nap,
+                Idle::Bird,
             ];
             rest.shuffle(&mut self.rng);
-            // popped from the end: the core four first, the first time round
+            // popped from the end: the core ones first, the first time round
             self.capy.bag = if self.capy.core_done {
                 rest
             } else {
@@ -287,25 +434,52 @@ impl App {
             };
             self.capy.core_done = true;
         }
-        let b = self.capy.bag.pop().unwrap_or(Behavior::Graze);
-        // with guests on the bank it stays up and out of the water
+        let b = self.capy.bag.pop().unwrap_or(Idle::Graze);
+        // with guests on the bank it stays up, by them and out of the water
         match b {
-            Behavior::Soak | Behavior::Flop if !self.guests.is_empty() => Behavior::Graze,
-            b => b,
+            Idle::Soak | Idle::Lie | Idle::Nap | Idle::Walk if !self.guests.is_empty() => {
+                Behavior::Graze
+            }
+            b => b.carrier(),
         }
     }
 
     fn capy_start_idle(&mut self, b: Behavior) {
-        match b {
-            Behavior::Graze => {
-                self.capy.graze_dir = self.capy.face;
+        let (lo, hi) = self.capy_walk_range();
+        let c = &mut self.capy;
+        c.it = 0.0;
+        c.soaked = 0.0;
+        c.soak_done = false;
+        match Idle::of(b) {
+            Some(Idle::Walk) => {
+                c.walk_len = self.rng.random_range(4.0..8.0);
+                // off toward the farther end first
+                c.walk_dir = if hi - c.x > c.x - lo { 1.0 } else { -1.0 };
+                self.set_msg("*waddle waddle*");
+            }
+            Some(Idle::Graze) => {
+                c.graze_dir = c.face;
                 self.set_msg("*munch munch*");
             }
-            Behavior::Soak => self.set_msg("Hot spring time..."),
-            Behavior::Flop => self.set_msg("*flop* Zzz..."),
-            Behavior::Bird => self.set_msg("Tweet!"),
-            Behavior::Yawn => self.set_msg("*yaaawn*"),
+            Some(Idle::Soak) => self.set_msg("Hot spring time..."),
+            Some(Idle::Lie) => self.set_msg("*flop*"),
+            Some(Idle::Nap) => self.set_msg("*flop* Zzz..."),
+            Some(Idle::Bird) => self.set_msg("Tweet!"),
+            Some(Idle::Yawn) => self.set_msg("*yaaawn*"),
+            Some(Idle::Stretch) => self.set_msg("*streeetch*"),
+            Some(Idle::Shiver) => {
+                c.shiver = 1.0;
+                self.set_msg("*brrr*");
+            }
             _ => {}
+        }
+    }
+
+    /// Ends the running idle: the shared loop sees its clock run out on the next frame and
+    /// sets the next idle time itself.
+    fn capy_end_idle(&mut self) {
+        if let State::IdleBehavior(b) = self.state {
+            self.st = self.st.max(App::idle_duration(b));
         }
     }
 
@@ -322,34 +496,78 @@ impl App {
         self.scale * self.capy_variant().size
     }
 
-    /// Where the capybara sits in the hot spring.
+    /// Columns the standing capybara's centre can walk between: from where its snout
+    /// meets the pool's edge to where its rump meets the right margin.
+    pub fn capy_walk_range(&self) -> (f32, f32) {
+        art::walk_range(self.w, self.h, self.capy_size())
+    }
+
+    /// Where the capybara soaks: its soaking body over the middle of the pool.
     fn pool_x(&self) -> f32 {
         art::soak_x(self.w, self.h, self.capy_size())
     }
 
     fn soaking(&self) -> bool {
-        matches!(self.state, State::IdleBehavior(Behavior::Soak))
+        self.capy_idle() == Some(Idle::Soak)
     }
 
-    fn capy_target(&self) -> (f32, f32) {
+    /// Where the capybara wants to be, how fast it goes there and which silhouette it
+    /// wants once there.
+    fn capy_target(&self) -> (f32, f32, Sil) {
+        let c = &self.capy;
         let home = self.capy_home();
-        if self.capy.to_mud || self.capy.roll_t.is_some() {
-            return (art::mud_x(self.w, self.h, self.capy_size()), WALK);
+        if c.to_mud || c.roll_t.is_some() {
+            let x = art::mud_x(self.w, self.h, self.capy_size()).max(self.capy_walk_range().0);
+            return (x, WALK, Sil::Stand);
         }
-        if self.soaking() && self.st < App::idle_duration(Behavior::Soak) - 1.8 {
-            return (self.pool_x(), WALK);
+        match self.capy_idle() {
+            Some(Idle::Walk) => {
+                let (lo, hi) = self.capy_walk_range();
+                (if c.walk_dir < 0.0 { lo } else { hi }, WALK, Sil::Stand)
+            }
+            // to the pool's edge, where it wades in (the wade moves it on) and comes out
+            Some(Idle::Soak) => (self.capy_walk_range().0, WALK, Sil::Stand),
+            Some(Idle::Graze) => {
+                let dx = c.graze_dir * GRAZE_WALK * c.it.min(4.0);
+                let (lo, hi) = self.capy_walk_range();
+                (
+                    (home + dx).clamp(lo.min(home), hi.max(home)),
+                    GRAZE_WALK * 2.0,
+                    Sil::Stand,
+                )
+            }
+            Some(Idle::Lie | Idle::Nap) => (home, WALK, Sil::Lie),
+            Some(Idle::Stretch | Idle::Shiver) => (home, WALK, Sil::Stand),
+            _ => (home, WALK, Sil::Sit),
         }
-        if matches!(self.state, State::IdleBehavior(Behavior::Graze)) && self.st < 4.0 {
-            let dx = self.capy.graze_dir * GRAZE_WALK * self.st;
-            return (home + dx, GRAZE_WALK * 2.0);
-        }
-        (home, WALK)
     }
 
     /// A slow blink: the eye shuts for `BLINK` s every 4-8 s. The gaps come from a hash of
     /// the blink count, so the shared rng stream is never drawn from.
     fn capy_blinking(&self) -> bool {
         self.t >= self.capy.blink_at && self.t < self.capy.blink_at + BLINK
+    }
+
+    /// Moves the silhouette toward `want`: a change runs over `SIL_T`, and turns back if
+    /// the wish changes halfway.
+    fn capy_sil_toward(&mut self, want: Sil, dt: f32) {
+        let (a, b, k) = self.capy.sil;
+        self.capy.sil = if a == b {
+            if a == want {
+                (a, a, 0.0)
+            } else {
+                (a, want, (dt / SIL_T).min(0.99))
+            }
+        } else if b == want {
+            let k = k + dt / SIL_T;
+            if k >= 1.0 { (b, b, 0.0) } else { (a, b, k) }
+        } else if a == want {
+            (b, a, 1.0 - k)
+        } else {
+            // a third wish: carry on to `b` first
+            let k = k + dt / SIL_T;
+            if k >= 1.0 { (b, b, 0.0) } else { (a, b, k) }
+        };
     }
 
     fn capy_update(&mut self, dt: f32) {
@@ -364,61 +582,121 @@ impl App {
         c.mud = (c.mud - dt).max(0.0);
         c.flick = (c.flick - dt).max(0.0);
         c.watch.1 = (c.watch.1 - dt).max(0.0);
+        c.drip = (c.drip - dt).max(0.0);
         if self.capy.x == 0.0 {
             self.capy.x = self.capy_home();
         }
-        // company: a napping host gets up and a soaking one climbs out (the guests
-        // line up on the bank beside a sitting capybara); a wash soak still runs
-        let hosting = !self.guests.is_empty();
-        let lying = matches!(self.state, State::IdleBehavior(Behavior::Flop))
-            || (self.soaking() && !self.capy.wash);
-        if hosting && lying {
-            self.state = State::Idle;
+        let idle = self.capy_idle();
+        // its own idles keep their own clock; the shared one is held until they are done
+        if let Some(i) = idle
+            && (i.length().is_some() || i == Idle::Walk)
+        {
             self.st = 0.0;
-            self.next_idle = self.t + self.rng.random_range(6.0..12.0);
+        }
+        // company: a lying host gets up and a soaking one climbs out (the guests line up
+        // on the bank beside a sitting capybara); a wash soak still runs
+        let hosting = !self.guests.is_empty();
+        let lying = matches!(idle, Some(Idle::Lie | Idle::Nap))
+            || (self.soaking() && !self.capy.wash && !self.capy.soak_done);
+        if hosting && lying {
+            if self.soaking() {
+                self.capy.soak_done = true;
+            } else {
+                self.capy_end_idle();
+            }
         }
         // a drag wakes the nap
-        let flop = matches!(self.state, State::IdleBehavior(Behavior::Flop));
-        if flop && self.pet.on && self.capy.flop > 0.5 {
-            self.state = State::Idle;
-            self.st = 0.0;
-            self.next_idle = self.t + self.rng.random_range(10.0..25.0);
+        if idle == Some(Idle::Nap) && self.pet.on {
+            self.capy_end_idle();
             self.set_msg("Mrr? *stretch*");
         }
-        let flop = matches!(self.state, State::IdleBehavior(Behavior::Flop));
-        let want_flop = flop && self.st < App::idle_duration(Behavior::Flop) - 0.8;
-        self.capy.flop = step_to(self.capy.flop, f32::from(want_flop), dt / 0.8);
-        // walk toward where the capybara wants to be (only once it is up from a flop)
-        let (tx, speed) = self.capy_target();
+        // asleep once lying flat in a nap
+        let asleep = idle == Some(Idle::Nap) && self.capy.sil == (Sil::Lie, Sil::Lie, 0.0);
+        self.capy.flop = step_to(self.capy.flop, f32::from(asleep), dt / 0.5);
+        // where it is going and how it wants to be there
+        let (tx, speed, want) = self.capy_target();
         let d = tx - self.capy.x;
-        let can_walk = self.capy.flop == 0.0 && self.capy.sink < 0.05;
-        let moving = can_walk && d.abs() > 0.3 && self.capy.roll_t.is_none();
+        let wading = self.capy.sink > 0.0;
+        let go = d.abs() > 0.3 && self.capy.roll_t.is_none() && !wading;
+        // walking needs standing, and so does wading
+        let want_now = if go || wading { Sil::Stand } else { want };
+        self.capy_sil_toward(want_now, dt);
+        let standing = self.capy.sil == (Sil::Stand, Sil::Stand, 0.0);
+        let seated = self.capy.sil == (Sil::Sit, Sil::Sit, 0.0);
+        // an idle's clock runs once it is in its silhouette
+        let active = match idle {
+            Some(Idle::Graze | Idle::Stretch | Idle::Shiver) => standing,
+            Some(Idle::Lie | Idle::Nap) => self.capy.sil == (Sil::Lie, Sil::Lie, 0.0),
+            Some(Idle::Turn | Idle::EarShake) => seated,
+            _ => true,
+        };
+        if active {
+            self.capy.it += dt;
+        }
+        let moving = go && standing;
         if moving {
             let s = (speed * dt).min(d.abs());
             self.capy.x += s * d.signum();
+            // turning round is a mirror of the sprite
             self.capy.face = d.signum();
-            self.capy.step += dt * if speed < WALK { 4.0 } else { 9.0 };
+            self.capy.step += dt / STEP_T * speed / WALK;
         }
-        self.capy.walking = moving;
-        // settled at home alone, it turns back to face the pool on its left
-        if !moving
-            && self.guests.is_empty()
-            && matches!(self.state, State::Idle)
-            && !self.capy.to_mud
-        {
-            self.capy.face = -1.0;
+        // the walk turns at either end until its time is up, then heads home
+        if idle == Some(Idle::Walk) && standing && !moving {
+            self.capy.walk_dir = -self.capy.walk_dir;
         }
-        // in the pool: sink once there, climb out near the end
-        let in_pool = self.soaking()
-            && !moving
-            && (self.capy.x - self.pool_x()).abs() < 0.6
-            && self.st < App::idle_duration(Behavior::Soak) - 2.0;
-        let was = self.capy.sink;
-        self.capy.sink = step_to(self.capy.sink, f32::from(in_pool), dt / 1.2);
-        self.capy.drip = (self.capy.drip - dt).max(0.0);
-        if was > 0.0 && self.capy.sink == 0.0 {
-            self.capy.drip = art::DRIP_SECS;
+        if idle == Some(Idle::Walk) && self.capy.it >= self.capy.walk_len {
+            self.capy_end_idle();
         }
+        // the hot spring: at the pool's edge it wades in, soaks, wades out, shivers
+        if self.soaking() {
+            let edge = self.capy_walk_range().0;
+            let at_edge = (self.capy.x - edge).abs() <= 0.3 || self.capy.sink > 0.0;
+            let stay = self.capy.wash || self.capy.soaked < Idle::Soak.length().unwrap_or(10.0);
+            let want_in = at_edge && standing && !self.capy.soak_done && stay;
+            if !stay && self.capy.sink >= 1.0 {
+                self.capy.soak_done = true;
+            }
+            let dist = (edge - self.pool_x()).max(1.0);
+            let was = self.capy.sink;
+            if want_in || (self.capy.sink > 0.0 && !self.capy.soak_done) {
+                self.capy.sink = (self.capy.sink + dt * WALK / dist).min(1.0);
+                self.capy.face = -1.0;
+            } else if self.capy.sink > 0.0 {
+                self.capy.sink = (self.capy.sink - dt * WALK / dist).max(0.0);
+                self.capy.face = 1.0;
+            }
+            if self.capy.sink > 0.0 {
+                self.capy.x = edge + (self.pool_x() - edge) * self.capy.sink;
+                if self.capy.sink < 1.0 {
+                    self.capy.step += dt / STEP_T;
+                }
+            }
+            if self.capy.sink >= 1.0 {
+                self.capy.soaked += dt;
+            }
+            if was > 0.0 && self.capy.sink == 0.0 {
+                // out on the bank: a shake and a drip
+                self.capy.drip = art::DRIP_SECS;
+                self.capy.shiver = 1.0;
+                self.capy.soak_done = true;
+            }
+            if self.capy.soak_done && self.capy.sink == 0.0 && self.capy.shiver == 0.0 {
+                self.capy_end_idle();
+            }
+        } else if self.capy.sink > 0.0 {
+            // the soak was cut short: wade out the way it came
+            let edge = self.capy_walk_range().0;
+            let dist = (edge - self.pool_x()).max(1.0);
+            self.capy.sink = (self.capy.sink - dt * WALK / dist).max(0.0);
+            self.capy.face = 1.0;
+            self.capy.x = edge + (self.pool_x() - edge) * self.capy.sink;
+            self.capy.step += dt / STEP_T;
+            if self.capy.sink == 0.0 {
+                self.capy.drip = art::DRIP_SECS;
+            }
+        }
+        self.capy.walking = moving || (self.capy.sink > 0.0 && self.capy.sink < 1.0);
         if self.capy.sink > 0.9 && self.capy.wash {
             self.capy.wash = false;
             self.splat = None;
@@ -430,8 +708,12 @@ impl App {
                 self.splat = Some((l.max(1.5), x));
             }
         }
-        // roll at the mud: start once there
-        if self.capy.to_mud && !moving && (self.capy.x - tx).abs() <= 0.3 {
+        // settled at home alone, it turns back to face the pool on its left
+        if !moving && seated && self.guests.is_empty() && idle.is_none() && !self.capy.to_mud {
+            self.capy.face = -1.0;
+        }
+        // roll at the mud: start once there and standing
+        if self.capy.to_mud && standing && !moving && (self.capy.x - tx).abs() <= 0.3 {
             self.capy.to_mud = false;
             self.capy.roll_t = Some(0.0);
         }
@@ -447,12 +729,45 @@ impl App {
         if self.capy.to_mud || self.capy.roll_t.is_some() {
             self.play.dur = self.play.dur.max(self.play.st + 0.6);
         }
+        // the timed wiggles
+        let it = self.capy.it;
+        let len = idle.and_then(Idle::length).unwrap_or(0.0);
+        let stretch = idle == Some(Idle::Stretch) && standing && it < len - 0.4;
+        self.capy.stretch = step_to(self.capy.stretch, f32::from(stretch), dt / 0.3);
+        let turn = idle == Some(Idle::Turn) && seated && it < len - 0.3;
+        self.capy.turn = step_to(self.capy.turn, f32::from(turn), dt / 0.25);
+        if self.capy.shiver > 0.0 && standing {
+            self.capy.shiver = (self.capy.shiver - dt).max(0.0);
+        }
+        match idle {
+            Some(Idle::Stretch) if standing && it >= len => self.capy_end_idle(),
+            Some(Idle::Turn | Idle::EarShake) if it >= len => self.capy_end_idle(),
+            Some(Idle::Shiver) if self.capy.shiver == 0.0 => self.capy_end_idle(),
+            Some(Idle::Graze) if it >= len + 0.6 => self.capy_end_idle(),
+            Some(Idle::Lie | Idle::Nap) if it >= len => self.capy_end_idle(),
+            _ => {}
+        }
         // grazing head, chin scratch
-        let graze = matches!(self.state, State::IdleBehavior(Behavior::Graze))
-            && self.st < App::idle_duration(Behavior::Graze) - 0.6;
+        let graze = idle == Some(Idle::Graze) && standing && it < len;
         self.capy.head_down = step_to(self.capy.head_down, f32::from(graze), dt / 0.6);
-        let scratch = self.pet.on && self.capy.roll_t.is_none() && self.capy.flop < 0.5;
+        let scratch = self.pet.on && self.capy.roll_t.is_none();
         self.capy.chin = step_to(self.capy.chin, f32::from(scratch), dt / 0.35);
+        // CAPY_IDLE: the forced idle starts again a second after it sits back down
+        let home = (self.capy.x - self.capy_home()).abs() < 0.5;
+        if idle.is_none() && seated && home && !self.any_react() {
+            self.capy.settled += dt;
+        } else {
+            self.capy.settled = 0.0;
+        }
+        if let Some(f) = self.capy.force
+            && idle.is_none()
+            && self.capy.settled >= 1.0
+        {
+            self.capy.settled = 0.0;
+            self.state = State::IdleBehavior(f.carrier());
+            self.st = 0.0;
+            self.capy_start_idle(f.carrier());
+        }
     }
 
     pub fn capy_pose(&self) -> CapyPose {
@@ -481,7 +796,8 @@ impl App {
             _ if c.watch.1 > 0.0 && c.watch.0 * c.face < 0.0 => -1.0,
             _ => 0.0,
         };
-        let ear = if c.flick > 0.0 {
+        let shake = self.capy_idle() == Some(Idle::EarShake);
+        let ear = if c.flick > 0.0 || shake {
             (self.t * 30.0).sin()
         } else if c.watch.1 > 0.0 {
             (self.t * 14.0).sin()
@@ -494,7 +810,7 @@ impl App {
             step: c.step,
             head_down: ease(c.head_down),
             jaw,
-            sink: ease(c.sink),
+            sink: c.sink,
             drip: c.drip,
             flop: ease(c.flop),
             asleep: c.flop > 0.9,
@@ -507,6 +823,22 @@ impl App {
             nose: self.touch.boop,
             ear,
             bird: (b == Some(Behavior::Bird)).then_some(st),
+            sil: self.capy_sil(),
+            stretch: ease(c.stretch),
+            turn: ease(c.turn),
+            shake,
+        }
+    }
+
+    /// The silhouette as drawn: wading is the standing body going down into the water.
+    fn capy_sil(&self) -> (Sil, Sil, f32) {
+        let c = &self.capy;
+        if c.sink >= 1.0 {
+            (Sil::Soak, Sil::Soak, 0.0)
+        } else if c.sink > 0.0 {
+            (Sil::Stand, Sil::Soak, c.sink)
+        } else {
+            c.sil
         }
     }
 
@@ -554,6 +886,11 @@ impl App {
                 face: self.capy.face,
                 chin: ease(self.capy.chin),
                 head_down: ease(self.capy.head_down),
+                sil: self.capy_sil(),
+                stretch: ease(self.capy.stretch),
+                sink: self.capy.sink,
+                walking: self.capy.walking,
+                step: self.capy.step,
                 ..Default::default()
             },
             ..Body::default()
@@ -726,6 +1063,7 @@ impl Pet for CapyPet {
         app.note = Some(("Pfft! Bath time.".to_string(), 2.0));
         app.state = State::IdleBehavior(Behavior::Soak);
         app.st = 0.0;
+        app.capy_start_idle(Behavior::Soak);
     }
     fn on_bark(&self, app: &mut App) {
         // one ear flick, nothing more
@@ -747,7 +1085,17 @@ impl Pet for CapyPet {
         } else {
             0.0
         };
-        (x - app.geo().cx as f32, jolt + app.fx.dy)
+        // shivering after a soak: a one-column jitter
+        let shiver = if app.capy.shiver > 0.0 {
+            if (app.t * 14.0) as i32 % 2 == 0 {
+                1.0
+            } else {
+                -1.0
+            }
+        } else {
+            0.0
+        };
+        (x + shiver - app.geo().cx as f32, jolt + app.fx.dy)
     }
     fn host_body(&self, app: &App) -> Body {
         app.capy_host_body()
@@ -893,6 +1241,17 @@ mod tests {
         }
     }
 
+    /// Runs until `done` holds, at most `secs`; true when it held.
+    fn run_until(a: &mut App, secs: f32, done: impl Fn(&App) -> bool) -> bool {
+        for _ in 0..(secs / 0.05).round() as usize {
+            if done(a) {
+                return true;
+            }
+            a.update(0.05);
+        }
+        done(a)
+    }
+
     fn frame(a: &App) -> crate::art::Canvas {
         crate::art::render(a, false)
     }
@@ -1029,7 +1388,7 @@ mod tests {
         for (w, h) in [(96, 22), (86, 22), (60, 20), (120, 40)] {
             let mut a = capy(w, h, 2);
             run(&mut a, 1.0);
-            a.next_idle = 1e9;
+            art::hush(&mut a);
             let c = capy_cells(&a);
             let top = c.iter().map(|p| p.1).min().unwrap();
             let bot = c.iter().map(|p| p.1).max().unwrap();
@@ -1081,7 +1440,7 @@ mod tests {
         for (w, h) in [(60, 20), (86, 22), (96, 22), (120, 40)] {
             let mut a = capy(w, h, 2);
             run(&mut a, 0.3);
-            a.next_idle = 1e9;
+            art::hush(&mut a);
             let cv = frame(&a);
             let c = capy_cells(&a);
             let fg = |x: i32, y: i32| cv.cells[y as usize * cv.w + x as usize].fg;
@@ -1132,7 +1491,7 @@ mod tests {
         for (w, h) in [(96, 22), (86, 22), (60, 20), (120, 40)] {
             let mut a = capy(w, h, 2);
             run(&mut a, 0.3);
-            a.next_idle = 1e9;
+            art::hush(&mut a);
             let cv = frame(&a);
             let c = capy_cells(&a);
             let top = c.iter().map(|p| p.1).min().unwrap();
@@ -1267,11 +1626,11 @@ mod tests {
         let poses: [(&str, Go); 5] = [
             ("seated", |_| {}),
             ("graze", |a| {
-                start(a, Behavior::Graze);
+                start(a, Idle::Graze);
                 run(a, 2.0);
             }),
             ("nap", |a| {
-                start(a, Behavior::Flop);
+                start(a, Idle::Nap);
                 run(a, 2.5);
             }),
             ("melon", |a| {
@@ -1279,7 +1638,7 @@ mod tests {
                 run(a, 1.3);
             }),
             ("soak", |a| {
-                start(a, Behavior::Soak);
+                start(a, Idle::Soak);
                 run(a, 8.0);
             }),
         ];
@@ -1288,7 +1647,7 @@ mod tests {
                 let mut a = capy(96, 22, 5);
                 a.init_color(i, false);
                 run(&mut a, 0.3);
-                a.next_idle = 1e9;
+                art::hush(&mut a);
                 go(&mut a);
                 let s = stray_glyphs(&a);
                 assert!(
@@ -1323,7 +1682,8 @@ mod tests {
         }
     }
 
-    fn start(a: &mut App, b: Behavior) {
+    fn start(a: &mut App, i: Idle) {
+        let b = i.carrier();
         a.state = State::IdleBehavior(b);
         a.st = 0.0;
         a.capy_start_idle(b);
@@ -1334,32 +1694,38 @@ mod tests {
         let mut a = capy(96, 22, 3);
         run(&mut a, 0.5);
         let home = a.capy.x;
-        start(&mut a, Behavior::Soak);
-        run(&mut a, 7.0);
-        assert!(a.capy_pose().sink > 0.9);
+        start(&mut a, Idle::Soak);
+        assert!(run_until(&mut a, 10.0, |a| a.capy_pose().sink >= 1.0));
         assert!((a.capy.x - a.pool_x()).abs() < 1.0);
         let bot = capy_cells(&a).iter().map(|p| p.1).max().unwrap();
         let feet = art::feet_row(96, 22);
         assert!(bot < feet - 1, "body is under water: {bot} vs feet {feet}");
-        run(&mut a, 12.0);
+        assert!(run_until(&mut a, 25.0, |a| a.state == State::Idle));
         assert_eq!(a.capy_pose().sink, 0.0);
-        assert!((a.capy.x - home).abs() < 0.5);
+        assert!(run_until(&mut a, 6.0, |a| (a.capy.x - home).abs() < 0.5
+            && a.capy.sil == (Sil::Sit, Sil::Sit, 0.0)));
     }
 
     #[test]
     fn flop_naps_and_a_drag_wakes_it() {
         let mut a = capy(96, 22, 3);
         run(&mut a, 0.5);
-        start(&mut a, Behavior::Flop);
-        run(&mut a, 2.0);
-        assert!(a.capy_pose().asleep);
+        start(&mut a, Idle::Nap);
+        assert!(run_until(&mut a, 4.0, |a| a.capy_pose().asleep));
         let s = text(&frame(&a));
         assert!(s.contains('z') || s.contains('Z'));
         let cv = frame(&a);
         a.set_hit(cv.owner.clone());
-        let (x, y) = capy_cells(&a)[capy_cells(&a).len() / 2];
+        // a stroke along the lying back: from a body cell to one three columns on
+        let c = capy_cells(&a);
+        let (x, y) = c[c.len() / 2..]
+            .iter()
+            .copied()
+            .find(|&(x, y)| c.contains(&(x + 3, y)))
+            .unwrap();
         a.pointer(Ptr::Down, x as u16, y as u16);
         a.pointer(Ptr::Drag, x as u16 + 3, y as u16);
+        a.update(0.05);
         a.update(0.05);
         assert_eq!(a.state, State::Idle);
         run(&mut a, 1.0);
@@ -1370,9 +1736,8 @@ mod tests {
     #[test]
     fn a_key_wakes_the_nap() {
         let mut a = capy(96, 22, 3);
-        start(&mut a, Behavior::Flop);
-        run(&mut a, 2.0);
-        assert!(a.capy_pose().asleep);
+        start(&mut a, Idle::Nap);
+        assert!(run_until(&mut a, 4.0, |a| a.capy_pose().asleep));
         a.press(Key::Pet);
         run(&mut a, 1.0);
         assert!(!a.capy_pose().asleep);
@@ -1382,7 +1747,7 @@ mod tests {
     fn bird_lands_hops_and_flies_off() {
         let mut a = capy(96, 22, 3);
         run(&mut a, 0.5);
-        start(&mut a, Behavior::Bird);
+        start(&mut a, Idle::Bird);
         run(&mut a, 2.5);
         let s = text(&frame(&a));
         assert!(
@@ -1447,30 +1812,33 @@ mod tests {
         for _ in 0..200 {
             a.update(0.05);
             muddy |= a.capy.mud > 0.0 && a.host_body().mud > 0.0;
-            let s = art::shape(&a.capy_pose()).0;
+            let s = art::sil(&a.capy_pose());
             if shapes.last() != Some(&s) {
                 shapes.push(s);
             }
         }
-        assert!(shapes.contains(&art::Shape::Back), "{shapes:?}");
-        assert!(shapes.contains(&art::Shape::Side), "{shapes:?}");
+        assert!(shapes.contains(&(Sil::Back, Sil::Back, 0.0)), "{shapes:?}");
+        assert!(
+            shapes.contains(&(Sil::Stand, Sil::Stand, 0.0)),
+            "{shapes:?}"
+        );
         assert!(muddy, "muddy after the roll");
         run(&mut a, 4.0);
         assert!((a.capy.x - home).abs() < 0.5);
-        assert_eq!(art::shape(&a.capy_pose()).0, art::Shape::Sit);
+        assert_eq!(art::sil(&a.capy_pose()), (Sil::Sit, Sil::Sit, 0.0));
     }
 
     #[test]
     fn roll_flipbook_has_every_pose() {
         assert_eq!(
-            art::roll_shapes(),
+            art::roll_sils(),
             [
-                art::Shape::Loaf,
-                art::Shape::Side,
-                art::Shape::Back,
-                art::Shape::Side,
-                art::Shape::Loaf,
-                art::Shape::Sit
+                (Sil::Stand, Sil::Stand, 0.0),
+                (Sil::Stand, Sil::Back, 0.5),
+                (Sil::Back, Sil::Back, 0.0),
+                (Sil::Back, Sil::Back, 0.0),
+                (Sil::Stand, Sil::Back, 0.5),
+                (Sil::Stand, Sil::Stand, 0.0)
             ]
         );
     }
@@ -1535,7 +1903,7 @@ mod tests {
 
     #[test]
     fn a_guest_gets_the_host_up_and_out_of_the_pool() {
-        for b in [Behavior::Flop, Behavior::Soak] {
+        for b in [Idle::Nap, Idle::Lie, Idle::Soak, Idle::Walk] {
             let mut a = capy(96, 22, 3);
             run(&mut a, 0.3);
             start(&mut a, b);
@@ -1549,7 +1917,7 @@ mod tests {
                 },
             );
             a.on_msg(2, crate::link::Msg::ArriveCat(0));
-            for _ in 0..64 {
+            for _ in 0..200 {
                 a.update(1.0 / 16.0);
                 a.on_msg(
                     2,
@@ -1558,6 +1926,9 @@ mod tests {
                         accept: true,
                     },
                 );
+                if a.state == State::Idle && a.capy.sink == 0.0 && a.capy_pose().flop == 0.0 {
+                    break;
+                }
             }
             assert_eq!(a.guests.len(), 1);
             assert_eq!(a.state, State::Idle, "{b:?}");
@@ -1565,8 +1936,8 @@ mod tests {
             assert_eq!(a.capy_pose().sink, 0.0);
             for _ in 0..40 {
                 assert!(!matches!(
-                    a.capy_pick_idle(),
-                    Behavior::Soak | Behavior::Flop
+                    Idle::of(a.capy_pick_idle()),
+                    Some(Idle::Soak | Idle::Lie | Idle::Nap | Idle::Walk)
                 ));
             }
         }
@@ -1620,8 +1991,8 @@ mod tests {
     fn soak_keeps_the_head_above_water_and_drips_after() {
         let mut a = capy(96, 22, 3);
         run(&mut a, 0.5);
-        start(&mut a, Behavior::Soak);
-        run(&mut a, 7.0);
+        start(&mut a, Idle::Soak);
+        assert!(run_until(&mut a, 10.0, |a| a.capy_pose().sink >= 1.0));
         let cv = frame(&a);
         let face: String = capy_cells(&a)
             .iter()
@@ -1675,6 +2046,296 @@ mod tests {
             .collect()
     }
 
+    type Set = Box<dyn Fn(&mut CapyPose)>;
+
+    /// Every rig pose: rest silhouettes, walk frames, transitions, the big poses.
+    fn rig_sets() -> Vec<(String, Set)> {
+        let mut sets: Vec<(String, Set)> = vec![
+            ("sit".into(), Box::new(|_| {})),
+            (
+                "stand".into(),
+                Box::new(|p| p.sil = (Sil::Stand, Sil::Stand, 0.0)),
+            ),
+        ];
+        for q in 0..4 {
+            sets.push((
+                format!("walk{q}"),
+                Box::new(move |p| {
+                    p.sil = (Sil::Stand, Sil::Stand, 0.0);
+                    p.walking = true;
+                    p.step = q as f32;
+                }),
+            ));
+        }
+        for k in [0.25f32, 0.5, 0.75] {
+            sets.push((
+                format!("sit>stand {k}"),
+                Box::new(move |p| p.sil = (Sil::Sit, Sil::Stand, k)),
+            ));
+        }
+        sets.push((
+            "lie".into(),
+            Box::new(|p| p.sil = (Sil::Lie, Sil::Lie, 0.0)),
+        ));
+        for k in [0.25f32, 0.5, 0.75] {
+            sets.push((
+                format!("stand>lie {k}"),
+                Box::new(move |p| p.sil = (Sil::Stand, Sil::Lie, k)),
+            ));
+        }
+        sets.push((
+            "nap".into(),
+            Box::new(|p| {
+                p.sil = (Sil::Lie, Sil::Lie, 0.0);
+                p.asleep = true;
+                p.flop = 1.0;
+            }),
+        ));
+        sets.push((
+            "graze".into(),
+            Box::new(|p| {
+                p.sil = (Sil::Stand, Sil::Stand, 0.0);
+                p.head_down = 1.0;
+            }),
+        ));
+        sets.push((
+            "stretch".into(),
+            Box::new(|p| {
+                p.sil = (Sil::Stand, Sil::Stand, 0.0);
+                p.stretch = 1.0;
+            }),
+        ));
+        sets.push((
+            "soak".into(),
+            Box::new(|p| {
+                p.sil = (Sil::Soak, Sil::Soak, 0.0);
+                p.sink = 1.0;
+            }),
+        ));
+        sets.push((
+            "stand>soak 0.5".into(),
+            Box::new(|p| {
+                p.sil = (Sil::Stand, Sil::Soak, 0.5);
+                p.sink = 0.5;
+            }),
+        ));
+        sets.push((
+            "stand>soak 0.75".into(),
+            Box::new(|p| {
+                p.sil = (Sil::Stand, Sil::Soak, 0.75);
+                p.sink = 0.75;
+            }),
+        ));
+        for (i, _) in ROLL_POSES.iter().enumerate() {
+            sets.push((
+                format!("roll{i}"),
+                Box::new(move |p| p.roll = 1.0 + i as f32 + 0.5),
+            ));
+        }
+        sets.push(("turn".into(), Box::new(|p| p.turn = 1.0)));
+        sets.push((
+            "walk mirrored".into(),
+            Box::new(|p| {
+                p.sil = (Sil::Stand, Sil::Stand, 0.0);
+                p.walking = true;
+                p.face = -p.face;
+            }),
+        ));
+        sets
+    }
+
+    /// One rig pose drawn alone (the soak at the pool over drawn water).
+    fn rig_canvas(a: &App, name: &str, set: &Set, w: u16, h: u16) -> crate::art::Canvas {
+        let pool = Some(art::pool(w, h));
+        let mut body = a.capy_host_body();
+        set(&mut body.cpose);
+        if name.contains("soak") {
+            let pl = art::pool(w, h);
+            body.cx = ((pl.x0 + pl.x1) / 2) as _;
+            body.dx = 0.0;
+        }
+        let mut cv = crate::art::Canvas::new(w, h, false);
+        if name.contains("soak") {
+            let pl = art::pool(w, h);
+            for y in art::soak_line(&pl)..h as i32 {
+                for x in pl.x0..=pl.x1 {
+                    cv.put(x, y, '~', (0x30, 0x70, 0xA0));
+                }
+            }
+        }
+        art::draw_capy_into(&mut cv, &body, 1, w, h, pool);
+        cv
+    }
+
+    const SIZES: [(u16, u16); 4] = [(60, 20), (86, 22), (96, 22), (120, 40)];
+
+    /// Cells drawn by capybara 1 on a canvas.
+    fn owned(cv: &crate::art::Canvas) -> Vec<(i32, i32)> {
+        (0..cv.cells.len())
+            .filter(|&i| cv.owner[i] == 1)
+            .map(|i| ((i % cv.w) as i32, (i / cv.w) as i32))
+            .collect()
+    }
+
+    #[test]
+    fn sit_stand_and_lie_keep_the_size_rule_at_every_size() {
+        let named = ["sit", "stand", "lie"];
+        for (w, h) in SIZES {
+            let mut a = capy(w, h, 5);
+            run(&mut a, 0.3);
+            let sets = rig_sets();
+            let mut scale = None;
+            for (name, set) in sets.iter().filter(|s| named.contains(&s.0.as_str())) {
+                let cv = rig_canvas(&a, name, set, w, h);
+                let c = owned(&cv);
+                let (l, r) = (
+                    c.iter().map(|p| p.0).min().unwrap(),
+                    c.iter().map(|p| p.0).max().unwrap(),
+                );
+                let (t, b) = (
+                    c.iter().map(|p| p.1).min().unwrap(),
+                    c.iter().map(|p| p.1).max().unwrap(),
+                );
+                // feet on the cat's paw row, nothing clipped, no taller than the seated rule
+                assert_eq!(b, art::feet_row(w, h), "{w}x{h} {name}: feet");
+                assert!(
+                    l > 0 && r < w as i32 - 1 && t > 0,
+                    "{w}x{h} {name}: {l}..{r}, top {t}"
+                );
+                let frac = (b - t + 1) as f32 / h as f32;
+                assert!(frac <= 0.81, "{w}x{h} {name}: {frac} of the pane");
+                // the same capybara: one scale for all three
+                let mut body = a.capy_host_body();
+                set(&mut body.cpose);
+                let s = art::Sprite::new(&body, w, h).s;
+                assert_eq!(*scale.get_or_insert(s), s, "{w}x{h} {name}: scale");
+            }
+        }
+    }
+
+    #[test]
+    fn every_rig_frame_body_cell_is_a_sextant_or_block() {
+        for (w, h) in [(96, 22), (120, 40)] {
+            let mut a = capy(w, h, 5);
+            run(&mut a, 0.3);
+            for (name, set) in &rig_sets() {
+                let cv = rig_canvas(&a, name, set, w, h);
+                // a big capybara's open eye is a slit of pixels left out of the fur: a cell
+                // of it can be all night (a blank) beside the eye mark
+                let mut body = a.capy_host_body();
+                set(&mut body.cpose);
+                let (ex, ey) = art::head_marks(&art::Sprite::new(&body, w, h))[0];
+                let eye = |i: usize| {
+                    let (x, y) = ((i % cv.w) as i32, (i / cv.w) as i32);
+                    cv.cells[i].ch == ' ' && (x - ex).abs() <= 3 && (y - ey).abs() <= 2
+                };
+                let bad: String = (0..cv.cells.len())
+                    .filter(|&i| cv.owner[i] == 1 && !art::is_block(cv.cells[i].ch) && !eye(i))
+                    .map(|i| cv.cells[i].ch)
+                    .collect();
+                assert!(bad.is_empty(), "{w}x{h} {name}: {bad:?}");
+                assert!(!owned(&cv).is_empty(), "{w}x{h} {name}: nothing drawn");
+            }
+        }
+    }
+
+    #[test]
+    fn the_walk_stays_in_the_pane_and_out_of_the_pool() {
+        for (w, h) in SIZES {
+            let mut a = capy(w, h, 4);
+            run(&mut a, 1.0);
+            let pl = art::pool(w, h);
+            let mut xs = vec![];
+            for _ in 0..3 {
+                start(&mut a, Idle::Walk);
+                for _ in 0..(12.0 / 0.05) as usize {
+                    a.update(0.05);
+                    let c = capy_cells(&a);
+                    let l = c.iter().map(|p| p.0).min().unwrap();
+                    let r = c.iter().map(|p| p.0).max().unwrap();
+                    assert!(l >= 0 && r < w as i32, "{w}x{h}: {l}..{r}");
+                    assert!(
+                        l > pl.x1,
+                        "{w}x{h}: into the pool at {l} (pool ends {})",
+                        pl.x1
+                    );
+                    xs.push(a.capy.x.round() as i32);
+                }
+            }
+            xs.dedup();
+            assert!(xs.len() > 4, "{w}x{h}: it never walked: {xs:?}");
+        }
+    }
+
+    #[test]
+    fn mirrored_sprite_keeps_eye_ear_and_nostril_on_the_head() {
+        for (w, h) in [(96, 22), (120, 40)] {
+            let mut a = capy(w, h, 5);
+            run(&mut a, 0.3);
+            for (name, set) in rig_sets().iter().filter(|s| {
+                ["sit", "stand", "walk mirrored", "lie", "graze"].contains(&s.0.as_str())
+            }) {
+                for flip in [false, true] {
+                    let mut body = a.capy_host_body();
+                    set(&mut body.cpose);
+                    if flip {
+                        body.cpose.face = -body.cpose.face;
+                    }
+                    let mut cv = crate::art::Canvas::new(w, h, false);
+                    art::draw_capy_into(&mut cv, &body, 1, w, h, Some(art::pool(w, h)));
+                    let sp = art::Sprite::new(&body, w, h);
+                    let c = owned(&cv);
+                    let (l, r) = (
+                        c.iter().map(|p| p.0).min().unwrap(),
+                        c.iter().map(|p| p.0).max().unwrap(),
+                    );
+                    let mid = (l + r) / 2;
+                    for (what, (x, y)) in ["eye", "nostril", "ear"].iter().zip(art::head_marks(&sp))
+                    {
+                        let i = y as usize * w as usize + x as usize;
+                        assert_eq!(
+                            cv.owner[i], 1,
+                            "{w}x{h} {name} flip {flip}: {what} off the body"
+                        );
+                        // on the head's end of the body
+                        assert!(
+                            (x - mid) * sp.f > 0,
+                            "{w}x{h} {name} flip {flip}: {what} at {x}, body {l}..{r}"
+                        );
+                    }
+                    assert!(
+                        cv.cells.iter().any(|c| c.fg == Some(art::NOSE)),
+                        "{w}x{h} {name} flip {flip}: no nostril"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Rig silhouettes, one per panel: `RIG=file.ans SIZE=96x22 cargo test --lib dump_rig`.
+    #[test]
+    fn dump_rig() {
+        let Ok(path) = std::env::var("RIG") else {
+            return;
+        };
+        let size = std::env::var("SIZE").unwrap_or("96x22".into());
+        let (w, h) = size.split_once('x').unwrap();
+        let (w, h): (u16, u16) = (w.parse().unwrap(), h.parse().unwrap());
+        let sets = rig_sets();
+        let mut a = capy(w, h, 5);
+        run(&mut a, 0.3);
+        let mut out = String::new();
+        for (name, set) in &sets {
+            let cv = rig_canvas(&a, name, set, w, h);
+            out.push_str(&format!(" {name}\n"));
+            for r in ansi_rows(&cv) {
+                out.push_str(&r);
+                out.push('\n');
+            }
+        }
+        std::fs::write(path, out).unwrap();
+    }
+
     /// Frames for the docs: `DUMP=dir cargo test --lib capybara::tests::dump_frames`
     /// writes `poses.ans` (seated, graze, soak, nap, bird, melon, p, roll, muddy side by
     /// side) and `capybara-<variant>.ans` for each variant.
@@ -1690,28 +2351,28 @@ mod tests {
             (
                 "graze",
                 Box::new(|a| {
-                    start(a, Behavior::Graze);
+                    start(a, Idle::Graze);
                     run(a, 2.0);
                 }),
             ),
             (
                 "soak",
                 Box::new(|a| {
-                    start(a, Behavior::Soak);
+                    start(a, Idle::Soak);
                     run(a, 8.0);
                 }),
             ),
             (
                 "nap",
                 Box::new(|a| {
-                    start(a, Behavior::Flop);
+                    start(a, Idle::Nap);
                     run(a, 2.5);
                 }),
             ),
             (
                 "bird",
                 Box::new(|a| {
-                    start(a, Behavior::Bird);
+                    start(a, Idle::Bird);
                     run(a, 2.4);
                 }),
             ),
@@ -1735,7 +2396,7 @@ mod tests {
                     a.press(Key::Play);
                     for _ in 0..400 {
                         a.update(0.05);
-                        if art::shape(&a.capy_pose()).0 == art::Shape::Back {
+                        if art::sil(&a.capy_pose()).0 == Sil::Back {
                             break;
                         }
                     }
@@ -1753,7 +2414,7 @@ mod tests {
         for (name, go) in &shots {
             let mut a = capy(w, h, 5);
             run(&mut a, 0.3);
-            a.next_idle = 1e9;
+            art::hush(&mut a);
             go(&mut a);
             let cv = crate::art::frame(&a, false);
             panels.push((name.to_string(), ansi_rows(&cv)));
