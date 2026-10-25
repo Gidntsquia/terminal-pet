@@ -640,9 +640,9 @@ impl Sprite {
         }
         // a moved head pulls the top of the shoulder down with it, so no lone column of the
         // old outline sticks up beside it
-        if moved && (HEAD_LEN - 6..HEAD_LEN + 6).contains(&u) {
+        if moved && (HEAD_LEN - 6..HEAD_LEN + 10).contains(&u) {
             let below = |d: i32| tmpl(u, v - d) == b'.';
-            if v < 9 || (self.hd > 0 && below(2 * self.hd)) {
+            if (u <= HEAD_LEN + 8 && v < 9) || v < 8 || (self.hd > 0 && below(2 * self.hd)) {
                 return b'.';
             }
         }
