@@ -681,6 +681,9 @@ impl App {
             (l, r)
         };
         let (mut left, mut right) = (w, 0.0);
+        // the unshifted drawing answers both edges when the dog is in view: draw it once
+        let here = probe(0.0);
+        let probe = |shift: f32| if shift == 0.0 { here } else { probe(shift) };
         for k in 0..4 {
             let shift = k as f32 * w * 0.5;
             match probe(shift).0 {
@@ -1713,10 +1716,24 @@ mod tests {
     }
 
     #[test]
-    fn standing_dog_may_pass_in_front_of_the_doghouse_but_stays_in_the_pane() {
+    fn standing_dog_may_pass_in_front_of_the_doghouse_but_stays_in_the_pane_120x40() {
+        standing_dog_may_pass_in_front_of_the_doghouse_but_stays_in_the_pane(120, 40);
+    }
+
+    #[test]
+    fn standing_dog_may_pass_in_front_of_the_doghouse_but_stays_in_the_pane_200x50() {
+        standing_dog_may_pass_in_front_of_the_doghouse_but_stays_in_the_pane(200, 50);
+    }
+
+    #[test]
+    fn standing_dog_may_pass_in_front_of_the_doghouse_but_stays_in_the_pane_90x30() {
+        standing_dog_may_pass_in_front_of_the_doghouse_but_stays_in_the_pane(90, 30);
+    }
+
+    fn standing_dog_may_pass_in_front_of_the_doghouse_but_stays_in_the_pane(w: u16, h: u16) {
         let mut left_fetches = 0;
         let mut crossed = 0;
-        for (w, h) in [(120u16, 40u16), (200, 50), (90, 30)] {
+        {
             for seed in 1..=8u64 {
                 let mut a = dog(w, h, seed);
                 a.init_color((seed as usize) % 11, false);
@@ -1754,8 +1771,14 @@ mod tests {
                 }
             }
         }
-        assert!(left_fetches > 5, "only {left_fetches} fetches to the left");
-        assert!(crossed > 0, "the dog never passed in front of the house");
+        assert!(
+            left_fetches > 5,
+            "{w}x{h}: only {left_fetches} fetches to the left"
+        );
+        assert!(
+            crossed > 0,
+            "{w}x{h}: the dog never passed in front of the house"
+        );
     }
 
     #[test]
@@ -2427,13 +2450,29 @@ mod tests {
         assert!(checked > 30, "only {checked} resting frames");
     }
 
+    // one test per size and guest, so the harness runs them side by side
     #[test]
-    fn fetch_with_a_guest_stays_in_the_yard() {
+    fn fetch_with_a_squid_guest_stays_in_the_yard_120x40() {
+        fetch_with_a_guest_stays_in_the_yard(120, 40, Msg::Arrive(0));
+    }
+
+    #[test]
+    fn fetch_with_a_cat_guest_stays_in_the_yard_120x40() {
+        fetch_with_a_guest_stays_in_the_yard(120, 40, Msg::ArriveCat(0));
+    }
+
+    #[test]
+    fn fetch_with_a_squid_guest_stays_in_the_yard_200x50() {
+        fetch_with_a_guest_stays_in_the_yard(200, 50, Msg::Arrive(0));
+    }
+
+    #[test]
+    fn fetch_with_a_cat_guest_stays_in_the_yard_200x50() {
+        fetch_with_a_guest_stays_in_the_yard(200, 50, Msg::ArriveCat(0));
+    }
+
+    fn fetch_with_a_guest_stays_in_the_yard(w: u16, h: u16, arrive: Msg) {
         let mut guest_frames = 0;
-        let arrivals = [Msg::Arrive(0), Msg::ArriveCat(0)];
-        for ((w, h), arrive) in [(120u16, 40u16), (200, 50)]
-            .into_iter()
-            .flat_map(|s| arrivals.iter().map(move |m| (s, *m)))
         {
             let mut a = guest_of(w, h, 2.0, arrive);
             let house = crate::dog_art::house_right(w, h);
@@ -2499,7 +2538,7 @@ mod tests {
         }
         assert!(
             guest_frames > 1000,
-            "guest present in only {guest_frames} standing frames"
+            "{w}x{h} {arrive:?}: guest present in only {guest_frames} standing frames"
         );
     }
 
@@ -2716,7 +2755,8 @@ mod tests {
 
     #[test]
     fn every_frame_is_the_seated_dog() {
-        use crate::dog_art::{PASTED, leg_frac, seat_dims, seated_head};
+        use crate::dog_art::{PASTED, RECORD, leg_frac, seat_dims, seated_head};
+        RECORD.set(true);
         let (w, h) = (120u16, 40u16);
         let (ww, hh) = seat_dims(w, h, 1.0);
         let feet = crate::dog_art::ground(w, h).0;
@@ -3162,7 +3202,8 @@ mod tests {
 
     #[test]
     fn nap_lids_keep_fur_between_them_and_the_nose() {
-        use crate::dog_art::NAP_FACE;
+        use crate::dog_art::{NAP_FACE, RECORD};
+        RECORD.set(true);
         let mut sizes: Vec<(u16, u16)> = vec![];
         for w in (60..=90).step_by(2) {
             for h in 20..=24 {

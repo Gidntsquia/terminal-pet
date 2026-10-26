@@ -1081,14 +1081,18 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                     if cv.ascii { dark } else { fur },
                 );
                 #[cfg(test)]
-                NAP_FACE.with(|f| f.borrow_mut().push((0, x, ey)));
+                if RECORD.get() {
+                    NAP_FACE.with(|f| f.borrow_mut().push((0, x, ey)));
+                }
             }
             #[cfg(test)]
-            NAP_FACE.with(|f| {
-                let mut f = f.borrow_mut();
-                f.push((1, nx0, ny));
-                f.push((1, nx1, ny));
-            });
+            if RECORD.get() {
+                NAP_FACE.with(|f| {
+                    let mut f = f.borrow_mut();
+                    f.push((1, nx0, ny));
+                    f.push((1, nx1, ny));
+                });
+            }
         } else if body.closed || body.blink {
             // closed lid: the cell is lid skin with a thin dark gap along its top edge (the lash line), so
             // it reads as a slit under a lid, not a hole; one `-` per eye in ascii
@@ -1128,6 +1132,9 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
 
 #[cfg(test)]
 thread_local! {
+    /// Whether `NAP_FACE` and `PASTED` record (only the tests that read them switch it on,
+    /// so the thousands of frames other tests draw do not pile up in them).
+    pub(crate) static RECORD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Screen cells of the napping dog's lids (0) and nose (1) since the last clear.
     pub(crate) static NAP_FACE: std::cell::RefCell<Vec<(u8, i32, i32)>> =
         const { std::cell::RefCell::new(Vec::new()) };
@@ -1207,7 +1214,9 @@ fn paste(r: &Rig, cv: &mut Canvas, s: &Sprite, (u, v): (f32, f32), flip: bool, f
         let x = x0 + dx + r.shear(y);
         cv.put(x, y, ch, col);
         #[cfg(test)]
-        PASTED.with(|p| p.borrow_mut().push((x, y, Cell { ch, fg: Some(col) })));
+        if RECORD.get() {
+            PASTED.with(|p| p.borrow_mut().push((x, y, Cell { ch, fg: Some(col) })));
+        }
     }
 }
 

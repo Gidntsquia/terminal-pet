@@ -1207,17 +1207,62 @@ fn sdf(px: &[u8]) -> Vec<f32> {
         .collect()
 }
 
+type FrameKey = (Sil, Sil, u32, Option<i32>, u32, bool, u32, u32);
+
+thread_local! {
+    /// Frames built lately: a frame depends only on its key, and every `Sprite::new` (a
+    /// few per drawn frame) would otherwise rebuild the same silhouette morph.
+    static FRAMES: std::cell::RefCell<Vec<(FrameKey, std::rc::Rc<Frame>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl Frame {
-    fn build(p: &CapyPose) -> Frame {
+    fn cached(p: &CapyPose) -> std::rc::Rc<Frame> {
         let (a, b, k) = sil(p);
-        let rp = RigPose {
+        let rp = Frame::rig_pose(p);
+        let key = (
+            a,
+            b,
+            k.to_bits(),
+            rp.phase,
+            rp.stretch.to_bits(),
+            rp.kick,
+            rp.graze.to_bits(),
+            rp.chin.to_bits(),
+        );
+        if let Some(f) = FRAMES.with(|c| {
+            c.borrow()
+                .iter()
+                .find(|e| e.0 == key)
+                .map(|e| std::rc::Rc::clone(&e.1))
+        }) {
+            return f;
+        }
+        let f = std::rc::Rc::new(Frame::build(p));
+        FRAMES.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.len() >= 48 {
+                c.remove(0);
+            }
+            c.push((key, std::rc::Rc::clone(&f)));
+        });
+        f
+    }
+
+    fn rig_pose(p: &CapyPose) -> RigPose {
+        RigPose {
             phase: p.walking.then(|| (p.step.floor() as i32).rem_euclid(4)),
             stretch: (p.stretch * 2.0).round() / 2.0,
             kick: matches!(p.roll_pose(), Some((RollPose::Kick, _))),
             graze: if p.head_down > 0.5 { 1.0 } else { 0.0 },
             chin: if p.chin > 0.5 { 1.0 } else { 0.0 },
             turn: 0.0,
-        };
+        }
+    }
+
+    fn build(p: &CapyPose) -> Frame {
+        let (a, b, k) = sil(p);
+        let rp = Frame::rig_pose(p);
         // wading in or out: the standing body goes down under the water line (the sprite
         // lowers it), and the soaking ridge takes over once it is under
         let (a, b) = if a != b && (a == Sil::Soak || b == Sil::Soak) {
@@ -1384,7 +1429,7 @@ impl Sprite {
             } else {
                 0.0
             },
-            rig: (!seated).then(|| std::rc::Rc::new(Frame::build(p))),
+            rig: (!seated).then(|| Frame::cached(p)),
         }
     }
 
@@ -1526,20 +1571,33 @@ impl Sprite {
         let k = self.tone_k();
         let (ni, nj) = (4 * k.ceil() as i32, 6 * k.ceil() as i32);
         let (cx, cy) = (x as f32 + 0.5 - k / 2.0, y as f32 + 0.5 - k / 2.0);
-        let (mut sum, mut n) = (0.0, 0);
-        for j in 0..nj {
-            for i in 0..ni {
-                let (u, v) = self.uv(
-                    cx + (i as f32 + 0.5) / ni as f32 * k,
-                    cy + (j as f32 + 0.5) / nj as f32 * k,
-                );
+        // u depends only on x and v only on y: work out the patch's columns and rows once,
+        // as runs of samples landing on the same template pixel (the tones are small
+        // whole numbers, so the counted sum is exactly the sample-by-sample one)
+        let runs = |m: i32, f: &dyn Fn(f32) -> i32| {
+            let mut r: Vec<(i32, u32)> = vec![];
+            for i in 0..m {
+                let t = f((i as f32 + 0.5) / m as f32 * k);
+                match r.last_mut() {
+                    Some(l) if l.0 == t => l.1 += 1,
+                    _ => r.push((t, 1)),
+                }
+            }
+            r
+        };
+        let us = runs(ni, &|d| self.uv(cx + d, cy).0);
+        let vs = runs(nj, &|d| self.uv(cx, cy + d).1);
+        let (mut sum, mut n) = (0u32, 0u32);
+        for &(v, nv) in &vs {
+            for &(u, nu) in &us {
                 let c = self.cell(u, v);
                 if c != b'.' {
-                    sum += (c - b'0') as f32;
-                    n += 1;
+                    sum += (c - b'0') as u32 * nu * nv;
+                    n += nu * nv;
                 }
             }
         }
+        let sum = sum as f32;
         (bits, (n > 0).then(|| sum / n as f32))
     }
 

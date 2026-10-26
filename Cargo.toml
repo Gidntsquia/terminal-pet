@@ -20,3 +20,9 @@ ratatui = "0.30.2"
 opt-level = 3
 lto = true
 strip = true
+
+# The tests simulate minutes of frames: unoptimized they take many minutes, so `cargo test`
+# builds the crate optimized (no LTO, so it still compiles quickly).
+[profile.test]
+opt-level = 2
+debug = 0

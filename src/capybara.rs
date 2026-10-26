@@ -2294,9 +2294,29 @@ mod tests {
         }
     }
 
+    // one test per size, so the harness runs them side by side
     #[test]
-    fn the_walk_stays_in_the_pane_and_out_of_the_pool() {
-        for (w, h) in SIZES {
+    fn the_walk_stays_in_the_pane_and_out_of_the_pool_60x20() {
+        the_walk_stays_in_the_pane_and_out_of_the_pool(SIZES[0]);
+    }
+
+    #[test]
+    fn the_walk_stays_in_the_pane_and_out_of_the_pool_86x22() {
+        the_walk_stays_in_the_pane_and_out_of_the_pool(SIZES[1]);
+    }
+
+    #[test]
+    fn the_walk_stays_in_the_pane_and_out_of_the_pool_96x22() {
+        the_walk_stays_in_the_pane_and_out_of_the_pool(SIZES[2]);
+    }
+
+    #[test]
+    fn the_walk_stays_in_the_pane_and_out_of_the_pool_120x40() {
+        the_walk_stays_in_the_pane_and_out_of_the_pool(SIZES[3]);
+    }
+
+    fn the_walk_stays_in_the_pane_and_out_of_the_pool((w, h): (u16, u16)) {
+        {
             let mut a = capy(w, h, 4);
             run(&mut a, 1.0);
             let pl = art::pool(w, h);
