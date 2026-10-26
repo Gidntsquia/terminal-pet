@@ -63,7 +63,10 @@ pub fn feet_row(w: u16, h: u16) -> i32 {
 /// it is at least as tall as the cat and about 70-81% of the pane.
 /// On a narrow pane it is capped so the bank right of the smallest pool still holds it.
 pub fn capy_h(w: u16, h: u16, scale: f32) -> f32 {
-    let fit = (w as f32 - 16.0) * TH as f32 / (2.0 * TW as f32);
+    // the pool takes 45% of the pane: the seated capybara has to fit on the bank beside it
+    // (the standing one, wider, may then stand with its snout over the pool's rim)
+    let bank = w as f32 - (w as f32 * 0.45).ceil();
+    let fit = (bank - 2.0) * TH as f32 / (2.0 * TW as f32);
     crate::dog_art::seat_dims(w, h, scale).1.min(fit * scale)
 }
 
@@ -106,7 +109,7 @@ impl Pool {
     }
     /// Leftmost column of water on screen: a big pool runs on past the pane's left edge.
     pub fn vx0(&self) -> i32 {
-        self.x0.max(1)
+        self.x0.max(0)
     }
     /// Middle of the water on screen.
     pub fn vcx(&self) -> f32 {
@@ -135,22 +138,11 @@ impl Pool {
 pub fn pool(w: u16, h: u16) -> Pool {
     let feet = feet_row(w, h) + 1;
     let hz = crate::dog_art::horizon(w, h);
-    // narrower where the bank would otherwise be too short for the capybara
-    // and for the standing capybara to walk a few columns on the bank
-    let room = (w as i32 - (2.0 * reach(w, h, capy_h(w, h, 1.0)).1).round() as i32 - 5)
-        .min(w as i32 - (2.0 * sil_half(Sil::Stand, capy_h(w, h, 1.0))).round() as i32 - 10);
-    let x1 = ((w as f32 * 0.45).round() as i32)
-        .clamp(16, 60)
-        .min(w as i32 / 2)
-        .min(room)
-        .max(12);
-    // deeper on a tall pane, down toward the viewer, but still a pool seen at a slant (about
-    // a third as deep as it is wide, a row being two columns tall) and its stones above the
-    // footer
-    // where the bank keeps it narrower than it would be, it carries on past the left edge
-    // (by up to a third of its width), so it still reads as a big pool
-    let want = ((w as f32 * 0.45).round() as i32).clamp(16, 60);
-    let x0 = (x1 + 1 - want).max(1 - want / 3).min(1);
+    // at least 45% of the pane is water on screen, and the pool carries on past the left
+    // edge (a quarter wider than what shows), so it reads as a big pool
+    let x1 = (w as f32 * 0.45).ceil() as i32 - 1;
+    let want = (x1 as f32 * 1.25).round() as i32;
+    let x0 = (x1 + 1 - want).min(1);
     let deep = ((x1 + 1 - x0) as f32 / 2.0 / 3.0).round() as i32;
     let bot = (hz + deep).min(h as i32 - 5).max(feet);
     Pool {
@@ -189,19 +181,26 @@ pub fn soak_x(w: u16, h: u16, scale: f32) -> f32 {
 /// the pool's edge, its rump two clear of the right margin (one spot if there is no room).
 pub fn walk_range(w: u16, h: u16, scale: f32) -> (f32, f32) {
     let half = sil_half(Sil::Stand, capy_h(w, h, scale));
-    let lo = pool(w, h).x1 as f32 + 2.0 + half;
-    let hi = w as f32 - 2.0 - half;
-    if lo <= hi {
-        (lo, hi)
-    } else {
-        let m = ((lo + hi) / 2.0).max(half);
-        (m, m)
-    }
+    let lo = pool(w, h).x1 as f32 + 1.0 + half;
+    let hi = w as f32 - 1.0 - half;
+    if lo <= hi { (lo, hi) } else { (hi, hi) }
 }
 
 /// Half the width (columns) of silhouette `s` at seated height `hh`.
 pub fn sil_half(s: Sil, hh: f32) -> f32 {
-    let (a, b) = sil_span(s);
+    let (mut a, mut b) = sil_span(s);
+    if s == Sil::Stand {
+        // the widest walk frame
+        for k in 0..8 {
+            let f = Frame::cached(&CapyPose {
+                sil: (s, s, 0.0),
+                step: k as f32,
+                ..Default::default()
+            });
+            a = a.min(f.ext.0);
+            b = b.max(f.ext.1);
+        }
+    }
     ((b - a + 1) as f32 * 2.0 * hh.max(4.0) / TH as f32 / 2.0).ceil() + 1.0
 }
 
@@ -570,183 +569,6 @@ const SEATED_EYE: (i32, i32) = (22, 12);
 const SEATED_NOSTRIL: (i32, i32) = (1, 17);
 const SEATED_EAR: (i32, i32) = (33, 3);
 
-/// The standing torso (head cut off at the neck, legs drawn by `Rig`), traced from the
-/// walking photo; its tones come from the light model fitted on the seated photo.
-const STAND: [&str; 46] = [
-    "........................................................46666666665551...........................",
-    "...................................................4666655566666666544555551.....................",
-    "...............................................4666555555566666666655555555341...................",
-    "...........................................4666666666666666666666666555665543341.................",
-    "........................................4666666666666666666666666666666666544334551..............",
-    ".....................................466556666666666666666666666666666666655444444341............",
-    "..................................4665555666666666666666666666666666666666654444443211...........",
-    "................................4655556666666666666666666667777777766666666555554432111..........",
-    ".............................466555556666666666666666666677777777777666666655555443211131........",
-    "..........................4665555555666666666666666667777777777777777777666655554432111111.......",
-    "......4666666666666666666666556555566666666666666667777777777777777777777666655544322211111......",
-    ".....445566666666666666666666666666666666666666777777777777777777777777777666655443332211111.....",
-    ".....4345666666666666666666666666666666666666777777777777777777777777777777666554443332111111....",
-    ".....4334566666666666666666666666666666666677777777777777777777777777777777666554444332111111....",
-    ".....43345666666666666666666666666666666677777777777777777777777777777777776655554443221111111...",
-    ".....44444566666666666666666666666666667777777777777777777777777777777777766655555443222111111...",
-    "....444444456666666666666666666666666777777777777777777777777777777777777766655555443222111111...",
-    "....4444444566777777777776666666666777777777777777777777777777777777777777666655554322221111111..",
-    "....4444444556677777777777666677777777777777777777777777777777777777777776666665554322222111111..",
-    "....44444445566777777777777777777777777777777777777777777777777777777777766666555432222221111111.",
-    "....44444455556777777777777777777777777777777777777777777777777777777777766666554432222222111111.",
-    "....44444455556677777777777777777777777777777777777777777777777777777776666666554322222222111111.",
-    "...444444455556677777777777777777777777777777777777777777777777766666666666665543322222222111111.",
-    "...4444444555566677777777777777777777777777777777777777766666666666666666666555432222222221111111",
-    "...4444444555666677777777777777777777777777777766666666666666666555555566665554432222222222111111",
-    "...4444444555666777777777777777777777777766666666666665555555555554555555555554332222222222111111",
-    "...4444445556677777777777777777777776666666655555555555555555555444445555555554432222222222111111",
-    "..44444445566777777777777777776666666555555555555555555555555554444444455555544432222222222111111",
-    "..44444455667777766666666666666555555555555555555555555555555544443344444444444332222222222111111",
-    "..44444556777766666666666666555544444444444444444444444444444444333334444444444332222222222111111",
-    "..44445567666665666666666555554444444444444444444444444444444443333333444444444332222222222111111",
-    "..44456666555555556666655555544444444444444444444444444444444443322233333333333322222222222111111",
-    "..44566654444455555565555555444333333333333333333333333333333333222223333333333222222222221111111",
-    ".45566543333344555555555554444333333333333333333333333333333333222222223333333222222222222111111.",
-    ".56654322222344455555554444443333333333333333333333333333333332222222222222222222222222222111111.",
-    ".51542111112334445555444444433222222222222222222222222222222222222222222222222222222222221111111.",
-    "...511111112234444444444433332222222222222222222222222222222222222222222222222222222222111111111.",
-    ".......4111223334444443333332222222222222222222222222222222222222222222222222222221111111111111..",
-    "...........41333333333333322222222222222222222222222222222222222221111111111111111111111111111...",
-    ".............41333333222222211111111111111111111111111111111111111111111111111111111111111111....",
-    "...............413322211111111111111111111111111111111111111111111111111111111111111111111111....",
-    ".................412211111111111111111111111111111111111111111111111111111111111111111111111.....",
-    "...................411111111111111111111111111111111111111111111111111111111111111111111.........",
-    "......................4111211111111111111111111111111111111111111111111111111111111..............",
-    "..........................41111111111111111111111111111111111111111..............................",
-    ".................................................................................................",
-];
-const STAND_NECK: (i32, i32) = (8, 22);
-const STAND_HIP: (i32, i32) = (89, 39);
-const STAND_SHOULDER: (i32, i32) = (33, 44);
-const STAND_GROUND: i32 = 65;
-/// The lying torso (a loaf, legs tucked), traced from the resting photo.
-const LIE: [&str; 41] = [
-    "........................................466666666665551................................",
-    "................................4666666655566666666654455551...........................",
-    ".......................46666666656666665556666666666555555555551.......................",
-    "..............4666666666666666666666666666666666666665555555554451.....................",
-    ".........46666666666666666666666666666666666666666666666665555544341...................",
-    "......46666666666666666666666666666666666666666666666666666655544333541................",
-    "...466556666666666666666666666666666666666666666666666666666655544443331...............",
-    "46655556666666666666666666666666666666666667777777776666666666554444433241.............",
-    "644445556666666666666666666666666667777667777777777776666666665555444322111............",
-    ".433445556666666666666666677777667777777777777777777777666666665555443321111...........",
-    ".5444445566666666777776677777777777777777777777777777777777666665554443211111..........",
-    ".55554445566666777777777777777777777777777777777777777777777666655554432111111.........",
-    ".555555555566667777777777777777777777777777777777777777777776666655544321111111........",
-    "..565555555666677777777777777777777777777777777777777777777776666555443211111111.......",
-    "..5666666666666777777777777777777777777777777777777777777777766665554332211111111......",
-    "..55555666666666777777777777777777777777777777777777777777777666655543322211111111.....",
-    "...5555666666666777777777777777777777777777777777777777777777666655544332221111111.....",
-    "...55556666666666777777777777777777777777777777777777777777766666555443332221111111....",
-    "...55555666666667777777777777777777777777777777777777777777766665555444333222111111....",
-    "...655555666666777777777777777777777777777777777777777777776666655554444332221111111...",
-    "....55555666666777777777777777777777777777766666666666666666666655555444332222111111...",
-    "....555566666667777777777777777776666666666666666666666666666665555554443222221111111..",
-    "....555556666667777777777666666666555555555555555555555555555555555554443222222111111..",
-    "....655555666666777777766655555555444445555555555555555555555555555544433222222111111..",
-    ".....555555666667777776655555555444344444444444444444444444444444444443322222221111111.",
-    ".....555555666667777766554444444433333444444444444444444444444444443333322222222111111.",
-    ".....555555666667777665444444444333333344444444444444444444444444433322222222222111111.",
-    ".....555555666667776654444444444332223333333333333333333333333333332222222222222111111.",
-    ".....655555566677776544333333333322222333333333333333333333333333322222222222222111111.",
-    "......55555566677765433333333333222222223333333333333333333333333222222222222222111111.",
-    "......55555566677654333333333332222222222222222222222222222222222222222222222222111111.",
-    "......55555666776433222222222222222222222222222222222222222222222222222222222222111111.",
-    "......55555666764322222222222222222222222222222222222222222222222222222222222211111111.",
-    "......65556666643222222222222222222222222222222222222222222222222222211111111111111111.",
-    ".......556666643222222222222222222211111111111111111111111111111111111111111111111111..",
-    ".......56666653111111111111111111111111111111111111111111111111111111111111111111111...",
-    ".......6666653111111111111111111111111111111111111111111111111111111111111111111111....",
-    "........56664211111111111111111111111111111111111111111111111111111111111111111111.....",
-    "........56665211111111111111111111111111111111111111111111111111111111111111111........",
-    ".........5664211111111111111111111111111111111111111111111111111111111.................",
-    ".........511111111111111111111111111...................................................",
-];
-const LIE_NECK: (i32, i32) = (7, 19);
-const LIE_GROUND: i32 = 40;
-/// The soaking torso: the back's ridge above the water, traced from the swimming photo.
-const SOAK: [&str; 18] = [
-    "4651...............................",
-    "465341.............................",
-    "4665211............................",
-    "45664111...........................",
-    "445652111..........................",
-    "4445631111.........................",
-    "44446521111........................",
-    "4444564111131......................",
-    "44444653111111.....................",
-    "4444466422112241...................",
-    "445556653222222241.................",
-    "55555665322222233341...............",
-    "5555665311122233333341.............",
-    "556665211111111222222241...........",
-    "566653111111111111222233551........",
-    "566642111111111111122233344551.....",
-    "565541111111111111111233344333551..",
-    "51111111111111111111111111111111111",
-];
-const SOAK_NECK: (i32, i32) = (1, 8);
-const SOAK_WATER: i32 = 18;
-/// The on-back torso for the mud roll: the standing torso belly up, relit.
-const BACK: [&str; 46] = [
-    ".................................................................................................",
-    "..........................46666666666666666666666666666666666666551..............................",
-    "......................4666566666666666666666666666666666666666665555556666666666551..............",
-    "...................466566666666666666666666666666666666666666666655556666666666665555551.........",
-    ".................465556666666666666666666666666666666666666666666655666666666666655555555541.....",
-    "...............465555666666666666666666666666666666666666666666666666666666666666655555554211....",
-    ".............46555555666666666666666666666666666666666666666666666666666666666666666665543211....",
-    "...........46555555556666666666666666666666666666666666666666666666666666666666666666665431111...",
-    ".......4666555555555666666666777777777777777777777777777777777776666666666666666666666654211111..",
-    "...466666665555555566666666777777777777777777777777777777777777776667777777777776666666531111111.",
-    ".45455666666555555666666667777777777777777777777777777777777777777777777777777777666665421111111.",
-    ".43445566666655556666666677777777777777777777777777777777777777777777777777777777776665322111111.",
-    ".63334556666666666666667777777777777777777777777777777777777777777777777777777777776664222111111.",
-    "..44444556666666666666777777777777777777777777777777777777777777777777777777777777766532221111111",
-    "..55444455566666666666777777777777777777777777777777777777777777777777777777777777765422222111111",
-    "..55554445556666666667777777777777777777777777777777777777777777777777777777777777654222222111111",
-    "..55555555556666666777777777777777777777777777777777777777777777777777777777777776543222222111111",
-    "..55555555556666667777777777777777777777777777777777777777777777777777777777777765432222222111111",
-    "..65555555666666667777777777777777777777777777777777777777777777777777777777777664322222222111111",
-    "...5555556666666677777777777777777777777777777777777777777777777777777777777776643222222222111111",
-    "...5555556666666777777666666777777777777777777777777777777777777777777777777766432222222222111111",
-    "...5555556666677777665555666666666777777777777777777777777777777777777777776654322222222222111111",
-    "...5555556666677776554445556666666666666777777777777777777777777777777777666543222222222221111111",
-    "...655555566677776544444455556666666666666666666677777777777777776666666665543222222222222111111.",
-    "....55555566677765433334445555566666666666666666666666666666666666666665554332222222222222111111.",
-    "....55555566677654333333445555556666666666666666666666666666666666655555443322222222222222111111.",
-    "....55555566776433222223344555555666666666666666666666666666555555555544433222222222222221111111.",
-    "....5555566676432222222233445555556666666666555566666666665555555554444433222222222222222111111..",
-    "....5555566764322222222223344455555555555555555555555555555555555544444333222222222222221111111..",
-    "....655566664222222222222234444455555555555555555555555555555555544443333222222222222222111111...",
-    ".....55566642111111111111233444445555555555555555555555555554444444333333222222222222222111111...",
-    ".....55666421111111111111123334444455555555555555555555555554444443333322222222222222221111111...",
-    ".....5666311111111111111111233334444444445555555555555555554444444332222222222222222221111111....",
-    ".....5664111111111111111111222333444444444444444455444555544433333322222222222222222111111111....",
-    ".....554111111111111111111112222333444444444444444444444444433333322222222222222222111111111.....",
-    "......5111111111111111111111112223333333333333334444444444433333322222222222222222111111111......",
-    "..........................4111122233222333333333333333334433222222222222222222211111111111.......",
-    ".............................411222222222233233333333333333222222222222222222111111111111........",
-    "................................4122111222222222223222223322222222222222222111111111111..........",
-    "..................................4111111111111122222222222222222222211111111111111111...........",
-    ".....................................411111111111111111112111111111111111111111111111............",
-    "........................................4111111111111111111111111111111111111111111..............",
-    "...........................................4111111111111121111111111111111111111.................",
-    "...............................................4111222223321111111111111111111...................",
-    "...................................................4111144321111111111111111.....................",
-    "........................................................51111111111111...........................",
-];
-const BACK_NECK: (i32, i32) = (8, 23);
-const BACK_HIP: (i32, i32) = (89, 6);
-const BACK_SHOULDER: (i32, i32) = (33, 1);
-const BACK_GROUND: i32 = 46;
-
 /// Rows tall (about the 96x22 capybara) above which the tones stop gaining detail.
 const TONE_ROWS: f32 = 16.0;
 /// Template width and height (pixels).
@@ -866,37 +688,25 @@ pub fn variant(i: usize) -> &'static Variant {
     &VARIANTS[i.min(VARIANTS.len() - 1)]
 }
 
-// ------------------------------------------------------------ the rig
+// ------------------------------------------------------------ the frames
 //
-// Every silhouette but the seated one is put together from parts, in template pixels at
-// the seated photo's scale, with the ground on row `TH` as in `SEATED`:
-// - a torso traced from its own photo (`STAND`, `LIE`, `SOAK`, `BACK`), cut at the neck;
-// - the seated head (`SEATED` left of column 40, above row 30), turned and placed on the
-//   torso's neck, so eye, ear and nostril are the ones judged against the photo;
-// - drawn legs (tapered capsules) from the torso's shoulder and hip to the ground: the far
-//   pair in the shadow tone behind the torso, the near pair in front, stepping in a
-//   four-frame walk.
-// The tones of a torso come from the light model fitted on the seated photo (see
-// `scripts/trace_capy.py`): a single-coloured coat lit from in front of the snout, a little
-// above, so every torso is lit like the seated capybara. A change of silhouette blends the
-// two outlines (signed distance) while the head moves between its two places.
+// Every pose but the plain seated one is a drawn template from `capybara_frames.rs`, in the
+// seated photo's pixel grid with the ground on row `TH - 1`. Nothing is blended or warped:
+// the pose picks the template whose key it matches (see `Frame::cached`), and the sprite
+// shows it. Each template carries where the seated head went, so the eye, ear and nostril
+// land on the head the template was drawn with.
 
 /// The head's pivot (seated template pixels): the back of the skull where it meets the
 /// neck.
 const HEAD_PIVOT: (i32, i32) = (38, 18);
-/// The head's pixels: the seated template left of column 40 and above row 30.
-fn head_px(u: i32, v: i32) -> u8 {
-    if u <= 40 && v <= 29 { tmpl(u, v) } else { b'.' }
-}
-/// The rig's window (pixels): columns `RU0..RU0 + RW`, rows `RV0..RV0 + RH`.
+/// The frame window (pixels): columns `RU0..RU0 + RW`, rows `RV0..RV0 + RH`.
 const RU0: i32 = -64;
 const RW: i32 = 256;
 const RV0: i32 = -48;
 const RH: i32 = TH + 4 - RV0;
 
-/// A placement of the head: turned `a` radians nose down after squashing it across by `sx`
-/// (a head turned toward the viewer) and flipping it by `sy` (on its back), with its pivot
-/// at `at`.
+/// Where the head sits in a template: turned `a` radians nose down after squashing it
+/// across by `sx` and flipping it by `sy`, with its pivot at `at`.
 #[derive(Clone, Copy, Debug)]
 struct HeadP {
     a: f32,
@@ -906,102 +716,20 @@ struct HeadP {
 }
 
 impl HeadP {
-    fn m(&self) -> [f32; 4] {
-        let (s, c) = self.a.sin_cos();
-        [c * self.sx, s * self.sy, -s * self.sx, c * self.sy]
-    }
     /// Frame point of head pixel (u, v).
     fn map(&self, u: f32, v: f32) -> (f32, f32) {
-        let m = self.m();
+        let (s, c) = self.a.sin_cos();
+        let m = [c * self.sx, s * self.sy, -s * self.sx, c * self.sy];
         let (du, dv) = (u - HEAD_PIVOT.0 as f32, v - HEAD_PIVOT.1 as f32);
         (
             self.at.0 + m[0] * du + m[1] * dv,
             self.at.1 + m[2] * du + m[3] * dv,
         )
     }
-    /// Head pixel under frame point (x, y).
-    fn inv(&self, x: f32, y: f32) -> (f32, f32) {
-        let m = self.m();
-        let det = m[0] * m[3] - m[1] * m[2];
-        let (dx, dy) = (x - self.at.0, y - self.at.1);
-        (
-            HEAD_PIVOT.0 as f32 + (m[3] * dx - m[1] * dy) / det,
-            HEAD_PIVOT.1 as f32 + (-m[2] * dx + m[0] * dy) / det,
-        )
-    }
-    fn lerp(&self, o: &HeadP, k: f32) -> HeadP {
-        let l = |a: f32, b: f32| a + (b - a) * k;
-        HeadP {
-            a: l(self.a, o.a),
-            sx: l(self.sx, o.sx),
-            sy: if k < 0.5 { self.sy } else { o.sy },
-            at: (l(self.at.0, o.at.0), l(self.at.1, o.at.1)),
-        }
-    }
 }
 
-/// What the legs and head are doing, from the pose.
-#[derive(Clone, Copy, Debug, Default)]
-struct RigPose {
-    /// Walk frame 0..3, or none standing still.
-    phase: Option<i32>,
-    /// 0..1 front legs reaching forward.
-    stretch: f32,
-    /// On its back, kicking.
-    kick: bool,
-    /// 0..1 head down to the grass, chin up for a scratch.
-    graze: f32,
-    chin: f32,
-    /// 0..1 head turned toward the viewer.
-    turn: f32,
-}
-
-/// One silhouette's parts: the torso rows, where its neck and ground are, and how the head
-/// sits on it (offset of the head's pivot from the neck, angle, flip).
-struct Rest {
-    rows: &'static [&'static str],
-    neck: (i32, i32),
-    ground: i32,
-    head: (f32, f32, f32, f32),
-}
-
-fn rest(s: Sil) -> Rest {
-    match s {
-        Sil::Sit => Rest {
-            rows: &SEATED,
-            neck: HEAD_PIVOT,
-            ground: TH,
-            head: (0.0, 0.0, 0.0, 1.0),
-        },
-        Sil::Stand => Rest {
-            rows: &STAND,
-            neck: STAND_NECK,
-            ground: STAND_GROUND,
-            head: (-2.0, 2.0, 0.18, 1.0),
-        },
-        Sil::Lie => Rest {
-            rows: &LIE,
-            neck: LIE_NECK,
-            ground: LIE_GROUND,
-            head: (-1.0, 5.0, 0.12, 1.0),
-        },
-        Sil::Soak => Rest {
-            rows: &SOAK,
-            neck: SOAK_NECK,
-            ground: SOAK_WATER,
-            head: (-2.0, 1.0, -0.12, 1.0),
-        },
-        Sil::Back => Rest {
-            rows: &BACK,
-            neck: BACK_NECK,
-            ground: BACK_GROUND,
-            head: (-2.0, 0.0, -0.2, -1.0),
-        },
-    }
-}
-
-/// A put-together silhouette: tone bands (`b'.'` for none) over the rig's window, where
-/// the head went, and the columns and rows it covers.
+/// One drawn frame, unpacked: tone bands (`b'.'` for none) over the window, where the head
+/// is, and the columns and rows it covers.
 #[derive(Debug)]
 pub struct Frame {
     px: Vec<u8>,
@@ -1014,384 +742,124 @@ fn at(u: i32, v: i32) -> Option<usize> {
         .then(|| ((v - RV0) * RW + (u - RU0)) as usize)
 }
 
-/// A leg: a capsule from `a` to `b` (pixels), radius `r0` at `a` narrowing to `r1`, tone
-/// band `band` at the top and one darker at the foot.
-fn leg(px: &mut [u8], a: (f32, f32), b: (f32, f32), r0: f32, r1: f32, band: u8) {
-    let (u0, u1) = (a.0.min(b.0) - r0, a.0.max(b.0) + r0);
-    let (v0, v1) = (a.1.min(b.1) - r0, a.1.max(b.1) + r0);
-    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let len2 = (dx * dx + dy * dy).max(1e-3);
-    for v in v0.floor() as i32..=v1.ceil() as i32 {
-        for u in u0.floor() as i32..=u1.ceil() as i32 {
-            let (pu, pv) = (u as f32 + 0.5, v as f32 + 0.5);
-            let t = (((pu - a.0) * dx + (pv - a.1) * dy) / len2).clamp(0.0, 1.0);
-            let (cx, cy) = (a.0 + dx * t, a.1 + dy * t);
-            let d = ((pu - cx).powi(2) + (pv - cy).powi(2)).sqrt();
-            if d <= r0 + (r1 - r0) * t
-                && let Some(i) = at(u, v)
-            {
-                px[i] = band - (t > 0.7) as u8;
-            }
-        }
-    }
-}
-
-/// Template pixels over which the neck goes from following the head to staying put.
-const NECK_FADE: f32 = 16.0;
-/// Where in a template pixel the bent neck samples it (3 x 3).
-const SPLAT: [(f32, f32); 9] = [
-    (0.17, 0.17),
-    (0.5, 0.17),
-    (0.83, 0.17),
-    (0.17, 0.5),
-    (0.5, 0.5),
-    (0.83, 0.5),
-    (0.17, 0.83),
-    (0.5, 0.83),
-    (0.83, 0.83),
-];
-
-/// The body of silhouette `s` (no head) and where its head goes.
-fn body(s: Sil, rp: &RigPose) -> (Vec<u8>, HeadP) {
-    let r = rest(s);
-    let mut px = vec![b'.'; (RW * RH) as usize];
-    // the template's ground row lands on the seated feet's row (TH - 1)
-    let oy = TH - 1 - r.ground;
-    // the neck lands where the head's pivot is in the seated photo, plus the rest's offset
-    let ou = HEAD_PIVOT.0 + r.head.0 as i32 - r.neck.0;
-    let neck = ((r.neck.0 + ou) as f32, (r.neck.1 + oy) as f32);
-    let (du, dv, a, sy) = r.head;
-    let mut rest_head = HeadP {
-        a,
-        sx: 1.0,
-        sy,
-        at: (neck.0 + du - r.head.0, neck.1 + dv),
-    };
-    if s == Sil::Sit {
-        rest_head.at = (HEAD_PIVOT.0 as f32, HEAD_PIVOT.1 as f32);
-    }
-    // head down to the grass (lower and turned nose down), chin up, turned to the viewer
-    let mut head = rest_head;
-    head.a += 0.85 * rp.graze - 0.25 * rp.chin - 0.3 * rp.stretch;
-    head.at.1 += 6.0 * rp.graze - 3.0 * rp.chin;
-    head.at.0 -= 4.0 * rp.graze;
-    head.sx *= 1.0 - 0.3 * rp.turn;
-    // a lowered or lifted head takes the front of the neck with it: near the head the
-    // torso moves as the head moved, fading to still across the neck, so the neck bends
-    // down to the grass instead of ending in a flat wall above the head
-    let bend = s != Sil::Sit && (head.a != rest_head.a || head.at != rest_head.at);
-    let follow = |x: f32, y: f32| {
-        let ku = 1.0 - ((x - (neck.0 - 8.0)) / NECK_FADE).clamp(0.0, 1.0);
-        let kv = 1.0 - ((y - (neck.1 + 12.0)) / NECK_FADE).clamp(0.0, 1.0);
-        ku * kv
-    };
-    let torso = |px: &mut Vec<u8>| {
-        if bend {
-            // each template pixel goes where the neck carries it, a few samples per pixel
-            // so a stretched neck has no holes
-            for (v, row) in r.rows.iter().enumerate() {
-                for (u, &c) in row.as_bytes().iter().enumerate() {
-                    if c == b'.' {
-                        continue;
-                    }
-                    for (su, sv) in SPLAT {
-                        let (x, y) = ((u as i32 + ou) as f32 + su, (v as i32 + oy) as f32 + sv);
-                        let k = follow(x, y);
-                        let (hu, hv) = rest_head.inv(x, y);
-                        let (fx, fy) = head.map(hu, hv);
-                        let (x, y) = (x + k * (fx - x), y + k * (fy - y));
-                        if let Some(i) = at(x.floor() as i32, y.floor() as i32) {
-                            px[i] = c;
-                        }
-                    }
-                }
-            }
-            return;
-        }
-        for (v, row) in r.rows.iter().enumerate() {
-            for (u, &c) in row.as_bytes().iter().enumerate() {
-                let (u, v) = (u as i32, v as i32);
-                // the seated head is the head's own (pasted after)
-                if c == b'.' || (s == Sil::Sit && head_px(u, v) != b'.') {
-                    continue;
-                }
-                if let Some(i) = at(u + ou, v + oy) {
-                    px[i] = c;
-                }
-            }
-        }
-    };
-    let fpos = |p: (i32, i32)| ((p.0 + ou) as f32, (p.1 + oy) as f32);
-    let ground = TH as f32 - 0.5;
-    match s {
-        Sil::Stand => {
-            // walk frames: (forward reach, lift) of a foot; the front-near and hind-far
-            // legs step together, the other two half a cycle later
-            let step = |q: i32| [(6.0, 0.0), (0.0, 0.0), (-6.0, 0.0), (0.0, 4.0)][q as usize];
-            let gait = |off: i32| {
-                rp.phase
-                    .map_or((0.0, 0.0), |p| step((p + off).rem_euclid(4)))
-            };
-            let (sh, hp) = (fpos(STAND_SHOULDER), fpos(STAND_HIP));
-            let reach = 14.0 * rp.stretch;
-            // (top, far, gait offset, front)
-            let legs = [
-                (sh, true, 2, true),
-                (hp, true, 0, false),
-                (sh, false, 0, true),
-                (hp, false, 2, false),
-            ];
-            let draw = |px: &mut Vec<u8>, far: bool| {
-                for &(top, f, off, front) in &legs {
-                    if f != far {
-                        continue;
-                    }
-                    let (fwd, lift) = gait(off);
-                    let fwd = fwd + if front { reach } else { 0.0 };
-                    let shift = if far { 5.0 } else { 0.0 };
-                    let a = (top.0 + shift, top.1 - 8.0);
-                    let (r0, r1) = if front { (6.5, 3.5) } else { (8.0, 4.0) };
-                    let b = (top.0 + shift - fwd, ground - r1 - lift);
-                    leg(px, a, b, r0, r1, if far { 2 } else { 4 } + b'0');
-                }
-            };
-            draw(&mut px, true);
-            torso(&mut px);
-            draw(&mut px, false);
-        }
-        Sil::Back => {
-            let (sh, hp) = (fpos(BACK_SHOULDER), fpos(BACK_HIP));
-            let kick = |i: i32| {
-                if rp.kick {
-                    [5.0, -5.0][i as usize % 2]
-                } else {
-                    0.0
-                }
-            };
-            let legs = [(sh, true, 0), (hp, true, 1), (sh, false, 1), (hp, false, 0)];
-            for far in [true, false] {
-                if !far {
-                    torso(&mut px);
-                }
-                for &(top, f, i) in &legs {
-                    if f != far {
-                        continue;
-                    }
-                    let shift = if far { 5.0 } else { 0.0 };
-                    let a = (top.0 + shift, top.1 + 6.0);
-                    let b = (top.0 + shift + kick(i), top.1 - 12.0);
-                    leg(&mut px, a, b, 6.0, 3.5, if far { 2 } else { 4 } + b'0');
-                }
-            }
-        }
-        _ => torso(&mut px),
-    }
-    (px, head)
-}
-
-/// Template columns (first, last) silhouette `s` covers at rest; the seated one is the
-/// template's.
-pub fn sil_span(s: Sil) -> (i32, i32) {
-    static SPANS: std::sync::OnceLock<[(i32, i32); 5]> = std::sync::OnceLock::new();
-    let all = SPANS.get_or_init(|| {
-        [Sil::Sit, Sil::Stand, Sil::Lie, Sil::Soak, Sil::Back].map(|s| {
-            if s == Sil::Sit {
-                return (0, TW - 1);
-            }
-            let p = CapyPose {
-                sil: (s, s, 0.0),
-                ..Default::default()
-            };
-            let p = if s == Sil::Back {
-                CapyPose {
-                    roll: 1.0 + 2.5,
-                    ..p
-                }
-            } else {
-                p
-            };
-            let fr = Frame::build(&p);
-            (fr.ext.0, fr.ext.1)
-        })
-    });
-    all[s as usize]
-}
-
-/// Signed distance to the outline of `px` (negative inside), in pixels (3-4 chamfer).
-fn sdf(px: &[u8]) -> Vec<f32> {
-    let pass = |inside: bool| {
-        let big = 1e6f32;
-        let mut d: Vec<f32> = px
-            .iter()
-            .map(|&c| if (c != b'.') == inside { 0.0 } else { big })
-            .collect();
-        let (w, h) = (RW as usize, RH as usize);
-        for y in 0..h {
-            for x in 0..w {
-                let i = y * w + x;
-                let mut m = d[i];
-                if x > 0 {
-                    m = m.min(d[i - 1] + 3.0);
-                }
-                if y > 0 {
-                    m = m.min(d[i - w] + 3.0);
-                    if x > 0 {
-                        m = m.min(d[i - w - 1] + 4.0);
-                    }
-                    if x + 1 < w {
-                        m = m.min(d[i - w + 1] + 4.0);
-                    }
-                }
-                d[i] = m;
-            }
-        }
-        for y in (0..h).rev() {
-            for x in (0..w).rev() {
-                let i = y * w + x;
-                let mut m = d[i];
-                if x + 1 < w {
-                    m = m.min(d[i + 1] + 3.0);
-                }
-                if y + 1 < h {
-                    m = m.min(d[i + w] + 3.0);
-                    if x + 1 < w {
-                        m = m.min(d[i + w + 1] + 4.0);
-                    }
-                    if x > 0 {
-                        m = m.min(d[i + w - 1] + 4.0);
-                    }
-                }
-                d[i] = m;
-            }
-        }
-        d
-    };
-    let (to_in, to_out) = (pass(true), pass(false));
-    to_in
-        .iter()
-        .zip(&to_out)
-        .map(|(&a, &b)| (a - b) / 3.0)
-        .collect()
-}
-
-type FrameKey = (Sil, Sil, u32, Option<i32>, u32, bool, u32, u32);
+type TplKey = (u8, u8, u8, i8, u8, bool, bool, bool);
 
 thread_local! {
-    /// Frames built lately: a frame depends only on its key, and every `Sprite::new` (a
-    /// few per drawn frame) would otherwise rebuild the same silhouette morph.
-    static FRAMES: std::cell::RefCell<Vec<(FrameKey, std::rc::Rc<Frame>)>> =
+    /// The templates unpacked so far, by index.
+    static UNPACKED: std::cell::RefCell<Vec<Option<std::rc::Rc<Frame>>>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
 impl Frame {
-    fn cached(p: &CapyPose) -> std::rc::Rc<Frame> {
+    /// The key of the template a pose shows.
+    fn key(p: &CapyPose) -> TplKey {
         let (a, b, k) = sil(p);
-        let rp = Frame::rig_pose(p);
-        let key = (
-            a,
-            b,
-            k.to_bits(),
-            rp.phase,
-            rp.stretch.to_bits(),
-            rp.kick,
-            rp.graze.to_bits(),
-            rp.chin.to_bits(),
-        );
-        if let Some(f) = FRAMES.with(|c| {
-            c.borrow()
-                .iter()
-                .find(|e| e.0 == key)
-                .map(|e| std::rc::Rc::clone(&e.1))
-        }) {
+        // wading in or out is the standing body going down under the water line (the sprite
+        // lowers it)
+        let (a, b, k) = if a != b && (a == Sil::Soak || b == Sil::Soak) {
+            (Sil::Stand, Sil::Stand, 0.0)
+        } else {
+            (a, b, k)
+        };
+        (
+            a as u8,
+            b as u8,
+            (k * 4.0).round() as u8,
+            if p.walking {
+                (p.step.floor() as i32).rem_euclid(8) as i8
+            } else {
+                -1
+            },
+            (p.stretch * 2.0).round() as u8,
+            matches!(p.roll_pose(), Some((RollPose::Kick, _))),
+            p.head_down > 0.5,
+            p.chin > 0.5,
+        )
+    }
+
+    /// Index of the template for `key`, dropping the pose's extras (graze, chin, stretch,
+    /// walk frame) one at a time when no template was drawn for the combination.
+    fn find(key: TplKey) -> usize {
+        let tpls = crate::capybara_frames::TEMPLATES;
+        let rest = (key.0, key.0, 0, -1, 0, false, false, false);
+        let tries = [
+            key,
+            (key.0, key.1, key.2, key.3, key.4, key.5, false, false),
+            (key.0, key.1, key.2, -1, key.4, key.5, key.6, key.7),
+            (key.0, key.1, key.2, -1, 0, key.5, false, false),
+            (key.0, key.1, key.2, -1, 0, false, false, false),
+            rest,
+        ];
+        for t in tries {
+            if let Some(i) = tpls.iter().position(|e| e.key == t) {
+                return i;
+            }
+        }
+        0
+    }
+
+    fn cached(p: &CapyPose) -> std::rc::Rc<Frame> {
+        let i = Frame::find(Frame::key(p));
+        if let Some(f) = UNPACKED.with(|c| c.borrow().get(i).cloned().flatten()) {
             return f;
         }
-        let f = std::rc::Rc::new(Frame::build(p));
-        FRAMES.with(|c| {
+        let f = std::rc::Rc::new(Frame::unpack(&crate::capybara_frames::TEMPLATES[i]));
+        UNPACKED.with(|c| {
             let mut c = c.borrow_mut();
-            if c.len() >= 48 {
-                c.remove(0);
-            }
-            c.push((key, std::rc::Rc::clone(&f)));
+            c.resize(crate::capybara_frames::TEMPLATES.len(), None);
+            c[i] = Some(std::rc::Rc::clone(&f));
         });
         f
     }
 
-    fn rig_pose(p: &CapyPose) -> RigPose {
-        RigPose {
-            phase: p.walking.then(|| (p.step.floor() as i32).rem_euclid(4)),
-            stretch: (p.stretch * 2.0).round() / 2.0,
-            kick: matches!(p.roll_pose(), Some((RollPose::Kick, _))),
-            graze: if p.head_down > 0.5 { 1.0 } else { 0.0 },
-            chin: if p.chin > 0.5 { 1.0 } else { 0.0 },
-            turn: 0.0,
-        }
-    }
-
-    fn build(p: &CapyPose) -> Frame {
-        let (a, b, k) = sil(p);
-        let rp = Frame::rig_pose(p);
-        // wading in or out: the standing body goes down under the water line (the sprite
-        // lowers it), and the soaking ridge takes over once it is under
-        let (a, b) = if a != b && (a == Sil::Soak || b == Sil::Soak) {
-            (Sil::Stand, Sil::Stand)
-        } else {
-            (a, b)
-        };
-        let (pa, ha) = body(a, &rp);
-        let (mut px, head) = if a == b {
-            (pa, ha)
-        } else {
-            let (pb, hb) = body(b, &rp);
-            let (da, db) = (sdf(&pa), sdf(&pb));
-            let px = (0..pa.len())
-                .map(|i| {
-                    if da[i] * (1.0 - k) + db[i] * k >= 0.0 {
-                        b'.'
-                    } else if pa[i] != b'.' && (k < 0.5 || pb[i] == b'.') {
-                        pa[i]
-                    } else if pb[i] != b'.' {
-                        pb[i]
-                    } else {
-                        b'4'
-                    }
-                })
-                .collect();
-            (px, ha.lerp(&hb, k))
-        };
-        // the head, over the body
-        let corners =
-            [(0.0, 0.0), (41.0, 0.0), (0.0, 30.0), (41.0, 30.0)].map(|(u, v)| head.map(u, v));
-        let (x0, x1) = corners
-            .iter()
-            .fold((f32::MAX, f32::MIN), |m, c| (m.0.min(c.0), m.1.max(c.0)));
-        let (y0, y1) = corners
-            .iter()
-            .fold((f32::MAX, f32::MIN), |m, c| (m.0.min(c.1), m.1.max(c.1)));
-        for v in y0.floor() as i32..=y1.ceil() as i32 {
-            for u in x0.floor() as i32..=x1.ceil() as i32 {
-                let (hu, hv) = head.inv(u as f32 + 0.5, v as f32 + 0.5);
-                let c = head_px(hu.floor() as i32, hv.floor() as i32);
+    fn unpack(t: &crate::capybara_frames::Tpl) -> Frame {
+        let mut px = vec![b'.'; (RW * RH) as usize];
+        let mut ext = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
+        for (v, row) in t.rows.iter().enumerate() {
+            for (u, &c) in row.as_bytes().iter().enumerate() {
+                let (u, v) = (u as i32 + t.u0, v as i32 + t.v0);
                 if c != b'.'
                     && let Some(i) = at(u, v)
                 {
                     px[i] = c;
+                    ext = (ext.0.min(u), ext.1.max(u), ext.2.min(v), ext.3.max(v));
                 }
             }
         }
-        let mut ext = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
-        for (i, &c) in px.iter().enumerate() {
-            if c != b'.' {
-                let (u, v) = (i as i32 % RW + RU0, i as i32 / RW + RV0);
-                ext = (ext.0.min(u), ext.1.max(u), ext.2.min(v), ext.3.max(v));
-            }
+        let h = t.head;
+        Frame {
+            px,
+            head: HeadP {
+                a: h.0,
+                sx: h.1,
+                sy: h.2,
+                at: (h.3, h.4),
+            },
+            ext,
         }
-        Frame { px, head, ext }
     }
 
     fn get(&self, u: i32, v: i32) -> u8 {
         at(u, v).map_or(b'.', |i| self.px[i])
     }
 }
+
+/// Template columns (first, last) silhouette `s` covers at rest; the seated one is the
+/// template's.
+pub fn sil_span(s: Sil) -> (i32, i32) {
+    if s == Sil::Sit {
+        return (0, TW - 1);
+    }
+    let f = Frame::cached(&CapyPose {
+        sil: (s, s, 0.0),
+        ..Default::default()
+    });
+    (f.ext.0, f.ext.1)
+}
+
+/// Ground row of the standing template and the soaking one's water line (template rows).
+const STAND_GROUND: i32 = 92;
+const SOAK_WATER: i32 = 18;
 
 /// The sprite placed on screen for one body: where its snout and ground row are, its
 /// scale, and the pose's edits (head shift, stepping legs, open mouth), or the rig's frame
@@ -1424,7 +892,7 @@ pub struct Sprite {
 /// How much of a seated head shift template pixel (u, v) takes: all of it on the head (in
 /// front of the ear, down to just below the jaw), fading to none over a dozen pixels of neck
 /// behind it and below it.
-fn head_follow(u: i32, v: i32) -> f32 {
+fn head_weight(u: i32, v: i32) -> f32 {
     const FADE: f32 = 12.0;
     let ku = 1.0 - ((u - (HEAD_LEN - 6)) as f32 / FADE).clamp(0.0, 1.0);
     let kv = 1.0 - ((v - (JAW + 2)) as f32 / FADE).clamp(0.0, 1.0);
@@ -1442,6 +910,13 @@ impl Sprite {
         let cx = (body.cx as f32 + body.dx).round() + 0.5;
         let (sa, sb, sk) = sil(p);
         let seated = sa == Sil::Sit && sb == Sil::Sit && p.stretch == 0.0;
+        // a body wider than the seated one at home never crosses the pane's right edge
+        let cx = if seated || sa != sb || sa == Sil::Soak {
+            cx
+        } else {
+            let (a, b) = sil_span(sa);
+            cx.min(w as f32 - 1.0 - (b - a + 1) as f32 * s / 2.0)
+        };
         // the body's middle on its column: each silhouette's own middle, moving between
         // two of them in a change (the seated one is the template's)
         let mid = |s: Sil| {
@@ -1531,7 +1006,7 @@ impl Sprite {
             // the head moves whole and the neck stretches after it: the shift is full over
             // the head and fades to nothing across the neck, behind it and below the jaw, so
             // the head never comes loose from the body
-            let k = head_follow(u, v);
+            let k = head_weight(u, v);
             if k > 0.0 {
                 let hu = u + (self.hf as f32 * k).round() as i32;
                 let hv = v - (self.hd as f32 * k).round() as i32;

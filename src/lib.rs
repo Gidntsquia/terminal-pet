@@ -1,6 +1,7 @@
 pub mod app;
 pub mod art;
 pub mod capybara_art;
+pub mod capybara_frames;
 pub mod cat_art;
 pub mod dog_art;
 pub mod link;
