@@ -1036,6 +1036,21 @@ fn leg(px: &mut [u8], a: (f32, f32), b: (f32, f32), r0: f32, r1: f32, band: u8) 
     }
 }
 
+/// Template pixels over which the neck goes from following the head to staying put.
+const NECK_FADE: f32 = 16.0;
+/// Where in a template pixel the bent neck samples it (3 x 3).
+const SPLAT: [(f32, f32); 9] = [
+    (0.17, 0.17),
+    (0.5, 0.17),
+    (0.83, 0.17),
+    (0.17, 0.5),
+    (0.5, 0.5),
+    (0.83, 0.5),
+    (0.17, 0.83),
+    (0.5, 0.83),
+    (0.83, 0.83),
+];
+
 /// The body of silhouette `s` (no head) and where its head goes.
 fn body(s: Sil, rp: &RigPose) -> (Vec<u8>, HeadP) {
     let r = rest(s);
@@ -1045,7 +1060,54 @@ fn body(s: Sil, rp: &RigPose) -> (Vec<u8>, HeadP) {
     // the neck lands where the head's pivot is in the seated photo, plus the rest's offset
     let ou = HEAD_PIVOT.0 + r.head.0 as i32 - r.neck.0;
     let neck = ((r.neck.0 + ou) as f32, (r.neck.1 + oy) as f32);
+    let (du, dv, a, sy) = r.head;
+    let mut rest_head = HeadP {
+        a,
+        sx: 1.0,
+        sy,
+        at: (neck.0 + du - r.head.0, neck.1 + dv),
+    };
+    if s == Sil::Sit {
+        rest_head.at = (HEAD_PIVOT.0 as f32, HEAD_PIVOT.1 as f32);
+    }
+    // head down to the grass (lower and turned nose down), chin up, turned to the viewer
+    let mut head = rest_head;
+    head.a += 0.85 * rp.graze - 0.25 * rp.chin - 0.3 * rp.stretch;
+    head.at.1 += 6.0 * rp.graze - 3.0 * rp.chin;
+    head.at.0 -= 4.0 * rp.graze;
+    head.sx *= 1.0 - 0.3 * rp.turn;
+    // a lowered or lifted head takes the front of the neck with it: near the head the
+    // torso moves as the head moved, fading to still across the neck, so the neck bends
+    // down to the grass instead of ending in a flat wall above the head
+    let bend = s != Sil::Sit && (head.a != rest_head.a || head.at != rest_head.at);
+    let follow = |x: f32, y: f32| {
+        let ku = 1.0 - ((x - (neck.0 - 8.0)) / NECK_FADE).clamp(0.0, 1.0);
+        let kv = 1.0 - ((y - (neck.1 + 12.0)) / NECK_FADE).clamp(0.0, 1.0);
+        ku * kv
+    };
     let torso = |px: &mut Vec<u8>| {
+        if bend {
+            // each template pixel goes where the neck carries it, a few samples per pixel
+            // so a stretched neck has no holes
+            for (v, row) in r.rows.iter().enumerate() {
+                for (u, &c) in row.as_bytes().iter().enumerate() {
+                    if c == b'.' {
+                        continue;
+                    }
+                    for (su, sv) in SPLAT {
+                        let (x, y) = ((u as i32 + ou) as f32 + su, (v as i32 + oy) as f32 + sv);
+                        let k = follow(x, y);
+                        let (hu, hv) = rest_head.inv(x, y);
+                        let (fx, fy) = head.map(hu, hv);
+                        let (x, y) = (x + k * (fx - x), y + k * (fy - y));
+                        if let Some(i) = at(x.floor() as i32, y.floor() as i32) {
+                            px[i] = c;
+                        }
+                    }
+                }
+            }
+            return;
+        }
         for (v, row) in r.rows.iter().enumerate() {
             for (u, &c) in row.as_bytes().iter().enumerate() {
                 let (u, v) = (u as i32, v as i32);
@@ -1124,21 +1186,6 @@ fn body(s: Sil, rp: &RigPose) -> (Vec<u8>, HeadP) {
         }
         _ => torso(&mut px),
     }
-    let (du, dv, a, sy) = r.head;
-    let mut head = HeadP {
-        a,
-        sx: 1.0,
-        sy,
-        at: (neck.0 + du - r.head.0, neck.1 + dv),
-    };
-    if s == Sil::Sit {
-        head.at = (HEAD_PIVOT.0 as f32, HEAD_PIVOT.1 as f32);
-    }
-    // head down to the grass (lower and turned nose down), chin up, turned to the viewer
-    head.a += 0.85 * rp.graze - 0.25 * rp.chin - 0.3 * rp.stretch;
-    head.at.1 += 6.0 * rp.graze - 3.0 * rp.chin;
-    head.at.0 -= 4.0 * rp.graze;
-    head.sx *= 1.0 - 0.3 * rp.turn;
     (px, head)
 }
 

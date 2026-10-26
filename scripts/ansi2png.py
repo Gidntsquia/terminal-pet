@@ -15,6 +15,33 @@ BG = (0x10, 0x12, 0x18)
 FG = (0xD0, 0xD0, 0xD0)
 
 
+def sextant_bits(ch):
+    """The 2x3 cell bits (bit 0 top left .. bit 5 bottom right) of a block or sextant."""
+    c = ord(ch)
+    if 0x1FB00 <= c <= 0x1FB3B:
+        n = c - 0x1FB00 + 1
+        if n >= 21:
+            n += 1
+        if n >= 42:
+            n += 1
+        return n
+    return {"\u2588": 63, "\u258c": 21, "\u2590": 42, "\u2580": 3, "\u2584": 48}.get(ch)
+
+
+def blocks(d, ch, x, y, fg):
+    """Fill block and sextant characters as rectangles (DejaVu has no sextant glyphs)."""
+    b = sextant_bits(ch)
+    if b is None:
+        return False
+    xs = [x * CW, x * CW + CW // 2, (x + 1) * CW]
+    ys = [y * CH, y * CH + CH // 3, y * CH + 2 * CH // 3, (y + 1) * CH]
+    for i in range(6):
+        if b >> i & 1:
+            cx, cy = i % 2, i // 2
+            d.rectangle([xs[cx], ys[cy], xs[cx + 1] - 1, ys[cy + 1] - 1], fill=fg)
+    return True
+
+
 def main(src, dst):
     lines = open(src, encoding="utf-8").read().split("\n")
     if lines and lines[-1] == "":
@@ -50,7 +77,7 @@ def main(src, dst):
                 continue
             if bg:
                 d.rectangle([x * CW, y * CH, (x + 1) * CW - 1, (y + 1) * CH - 1], fill=bg)
-            if ch != " ":
+            if ch != " " and not blocks(d, ch, x, y, fg):
                 d.text((x * CW, y * CH), ch, font=font, fill=fg)
             x += 1
     img.save(dst)
