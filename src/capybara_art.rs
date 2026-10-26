@@ -104,6 +104,14 @@ impl Pool {
     pub fn cx(&self) -> f32 {
         (self.x0 + self.x1) as f32 / 2.0
     }
+    /// Leftmost column of water on screen: a big pool runs on past the pane's left edge.
+    pub fn vx0(&self) -> i32 {
+        self.x0.max(1)
+    }
+    /// Middle of the water on screen.
+    pub fn vcx(&self) -> f32 {
+        (self.vx0() + self.x1) as f32 / 2.0
+    }
     fn cy(&self) -> f32 {
         (self.top + self.bot) as f32 / 2.0 + 0.5
     }
@@ -131,16 +139,25 @@ pub fn pool(w: u16, h: u16) -> Pool {
     // and for the standing capybara to walk a few columns on the bank
     let room = (w as i32 - (2.0 * reach(w, h, capy_h(w, h, 1.0)).1).round() as i32 - 5)
         .min(w as i32 - (2.0 * sil_half(Sil::Stand, capy_h(w, h, 1.0))).round() as i32 - 10);
-    let x1 = ((w as f32 * 0.34).round() as i32)
-        .clamp(16, 36)
+    let x1 = ((w as f32 * 0.45).round() as i32)
+        .clamp(16, 60)
         .min(w as i32 / 2)
         .min(room)
         .max(12);
+    // deeper on a tall pane, down toward the viewer, but still a pool seen at a slant (about
+    // a third as deep as it is wide, a row being two columns tall) and its stones above the
+    // footer
+    // where the bank keeps it narrower than it would be, it carries on past the left edge
+    // (by up to a third of its width), so it still reads as a big pool
+    let want = ((w as f32 * 0.45).round() as i32).clamp(16, 60);
+    let x0 = (x1 + 1 - want).max(1 - want / 3).min(1);
+    let deep = ((x1 + 1 - x0) as f32 / 2.0 / 3.0).round() as i32;
+    let bot = (hz + deep).min(h as i32 - 5).max(feet);
     Pool {
-        x0: 1,
+        x0,
         x1,
         top: hz + 1,
-        bot: feet,
+        bot,
     }
 }
 
@@ -154,15 +171,18 @@ pub fn mud_x(w: u16, h: u16, scale: f32) -> f32 {
 
 /// Column the capybara sits at alone in its scene: on the bank right of the pool.
 pub fn home_x(w: u16, h: u16, scale: f32) -> f32 {
-    let (back, front) = reach(w, h, capy_h(w, h, scale));
-    let lo = pool(w, h).x1 as f32 + 3.0 + back;
+    let hh = capy_h(w, h, scale);
+    let (back, front) = reach(w, h, hh);
+    // and room to stand up where it sits without its snout over the water
+    let lo = pool(w, h).x1 as f32 + (3.0 + back).max(2.0 + sil_half(Sil::Stand, hh));
     let hi = w as f32 - 2.0 - front;
     (w as f32 * 0.62).max(lo).min(hi).max(back)
 }
 
 /// Column the capybara's centre soaks at: its soaking body over the middle of the pool.
-pub fn soak_x(w: u16, h: u16, _scale: f32) -> f32 {
-    pool(w, h).cx()
+pub fn soak_x(w: u16, h: u16, scale: f32) -> f32 {
+    let half = sil_half(Sil::Soak, capy_h(w, h, scale));
+    pool(w, h).vcx().max(half)
 }
 
 /// Columns the standing capybara's centre walks between: its snout one column clear of
@@ -259,7 +279,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
     draw_rim(cv, &pl, ring);
     // one bright glint of sky on the water
     let (gx, gy) = (
-        (pl.cx() - pl.rx() * 0.45).round() as i32,
+        (pl.vcx() - (pl.x1 - pl.vx0()) as f32 * 0.22).round() as i32,
         pl.top + ((pl.bot - pl.top) / 3).max(1),
     );
     cv.put(gx, gy, g(cv, '\u{2588}', '*'), GLINT);
@@ -271,7 +291,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
         let span = 4;
         let k = ((t * 0.8) as i32 + i as i32 * 3).rem_euclid(span * 2);
         let dx = if k < span { k } else { 2 * span - k } - span / 2;
-        let x = pl.x0 + ((pl.x1 - pl.x0) as f32 * fx).round() as i32 + dx;
+        let x = pl.vx0() + ((pl.x1 - pl.vx0()) as f32 * fx).round() as i32 + dx;
         let y = pl.top + ((pl.bot - pl.top) as f32 * fy).round() as i32;
         if pl.contains(x, y) {
             cv.put(x, y, '~', RIPPLE);
@@ -290,9 +310,9 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
     // their phases are spread so one is always in the air, more while it soaks
     let n = 3 + (3.0 * sink).round() as i32;
     for i in 0..n {
-        let x0 = pl.x0
+        let x0 = pl.vx0()
             + 3
-            + ((pl.x1 - pl.x0 - 6) as f32 * (i as f32 + 0.5) / n as f32) as i32
+            + ((pl.x1 - pl.vx0() - 6) as f32 * (i as f32 + 0.5) / n as f32) as i32
             + (hash(i, 5) % 3) as i32
             - 1;
         let step = (t / 0.8) as i32 + i * 2 + i / 3;
@@ -312,7 +332,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
     }
     // two reeds standing behind the far rim
     let tall = ((hi as f32) * 0.22).round() as i32;
-    for (i, x) in [pl.x0 + 1, pl.x0 + 3].into_iter().enumerate() {
+    for (i, x) in [pl.vx0() + 1, pl.vx0() + 3].into_iter().enumerate() {
         let base = pl.top - 2;
         let hgt = tall - i as i32;
         let sway = ((t * 0.5 + i as f32).sin() * 1.2).round() as i32;
@@ -336,7 +356,7 @@ pub fn yuzu_spots(app: &App) -> [(i32, i32); 3] {
     let pl = pool(app.w, app.h);
     let at = |fx: f32, fy: f32| {
         (
-            pl.x0 + ((pl.x1 - pl.x0) as f32 * fx).round() as i32,
+            pl.vx0() + ((pl.x1 - pl.vx0()) as f32 * fx).round() as i32,
             pl.top + ((pl.bot - pl.top) as f32 * fy).round() as i32,
         )
     };

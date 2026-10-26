@@ -2010,7 +2010,7 @@ mod tests {
             let mut inside = String::new();
             let mut rim = String::new();
             for y in pl.top - 1..=pl.bot + 1 {
-                for x in pl.x0..=pl.x1 {
+                for x in pl.vx0()..=pl.x1 {
                     let c = cv.cells[y as usize * cv.w + x as usize];
                     if pl.contains(x, y) {
                         inside.push(c.ch);
@@ -2032,7 +2032,7 @@ mod tests {
             );
             // steam over the water
             let above: String = (1..pl.top - 1)
-                .flat_map(|y| (pl.x0..=pl.x1).map(move |x| (x, y)))
+                .flat_map(|y| (pl.vx0()..=pl.x1).map(move |x| (x, y)))
                 .map(|(x, y)| cv.cells[y as usize * cv.w + x as usize].ch)
                 .collect();
             assert!(above.contains(['(', ')', '~', '\'']), "no steam at {k}s");
@@ -2199,21 +2199,26 @@ mod tests {
         sets
     }
 
-    /// One rig pose drawn alone (the soak at the pool over drawn water).
-    fn rig_canvas(a: &App, name: &str, set: &Set, w: u16, h: u16) -> crate::art::Canvas {
-        let pool = Some(art::pool(w, h));
+    /// The body of one rig pose: a soak over the pool.
+    fn rig_body(a: &App, name: &str, set: &Set, w: u16, h: u16) -> crate::art::Body {
         let mut body = a.capy_host_body();
         set(&mut body.cpose);
         if name.contains("soak") {
-            let pl = art::pool(w, h);
-            body.cx = ((pl.x0 + pl.x1) / 2) as _;
+            body.cx = art::soak_x(w, h, 1.0) as _;
             body.dx = 0.0;
         }
+        body
+    }
+
+    /// One rig pose drawn alone (the soak at the pool over drawn water).
+    fn rig_canvas(a: &App, name: &str, set: &Set, w: u16, h: u16) -> crate::art::Canvas {
+        let pool = Some(art::pool(w, h));
+        let body = rig_body(a, name, set, w, h);
         let mut cv = crate::art::Canvas::new(w, h, false);
         if name.contains("soak") {
             let pl = art::pool(w, h);
             for y in art::soak_line(&pl)..h as i32 {
-                for x in pl.x0..=pl.x1 {
+                for x in pl.vx0()..=pl.x1 {
                     cv.put(x, y, '~', (0x30, 0x70, 0xA0));
                 }
             }
@@ -2277,9 +2282,19 @@ mod tests {
                 let cv = rig_canvas(&a, name, set, w, h);
                 // a big capybara's open eye is a slit of pixels left out of the fur: a cell
                 // of it can be all night (a blank) beside the eye mark
-                let mut body = a.capy_host_body();
-                set(&mut body.cpose);
+                let body = rig_body(&a, name, set, w, h);
                 let (ex, ey) = art::head_marks(&art::Sprite::new(&body, w, h))[0];
+                // wading tips the body down into the water: the eye goes down with its column
+                let mut dry = crate::art::Canvas::new(w, h, false);
+                art::draw_capy_into(&mut dry, &body, 1, w, h, None);
+                let top = |c: &crate::art::Canvas| {
+                    (0..c.h as i32).find(|&y| {
+                        ex >= 0
+                            && (ex as usize) < c.w
+                            && c.owner[y as usize * c.w + ex as usize] == 1
+                    })
+                };
+                let ey = ey + top(&cv).zip(top(&dry)).map_or(0, |(a, b)| a - b);
                 let eye = |i: usize| {
                     let (x, y) = ((i % cv.w) as i32, (i / cv.w) as i32);
                     cv.cells[i].ch == ' ' && (x - ex).abs() <= 3 && (y - ey).abs() <= 2
