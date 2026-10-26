@@ -1374,6 +1374,16 @@ pub struct Sprite {
     rig: Option<std::rc::Rc<Frame>>,
 }
 
+/// How much of a seated head shift template pixel (u, v) takes: all of it on the head (in
+/// front of the ear, down to just below the jaw), fading to none over a dozen pixels of neck
+/// behind it and below it.
+fn head_follow(u: i32, v: i32) -> f32 {
+    const FADE: f32 = 12.0;
+    let ku = 1.0 - ((u - (HEAD_LEN - 6)) as f32 / FADE).clamp(0.0, 1.0);
+    let kv = 1.0 - ((v - (JAW + 2)) as f32 / FADE).clamp(0.0, 1.0);
+    ku * kv
+}
+
 impl Sprite {
     pub fn new(body: &Body, w: u16, h: u16) -> Sprite {
         let v = variant(body.breed);
@@ -1471,13 +1481,14 @@ impl Sprite {
         }
         let moved = self.hf != 0 || self.hd != 0;
         if moved {
-            let (hu, hv) = (u + self.hf, v - self.hd);
-            if (0..HEAD_LEN - 6).contains(&hu) && hv <= JAW + 2 && tmpl(hu, hv) != b'.' {
+            // the head moves whole and the neck stretches after it: the shift is full over
+            // the head and fades to nothing across the neck, behind it and below the jaw, so
+            // the head never comes loose from the body
+            let k = head_follow(u, v);
+            if k > 0.0 {
+                let hu = u + (self.hf as f32 * k).round() as i32;
+                let hv = v - (self.hd as f32 * k).round() as i32;
                 return tmpl(hu, hv);
-            }
-            // the head's old place is empty, except where the neck joins the shoulder
-            if u < HEAD_LEN - 6 && v <= JAW + 2 {
-                return b'.';
             }
         }
         if v >= LEG_ROW && self.step != 0 {
