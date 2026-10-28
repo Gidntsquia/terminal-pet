@@ -2452,11 +2452,11 @@ mod tests {
                     let r = c.iter().map(|p| p.0).max().unwrap();
                     assert!(l >= 0 && r < w as i32, "{w}x{h}: {l}..{r}");
                     // a pane too small for the standing body beside a 45% pool: the snout
-                    // may hang over the pool's rim by up to 5 columns
+                    // may hang over the pool's rim by up to a quarter of its body
                     let over = art::walk_overhang(w, h, a.capy_size());
                     assert!(
                         l > pl.x1 - over,
-                        "{w}x{h}: into the pool at {l} (pool ends {})",
+                        "{w}x{h}: into the pool at {l}..{r} (pool ends {}, may reach {over})",
                         pl.x1
                     );
                     xs.push(a.capy.x.round() as i32);

@@ -166,7 +166,8 @@ pub fn home_x(w: u16, h: u16, scale: f32) -> f32 {
     let hh = capy_h(w, h, scale);
     let (back, front) = reach(w, h, hh);
     // and room to stand up where it sits without its snout over the water
-    let lo = pool(w, h).x1 as f32 + (3.0 + back).max(2.0 + sil_half(Sil::Stand, hh));
+    let stand = sil_half(Sil::Stand, capy_h(w, h, scale));
+    let lo = pool(w, h).x1 as f32 + (3.0 + back).max(2.0 + stand);
     let hi = w as f32 - 2.0 - front;
     (w as f32 * 0.62).max(lo).min(hi).max(back)
 }
@@ -190,11 +191,34 @@ pub fn walk_range(w: u16, h: u16, scale: f32) -> (f32, f32) {
     if lo <= hi { (lo, hi) } else { (hi, hi) }
 }
 
-/// Columns the walking snout may reach out over the pool's rim (see `walk_range`).
+/// Columns the walking snout may reach out over the pool's rim (see `walk_range`): on a
+/// pane whose bank is shorter than the standing body plus 8 columns (60x20, 120x40, and a
+/// couple of columns at 96x22) it wades in that far with its forefeet.
 pub fn walk_overhang(w: u16, h: u16, scale: f32) -> i32 {
     let half = sil_half(Sil::Stand, capy_h(w, h, scale));
     let room = (w as f32 - 1.0 - half) - (pool(w, h).x1 as f32 + 1.0 + half);
-    (6.0 - room).clamp(0.0, 5.0).ceil() as i32
+    // 8 columns to walk (2 s between turns); never more than a quarter of the body over
+    (8.0 - room).clamp(0.0, half / 2.0).ceil() as i32
+}
+
+/// Template pixels the standing or walking capybara reaches out on its longer side of
+/// the rest frame's middle (the sprite sits on that middle; a walk frame may reach further
+/// out on one side, the hind leg swung back).
+fn stand_side() -> f32 {
+    let (ra, rb) = sil_span(Sil::Stand);
+    let (mut a, mut b) = (ra, rb);
+    for k in 0..8 {
+        let f = Frame::cached(&CapyPose {
+            sil: (Sil::Stand, Sil::Stand, 0.0),
+            step: k as f32,
+            walking: true,
+            ..Default::default()
+        });
+        a = a.min(f.ext.0);
+        b = b.max(f.ext.1);
+    }
+    let m = (ra + rb + 1) as f32 / 2.0;
+    (m - a as f32).max((b + 1) as f32 - m)
 }
 
 /// Half the width (columns) of silhouette `s` at seated height `hh`.
@@ -206,11 +230,15 @@ pub fn sil_half(s: Sil, hh: f32) -> f32 {
             let f = Frame::cached(&CapyPose {
                 sil: (s, s, 0.0),
                 step: k as f32,
+                walking: true,
                 ..Default::default()
             });
             a = a.min(f.ext.0);
             b = b.max(f.ext.1);
         }
+    }
+    if s == Sil::Stand {
+        return (stand_side() * 2.0 * hh.max(4.0) / TH as f32).ceil() + 1.0;
     }
     ((b - a + 1) as f32 * 2.0 * hh.max(4.0) / TH as f32 / 2.0).ceil() + 1.0
 }
@@ -914,19 +942,20 @@ impl Sprite {
     pub fn new(body: &Body, w: u16, h: u16) -> Sprite {
         let v = variant(body.breed);
         let p = &body.cpose;
-        let hh = capy_h(w, h, body.scale * v.size).max(4.0);
+        let (sa, sb, sk) = sil(p);
+        let seated = sa == Sil::Sit && sb == Sil::Sit && p.stretch == 0.0;
+        let size = body.scale * v.size;
+        let hh = capy_h(w, h, size).max(4.0);
         let s = 2.0 * hh / TH as f32;
         let f = if p.face < 0.0 { -1 } else { 1 };
         let width = TW as f32 * s;
         let cx = (body.cx as f32 + body.dx).round() + 0.5;
-        let (sa, sb, sk) = sil(p);
-        let seated = sa == Sil::Sit && sb == Sil::Sit && p.stretch == 0.0;
         // a body wider than the seated one at home never crosses the pane's right edge
         let cx = if seated || sa != sb || sa == Sil::Soak {
             cx
         } else {
             let (a, b) = sil_span(sa);
-            cx.min(w as f32 - 1.0 - (b - a + 1) as f32 * s / 2.0)
+            cx.min(w as f32 - 2.0 - (b - a + 1) as f32 * s / 2.0)
         };
         // the body's middle on its column: each silhouette's own middle, moving between
         // two of them in a change (the seated one is the template's)
