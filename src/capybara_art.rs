@@ -950,13 +950,6 @@ impl Sprite {
         let f = if p.face < 0.0 { -1 } else { 1 };
         let width = TW as f32 * s;
         let cx = (body.cx as f32 + body.dx).round() + 0.5;
-        // a body wider than the seated one at home never crosses the pane's right edge
-        let cx = if seated || sa != sb || sa == Sil::Soak {
-            cx
-        } else {
-            let (a, b) = sil_span(sa);
-            cx.min(w as f32 - 2.0 - (b - a + 1) as f32 * s / 2.0)
-        };
         // the body's middle on its column: each silhouette's own middle, moving between
         // two of them in a change (the seated one is the template's)
         let mid = |s: Sil| {
@@ -968,6 +961,21 @@ impl Sprite {
         } else {
             let m = mid(sa) + (mid(sb) - mid(sa)) * if sa == sb { 0.0 } else { sk };
             cx + f as f32 * (m * s).round()
+        };
+        let rig = (!seated).then(|| Frame::cached(p));
+        // a body wider than the seated one at home (standing, on the way up or down, a walk
+        // frame with a hind foot swung back) never crosses the pane's right edge: the frame
+        // drawn is moved in until its far pixel ends a column short of the last
+        let x0 = match &rig {
+            Some(fr) if sa != Sil::Soak && sb != Sil::Soak => {
+                let right = if f > 0 {
+                    x0 - fr.ext.0 as f32 * s
+                } else {
+                    x0 + (fr.ext.1 + 1) as f32 * s
+                };
+                x0 - (right - (w - 1) as f32).max(0.0).ceil()
+            }
+            _ => x0,
         };
         // one pixel of the template in sextant rows: shifts move at least one of those
         let px = (TH as f32 / (3.0 * hh)).ceil() as i32;
@@ -1021,7 +1029,7 @@ impl Sprite {
             } else {
                 0.0
             },
-            rig: (!seated).then(|| Frame::cached(p)),
+            rig,
         }
     }
 

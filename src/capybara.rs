@@ -2451,6 +2451,18 @@ mod tests {
                     let l = c.iter().map(|p| p.0).min().unwrap();
                     let r = c.iter().map(|p| p.0).max().unwrap();
                     assert!(l >= 0 && r < w as i32, "{w}x{h}: {l}..{r}");
+                    // drawn on a wider canvas, nothing of it is past the pane's right edge
+                    // (the pane's own canvas would cut it off without a trace)
+                    let mut wide = Canvas::new(w + 24, h, false);
+                    art::draw_capy(&mut wide, &a.host_body(), w, h);
+                    let past = (0..wide.h)
+                        .flat_map(|y| (w as usize..wide.w).map(move |x| (x, y)))
+                        .find(|&(x, y)| wide.cells[y * wide.w + x].fg.is_some());
+                    assert!(
+                        past.is_none(),
+                        "{w}x{h}: cut off at the right edge {past:?}, pose {:?}",
+                        a.capy_pose().sil
+                    );
                     // a pane too small for the standing body beside a 45% pool: the snout
                     // may hang over the pool's rim by up to a quarter of its body
                     let over = art::walk_overhang(w, h, a.capy_size());

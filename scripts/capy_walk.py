@@ -10,20 +10,19 @@ public domain), https://commons.wikimedia.org/wiki/File:Animal_Locomotion_Pl.746
 
 It is the seated capybara standing up, so the two read as the same animal:
 - The head is the seated template's own head (`SEATED` in src/capybara_art.rs, columns
-  0..HEAD_U, rows 0..HEAD_V), copied pixel for pixel and only scaled by HEAD_K, so its
-  shape, eye, ear, muzzle and tones are the seated ones; the renderer puts the eye, ear
-  and nostril on it through the same head transform.
-- The coat is the seated photo's coat: each torso pixel takes the tone of the seated body
-  pixel at the same place across its row (front to back) and down the body (back to belly),
-  so the light chest, the shaded back and the dark rump of the seated capybara are where
-  they are on it. The legs take the seated front leg's tones; the far legs are two bands
-  darker so they read as behind.
-- The shape is the plate's: the head about a third of the length, a back that rises from
-  the neck to a high round rump at about ear height, a deep body (nose to rump about twice
-  back to belly) and legs about 30% of the height below the belly.
-- Overall size: about the seated capybara's (it is as wide as it is tall seated, and the
-  standing one is a little longer and shorter).
-
+  0..HEAD_U, rows 0..HEAD_V), copied pixel for pixel, scaled by HEAD_K and turned HEAD_A
+  nose-down about HEAD_AT: a least-squares fit of the seated ear, eye and nostril onto the
+  plate's (under half a pixel off). The renderer puts the eye, ear and nostril on it
+  through the same head transform (`Tpl.head`).
+- The torso outline is traced by hand off plate frame 1 (`TORSO_PHOTO`, plate pixels,
+  mapped by `plate()`): a deep barrel, the back rising to its highest over the hips, a
+  round rump with no tail, no neck between head and chest.
+- The coat is an even reddish brown shaded like the seated one, lighter on the front flank,
+  darker toward the rump, along the back line and the belly, with no cream bib (a real
+  capybara has none; on the standing body it read as an open jaw). The legs are short,
+  thin and darker than the body; the far legs two bands darker again.
+- The legs' roots are where the plate's are: the forelegs under the ear, the hind leg
+  folded into the rump, the stride the plate's.
 The walk is a lateral-sequence walk like the plate's (near hind, near fore, far hind, far
 fore, a quarter cycle apart), each foot on the ground 60% of the cycle; the body rises one
 sextant row on frames 3 and 7 (index 2 and 6).
@@ -57,40 +56,52 @@ def sp(u, v):
     return "."
 
 
+# ---------------------------------------------------------------- the plate
+# Plate 746 frame 1 (1693x1221 webm frame) to standing template pixels: the snout's tip
+# (photo x NOSE_X) on column 0, the planted feet (photo y GROUND_Y) on the ground row, and
+# PLATE_S template pixels per photo pixel (the back's top, photo y 215, lands on row 10).
+PLATE_S = 0.110
+NOSE_X, GROUND_Y = 1270, 960
+
+
+def plate(x, y):
+    return ((NOSE_X - x) * PLATE_S, GROUND - (GROUND_Y - y) * PLATE_S)
+
+
 # ---------------------------------------------------------------- the head
 # seated head pixels: columns 0..HEAD_U (to behind the ear), rows 0..HEAD_V (the jaw)
-HEAD_U, HEAD_V = 42, 30
+HEAD_U, HEAD_V = 41, 27
 HEAD_PIVOT = (38, 18)  # as in capybara_art.rs
-HEAD_K = 0.85
-# where the seated pivot goes in the standing frame: snout at column 0, ear tip on row
-# EAR_TOP
-EAR_TOP = 19
-HEAD_AT = (HEAD_PIVOT[0] * HEAD_K, EAR_TOP + HEAD_PIVOT[1] * HEAD_K)
+# The seated head fitted (least squares, turn + scale) onto the plate's ear (1000, 290),
+# eye (1075, 372) and nostril (1255, 445): it is the plate's size and carried 8 degrees
+# more nose-down than seated, as a walking capybara holds it.
+HEAD_K = 0.94
+HEAD_A = 0.139
+HEAD_AT = (36.6, 31.3)
 
 # ---------------------------------------------------------------- the torso
-# outline, clockwise from the back of the skull (standing pixels, snout side at column 0,
-# ground on row 92), after the plate's frames 1, 2 and 8
-TORSO = [
-    (34, 24), (36.2, 22.9), (47, 19.6), (57.8, 15.3), (68.6, 11), (79.4, 8.8),
-    (90.2, 8.8), (101, 11), (109.6, 15.3), (116.1, 21.8), (120.4, 29.4), (121.5, 36.9),
-    (120.4, 44.5), (117.7, 51), (114, 57.4), (106.4, 65), (95.6, 66.1), (84.8, 66.1),
-    (74, 66.1), (63.2, 67.2), (52.4, 68.2), (42.7, 66.1), (36.2, 60.7), (28.6, 53.1),
-    (20, 49.9), (12.4, 47.7), (14, 42), (24, 32),
+# Outline traced off plate frame 1 (photo pixels, clockwise from the back of the skull):
+# one smooth arch from behind the ears to the high round rump, the rump rounding down
+# into the hind thigh, a deep belly sagging a little between the legs, and the chest
+# dropping almost straight from the throat to the forelegs (no prow under the head).
+TORSO_PHOTO = [
+    (975, 305), (900, 303), (850, 292), (800, 278), (750, 260), (700, 242), (650, 226),
+    (600, 217), (550, 217), (500, 225), (450, 240), (400, 265), (360, 295), (330, 330),
+    (310, 370), (295, 420), (285, 480), (275, 540), (268, 600), (275, 645), (305, 675),
+    (360, 700), (430, 722), (520, 738), (620, 746), (720, 747), (820, 744), (920, 738),
+    (995, 728), (1045, 700), (1085, 650), (1115, 605), (1145, 575), (1180, 520),
+    (1150, 430), (1060, 330),
 ]
-# seated rows the torso's top and bottom rows take their tones from (below the jaw, above
-# the feet)
-SEAT_ROWS = (22, 76)
-# the seated chest is near the front of each seated row's span; the standing torso's row
-# runs on past it to the rump, so the front part of the row is stretched less
-COAT_GAMMA = 0.7
-# where the coat is lightest: across the row (neck 0 .. rump 1) and down the body
-LIGHT = (0.35, 0.6)
+TORSO = [plate(x, y) for x, y in TORSO_PHOTO]
 
-# legs: root (in the body), neutral toe on the ground, segment lengths, radii
-FORE = {"root": (48, 62), "toe": 42.0, "len": (14.0, 13.5), "foot": 5.0,
-        "r": (6.5, 4.6, 3.6, 3.0), "amp": 11.0, "lift": 5.0}
-HIND = {"root": (102, 55), "toe": 100.0, "len": (17.0, 15.0), "foot": 8.0,
-        "r": (10.0, 5.8, 3.8, 3.0), "amp": 9.0, "lift": 5.0}
+# legs: root (in the body), neutral toe on the ground, segment lengths, radii, swing
+# (forward/back of the toe), lift. Read off the plate: the forelegs come down under the
+# ear (their feet range photo x 760..1150), the hind legs out of the thigh under the hip
+# (feet 185..575); a stride is about 390 photo pixels; the shank is about 60 pixels thick.
+FORE = {"root": plate(960, 690), "toe": plate(955, 0)[0], "len": (14.0, 12.5),
+        "foot": 4.5, "r": (5.0, 3.8, 3.0, 2.6), "amp": 15.0, "lift": 5.0}
+HIND = {"root": plate(430, 660), "toe": plate(390, 0)[0], "len": (16.0, 14.0),
+        "foot": 7.0, "r": (7.5, 4.2, 3.2, 2.7), "amp": 15.0, "lift": 5.0}
 # phase of each leg at frame 0 (frame 0 looks like the plate's frame 1: near hind at the
 # end of its stance, far fore planted ahead)
 PHASE = {"nh": 0.6, "nf": 0.85, "fh": 0.1, "ff": 0.35}
@@ -190,17 +201,13 @@ def curve(pts, n=16):
     return out
 
 
-def seated_span(v):
-    """Filled columns (first, last) of seated row v behind the head."""
-    row = SEATED[v]
-    xs = [u for u, c in enumerate(row) if c != "." and (v > HEAD_V or u >= HEAD_U - 12)]
-    return min(xs), max(xs)
-
-
 def head_px(x, y, lift):
-    """Seated head tone under standing pixel (x, y), or None."""
-    u = HEAD_PIVOT[0] + (x + 0.5 - HEAD_AT[0]) / HEAD_K
-    v = HEAD_PIVOT[1] + (y + 0.5 + lift - HEAD_AT[1]) / HEAD_K
+    """Seated head tone under standing pixel (x, y), or None (the inverse of the
+    renderer's `HeadP::map`: turned HEAD_A nose down, scaled HEAD_K, pivot at HEAD_AT)."""
+    du, dv = x + 0.5 - HEAD_AT[0], y + 0.5 + lift - HEAD_AT[1]
+    s, c = math.sin(HEAD_A), math.cos(HEAD_A)
+    u = HEAD_PIVOT[0] + (c * du - s * dv) / HEAD_K
+    v = HEAD_PIVOT[1] + (s * du + c * dv) / HEAD_K
     ui, vi = math.floor(u), math.floor(v)
     if not (0 <= ui <= HEAD_U and 0 <= vi <= HEAD_V):
         return None
@@ -209,14 +216,13 @@ def head_px(x, y, lift):
 
 
 def coat(g, f, rim):
-    """Tone of the torso at g (0 neck .. 1 rump across its row) and f (0 back .. 1 belly),
-    lit like the seated capybara: brightest on the front flank (its cream), shading to
-    the dark rump behind and to a darker back and belly."""
-    t = 7.0 - 1.5 * max(0.0, LIGHT[0] - g) / LIGHT[0] - 6.5 * max(0.0, g - LIGHT[0]) / (1 - LIGHT[0])
-    t -= 3.0 * max(0.0, 0.3 - f) / 0.3 + 4.0 * max(0.0, f - LIGHT[1]) / (1 - LIGHT[1])
-    # the seated capybara's cream chest, low at the front under the throat
-    if g < 0.3 and 0.4 < f < 0.9:
-        t = max(t, 8.5 - 15.0 * max(0.0, g - 0.18))
+    """Tone of the torso at g (0 neck .. 1 rump across its row) and f (0 back .. 1 belly):
+    the seated capybara's coat lit the same way (from in front and above), so the
+    shoulder and front flank are its light mid-brown, shading to a darker rump behind,
+    a slightly darker line along the back and a darker belly underneath. No pale bib: a
+    standing capybara's throat and chest are the coat's colour."""
+    t = 7.4 - 4.4 * max(0.0, g - 0.28) / 0.72 - 1.0 * max(0.0, 0.28 - g) / 0.28
+    t -= 2.0 * max(0.0, 0.2 - f) / 0.2 + 3.2 * max(0.0, f - 0.6) / 0.4
     t -= rim
     return int(min(9, max(0, round(t))))
 
@@ -276,11 +282,9 @@ def frame(phases, lift):
             if t is None:
                 line += "."
                 continue
-            # the seated front leg's tones, top to toe
-            sv = round(76 + t * 14)
-            c = sp(38, sv)
-            c = "4" if c == "." else c
-            line += str(max(0, int(c) - dark))
+            # the legs are darker than the coat (as in the plate), darkest at the feet;
+            # the far pair darker still so it reads as behind
+            line += str(max(0, round(3.4 - 1.6 * t) - dark))
         rows.append(line)
     return rows
 
@@ -295,7 +299,7 @@ def trim(rows):
 def entry(key, rows, lift):
     rows, u0, v0 = trim(rows)
     at = (round(HEAD_AT[0], 3), round(HEAD_AT[1] - lift, 3))
-    out = [f"    Tpl {{ key: {key}, head: (0.0, {HEAD_K}, {HEAD_K}, {at[0]}, {at[1]}), "
+    out = [f"    Tpl {{ key: {key}, head: ({HEAD_A}, {HEAD_K}, {HEAD_K}, {at[0]}, {at[1]}), "
            f"u0: {u0}, v0: {v0}, rows: &["]
     out += [f'        "{r}",' for r in rows]
     out.append("    ] },")
