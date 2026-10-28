@@ -2126,7 +2126,7 @@ mod tests {
                 Box::new(|p| p.sil = (Sil::Stand, Sil::Stand, 0.0)),
             ),
         ];
-        for q in 0..4 {
+        for q in 0..8 {
             sets.push((
                 format!("walk{q}"),
                 Box::new(move |p| {
@@ -2287,6 +2287,99 @@ mod tests {
         }
     }
 
+    /// The standing body has Muybridge Plate 746's proportions (round 7 amendment): about
+    /// twice as long (nose to rump) as it is deep (back to belly), with legs below the belly
+    /// about a third of its height; at 96x22 it still has 2 s of bank to walk between turns.
+    #[test]
+    fn standing_body_has_the_plate_proportions_and_room_to_walk() {
+        for (w, h) in [(96u16, 22u16), (120, 40)] {
+            let mut a = capy(w, h, 5);
+            run(&mut a, 0.3);
+            let sets = rig_sets();
+            let (_, set) = sets.iter().find(|s| s.0 == "stand").unwrap();
+            let cv = rig_canvas(&a, "stand", set, w, h);
+            let c = owned(&cv);
+            let (l, r) = (
+                c.iter().map(|p| p.0).min().unwrap(),
+                c.iter().map(|p| p.0).max().unwrap(),
+            );
+            let (t, b) = (
+                c.iter().map(|p| p.1).min().unwrap(),
+                c.iter().map(|p| p.1).max().unwrap(),
+            );
+            // depth: the filled run down from the back, between the legs (the shortest run
+            // over the middle of the body)
+            let run_at = |x: i32| {
+                let top = c.iter().filter(|p| p.0 == x).map(|p| p.1).min().unwrap();
+                let mut belly = top;
+                while c.contains(&(x, belly + 1)) {
+                    belly += 1;
+                }
+                (belly - top, top, belly)
+            };
+            let span = r - l;
+            let (_, top, belly) = (l + span * 2 / 5..=l + span * 3 / 4)
+                .map(run_at)
+                .min()
+                .unwrap();
+            let len = (r - l + 1) as f32;
+            let depth = (belly - top + 1) as f32 * 2.0; // rows are twice as tall as columns
+            let legs = (b - belly) as f32 / (b - t + 1) as f32;
+            assert!(
+                (1.7..=2.5).contains(&(len / depth)),
+                "{w}x{h}: length {len} cols vs depth {depth} (half-rows)"
+            );
+            assert!(legs >= 0.25, "{w}x{h}: legs {legs} of the height");
+        }
+        let a = capy(96, 22, 5);
+        let (lo, hi) = a.capy_walk_range();
+        assert!(hi - lo >= 8.0, "96x22: walk range {lo}..{hi}");
+    }
+
+    /// The walk is 8 distinct drawn frames; the body bobs up on frames 3 and 7; next frames
+    /// differ in under 40% of the body's cells (no flicker).
+    #[test]
+    fn walk_has_eight_distinct_frames_a_bob_and_no_flicker() {
+        for (w, h) in [(96u16, 22u16), (120, 40)] {
+            let mut a = capy(w, h, 5);
+            run(&mut a, 0.3);
+            let sets = rig_sets();
+            let frames: Vec<Vec<((i32, i32), char)>> = (0..8)
+                .map(|q| {
+                    let name = format!("walk{q}");
+                    let (_, set) = sets.iter().find(|s| s.0 == name).unwrap();
+                    let cv = rig_canvas(&a, &name, set, w, h);
+                    let mut c: Vec<((i32, i32), char)> = owned(&cv)
+                        .into_iter()
+                        .map(|(x, y)| ((x, y), cv.cells[y as usize * cv.w + x as usize].ch))
+                        .collect();
+                    c.sort();
+                    c
+                })
+                .collect();
+            for i in 0..8 {
+                for j in i + 1..8 {
+                    assert_ne!(frames[i], frames[j], "{w}x{h}: walk{i} == walk{j}");
+                }
+                let (p, q) = (&frames[i], &frames[(i + 1) % 8]);
+                let same = p.iter().filter(|c| q.binary_search(c).is_ok()).count();
+                let changed = 1.0 - same as f32 / p.len().max(q.len()) as f32;
+                assert!(changed < 0.4, "{w}x{h}: walk{i}->next changes {changed}");
+            }
+            // the back's top cell: higher (or a fuller top cell) on the bob frames
+            let top = |f: &Vec<((i32, i32), char)>| f.iter().map(|c| c.0.1).min().unwrap();
+            let topcells = |f: &Vec<((i32, i32), char)>| {
+                let t = top(f);
+                f.iter().filter(|c| c.0.1 == t).count()
+            };
+            for k in [2usize, 6] {
+                let up = top(&frames[k]) < top(&frames[k - 1])
+                    || topcells(&frames[k]) != topcells(&frames[k - 1]);
+                assert!(up, "{w}x{h}: no bob on walk frame {}", k + 1);
+            }
+        }
+    }
+
     #[test]
     fn every_rig_frame_body_cell_is_a_sextant_or_block() {
         for (w, h) in [(96, 22), (120, 40)] {
@@ -2360,8 +2453,7 @@ mod tests {
                     assert!(l >= 0 && r < w as i32, "{w}x{h}: {l}..{r}");
                     // a pane too small for the standing body beside a 45% pool: the snout
                     // may hang over the pool's rim by up to 5 columns
-                    let (lo, hi) = a.capy_walk_range();
-                    let over = if lo >= hi { 5 } else { 0 };
+                    let over = art::walk_overhang(w, h, a.capy_size());
                     assert!(
                         l > pl.x1 - over,
                         "{w}x{h}: into the pool at {l} (pool ends {})",

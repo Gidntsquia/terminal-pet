@@ -179,11 +179,22 @@ pub fn soak_x(w: u16, h: u16, scale: f32) -> f32 {
 
 /// Columns the standing capybara's centre walks between: its snout one column clear of
 /// the pool's edge, its rump two clear of the right margin (one spot if there is no room).
+/// On a pane too narrow for that (the bank right of a 45% pool is about one standing
+/// body wide), its snout may go out over the rim by up to `walk_overhang` columns so it
+/// still has a few columns to walk.
 pub fn walk_range(w: u16, h: u16, scale: f32) -> (f32, f32) {
     let half = sil_half(Sil::Stand, capy_h(w, h, scale));
     let lo = pool(w, h).x1 as f32 + 1.0 + half;
     let hi = w as f32 - 1.0 - half;
+    let lo = lo - walk_overhang(w, h, scale) as f32;
     if lo <= hi { (lo, hi) } else { (hi, hi) }
+}
+
+/// Columns the walking snout may reach out over the pool's rim (see `walk_range`).
+pub fn walk_overhang(w: u16, h: u16, scale: f32) -> i32 {
+    let half = sil_half(Sil::Stand, capy_h(w, h, scale));
+    let room = (w as f32 - 1.0 - half) - (pool(w, h).x1 as f32 + 1.0 + half);
+    (6.0 - room).clamp(0.0, 5.0).ceil() as i32
 }
 
 /// Half the width (columns) of silhouette `s` at seated height `hh`.
@@ -1734,6 +1745,11 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
             // sitting in the pool: the bank and the near rim hide what is past the water
             // sunk into it: what hangs past the pool's ends is hidden by the bank
             let over = pool.is_some_and(|pl| nx <= pl.x1 + 1);
+            // wading: the legs of the half still on the bank go down the bank's slope out
+            // of sight, never below the feet row onto the grass in front
+            if pool.is_some() && sink > 0.0 && !over && y as i32 > feet_row(w, h) {
+                continue;
+            }
             if let Some(pl) = pool
                 && in_pool
                 && over
