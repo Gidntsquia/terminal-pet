@@ -99,7 +99,7 @@ HEAD_AT = (36.6 * STAND_K, GROUND - (GROUND - 34.8) * STAND_K + 22 * PHOTO_S)
 # highest over the hips, the rump rounds down and in to the thigh, the belly runs nearly
 # level, and the chest rises in front of the forelegs to the throat and under the jaw.
 TORSO_PHOTO = [
-    (715, 427), (680, 424), (640, 423), (605, 418), (575, 406), (545, 393), (515, 384),
+    (715, 427), (680, 424), (640, 414), (605, 404), (575, 394), (545, 387), (515, 384),
     (485, 381), (455, 381), (425, 385), (395, 393), (365, 407), (342, 425), (325, 447),
     (314, 472), (310, 497), (313, 520), (322, 540), (338, 556), (362, 567), (395, 569),
     (430, 567), (470, 569), (510, 572), (550, 574), (590, 574), (625, 566), (650, 552),
@@ -111,7 +111,7 @@ TORSO = [photo(x, y) for x, y in TORSO_PHOTO]
 # (forward/back of the toe), lift. Read off the photo: the forelegs come down from the
 # chest behind the throat, the hind legs out of the thigh at the back of the belly; the
 # shanks are about 25-30 photo pixels thick.
-FORE = {"root": photo(615, 552), "toe": photo(612, 0)[0], "len": (17.0, 15.5),
+FORE = {"root": photo(650, 552), "toe": photo(648, 0)[0], "len": (17.0, 15.5),
         "foot": 4.5, "r": (6.0, 4.8, 3.8, 3.2), "amp": 15.0, "lift": 5.0}
 HIND = {"root": photo(372, 540), "toe": photo(380, 0)[0], "len": (18.0, 16.0),
         "foot": 7.0, "r": (8.5, 5.5, 4.2, 3.4), "amp": 15.0, "lift": 5.0}
@@ -304,7 +304,7 @@ def coat(g, f, rim):
     mid-brown, a little darker toward the rump, darker along the back line and shaded
     underneath. No pale bib: a
     standing capybara's throat and chest are the coat's colour."""
-    t = 5.2 - 1.2 * g - 0.6 * max(0.0, 0.2 - g) / 0.2
+    t = 4.3 - 1.2 * g - 0.6 * max(0.0, 0.2 - g) / 0.2
     t -= 3.0 * max(0.0, 0.3 - f) / 0.3 + 1.6 * max(0.0, f - 0.6) / 0.4
     t -= rim
     return int(min(9, max(0, round(t))))
