@@ -973,7 +973,7 @@ impl Sprite {
                 } else {
                     x0 + (fr.ext.1 + 1) as f32 * s
                 };
-                x0 - (right - (w - 1) as f32).max(0.0).ceil()
+                x0 - (right - (w - 2) as f32).max(0.0).ceil()
             }
             _ => x0,
         };

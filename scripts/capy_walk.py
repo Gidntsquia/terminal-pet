@@ -89,7 +89,7 @@ HEAD_U, HEAD_V = 41, 27
 HEAD_PIVOT = (38, 18)  # as in capybara_art.rs
 # The seated head, carried 8 degrees more nose-down than seated, as a walking capybara
 # holds it (the photo's ear-to-nostril line slopes 30 degrees), as low as the photo's.
-HEAD_K = 1.04 * STAND_K
+HEAD_K = 1.08 * STAND_K
 HEAD_A = 0.2
 HEAD_AT = (36.6 * STAND_K, GROUND - (GROUND - 34.8) * STAND_K + 22 * PHOTO_S)
 
@@ -544,7 +544,7 @@ def change_frame(target, f):
             if t is None:
                 line += "."
                 continue
-            line += str(max(0, round(1.2 - 1.0 * t) - dark))
+            line += str(max(0, round(0.6 - 0.8 * t) - dark))
         rows.append(line)
     return rows, hd
 
@@ -602,7 +602,7 @@ def frame(phases, lift):
                 continue
             # the legs are darker than the coat (as in the photo), darkest at the feet;
             # the far pair darker still so it reads as behind
-            line += str(max(0, round(1.2 - 1.0 * t) - dark))
+            line += str(max(0, round(0.6 - 0.8 * t) - dark))
         rows.append(line)
     return rows
 
