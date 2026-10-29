@@ -76,7 +76,7 @@ def sp(u, v):
 # panes; at 0.78 it is as wide as the old (too short) one, which fits.
 STAND_K = 0.78
 PHOTO_S = 0.295 * STAND_K
-NOSE_X, GROUND_Y = 831.6, 668
+NOSE_X, GROUND_Y = 831.6, 646  # belly 72 px over the ground: leg 28% of height
 
 
 def photo(x, y):
@@ -91,7 +91,7 @@ HEAD_PIVOT = (38, 18)  # as in capybara_art.rs
 # holds it (the photo's ear-to-nostril line slopes 30 degrees), as low as the photo's.
 HEAD_K = 1.04 * STAND_K
 HEAD_A = 0.2
-HEAD_AT = (36.6 * STAND_K, GROUND - (GROUND - 34.8) * STAND_K)
+HEAD_AT = (36.6 * STAND_K, GROUND - (GROUND - 34.8) * STAND_K + 22 * PHOTO_S)
 
 # ---------------------------------------------------------------- the torso
 # Outline traced off the photo (photo pixels, from behind the ear along the back): the
