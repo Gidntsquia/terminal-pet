@@ -2287,11 +2287,12 @@ mod tests {
         }
     }
 
-    /// The standing body has Muybridge Plate 746's proportions (round 7 amendment): about
-    /// twice as long (nose to rump) as it is deep (back to belly), with legs below the belly
-    /// about a third of its height; at 96x22 it still has 2 s of bank to walk between turns.
+    /// The standing body has a real capybara's proportions (round 7 amendment; traced off
+    /// a side-view photo, see scripts/capy_walk.py): nose to rump about 2.8 times as long
+    /// as it is deep (back to belly), with legs below the belly about a third of its
+    /// height; at 96x22 it still has 2 s of bank to walk between turns.
     #[test]
-    fn standing_body_has_the_plate_proportions_and_room_to_walk() {
+    fn standing_body_has_real_proportions_and_room_to_walk() {
         for (w, h) in [(96u16, 22u16), (120, 40)] {
             let mut a = capy(w, h, 5);
             run(&mut a, 0.3);
@@ -2308,7 +2309,8 @@ mod tests {
                 c.iter().map(|p| p.1).max().unwrap(),
             );
             // depth: the filled run down from the back, between the legs (the shortest run
-            // over the middle of the body)
+            // over the middle of the barrel, behind the chest: the head and chest are the
+            // front 2/5 or so, where the underline still rises to the throat)
             let run_at = |x: i32| {
                 let top = c.iter().filter(|p| p.0 == x).map(|p| p.1).min().unwrap();
                 let mut belly = top;
@@ -2318,15 +2320,12 @@ mod tests {
                 (belly - top, top, belly)
             };
             let span = r - l;
-            let (_, top, belly) = (l + span * 2 / 5..=l + span * 3 / 4)
-                .map(run_at)
-                .min()
-                .unwrap();
+            let (_, top, belly) = (l + span / 2..=l + span * 3 / 4).map(run_at).min().unwrap();
             let len = (r - l + 1) as f32;
             let depth = (belly - top + 1) as f32 * 2.0; // rows are twice as tall as columns
             let legs = (b - belly) as f32 / (b - t + 1) as f32;
             assert!(
-                (1.7..=2.5).contains(&(len / depth)),
+                (2.3..=3.3).contains(&(len / depth)),
                 "{w}x{h}: length {len} cols vs depth {depth} (half-rows)"
             );
             assert!(legs >= 0.25, "{w}x{h}: legs {legs} of the height");
@@ -2334,6 +2333,46 @@ mod tests {
         let a = capy(96, 22, 5);
         let (lo, hi) = a.capy_walk_range();
         assert!(hi - lo >= 8.0, "96x22: walk range {lo}..{hi}");
+    }
+
+    /// Sitting down / getting up and lying down / getting up: each in-between differs from
+    /// the frame before it in under 40% of the body's cells (R12, no pop).
+    #[test]
+    fn pose_changes_have_no_pop() {
+        for (w, h) in [(96u16, 22u16), (120, 40)] {
+            let mut a = capy(w, h, 5);
+            run(&mut a, 0.3);
+            let sets = rig_sets();
+            let cells = |name: &str| {
+                let (_, set) = sets.iter().find(|s| s.0 == name).unwrap();
+                let cv = rig_canvas(&a, name, set, w, h);
+                let mut c: Vec<((i32, i32), char)> = owned(&cv)
+                    .into_iter()
+                    .map(|(x, y)| ((x, y), cv.cells[y as usize * cv.w + x as usize].ch))
+                    .collect();
+                c.sort();
+                c
+            };
+            for (from, to) in [("sit", "stand"), ("stand", "lie")] {
+                let mut names = vec![from.to_string()];
+                for q in ["0.25", "0.5", "0.75"] {
+                    names.push(format!("{from}>{to} {q}"));
+                }
+                names.push(to.to_string());
+                let frames: Vec<_> = names.iter().map(|n| cells(n)).collect();
+                for i in 0..frames.len() - 1 {
+                    let (p, q) = (&frames[i], &frames[i + 1]);
+                    let same = p.iter().filter(|c| q.binary_search(c).is_ok()).count();
+                    let changed = 1.0 - same as f32 / p.len().max(q.len()) as f32;
+                    assert!(
+                        changed < 0.4,
+                        "{w}x{h}: {} -> {} changes {changed}",
+                        names[i],
+                        names[i + 1]
+                    );
+                }
+            }
+        }
     }
 
     /// The walk is 8 distinct drawn frames; the body bobs up on frames 3 and 7; next frames
