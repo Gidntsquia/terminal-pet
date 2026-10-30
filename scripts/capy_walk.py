@@ -305,10 +305,11 @@ def coat(g, f, rim, dx=0, dy=0):
     underneath. No pale bib: a
     standing capybara's throat and chest are the coat's colour."""
     t = 4.3 - 1.2 * g - 0.6 * max(0.0, 0.2 - g) / 0.2
-    t -= 3.0 * max(0.0, 0.3 - f) / 0.3 + 1.6 * max(0.0, f - 0.6) / 0.4
+    t -= 1.6 * (max(0.0, 0.3 - f) / 0.3) ** 2 + 0.9 * max(0.0, f - 0.7) / 0.3
+    t -= 0.8 * g * 0
     t -= rim
     # soft belly-to-back and shoulder-to-rump fall-off, ordered dither between tones
-    t += 0.5 * (0.5 - abs(f - 0.45)) - 0.5 * g * g
+    t -= 0.3 * g * g
     return int(min(9, max(0, round(t))))
 
 
