@@ -298,7 +298,7 @@ CHEEK_V = 15  # below the eye
 HEAD_UV = curve([_head_uv(*photo(x, y)) for x, y in HEAD_PHOTO])
 
 
-def coat(g, f, rim):
+def coat(g, f, rim, dx=0, dy=0):
     """Tone of the torso at g (0 neck .. 1 rump across its row) and f (0 back .. 1 belly):
     the seated capybara's coat lit the same way (from in front and above): an even
     mid-brown, a little darker toward the rump, darker along the back line and shaded
@@ -307,6 +307,8 @@ def coat(g, f, rim):
     t = 4.3 - 1.2 * g - 0.6 * max(0.0, 0.2 - g) / 0.2
     t -= 3.0 * max(0.0, 0.3 - f) / 0.3 + 1.6 * max(0.0, f - 0.6) / 0.4
     t -= rim
+    # soft belly-to-back and shoulder-to-rump fall-off, ordered dither between tones
+    t += 0.5 * (0.5 - abs(f - 0.45)) - 0.5 * g * g
     return int(min(9, max(0, round(t))))
 
 
@@ -580,14 +582,14 @@ def frame(phases, lift):
                     # the standing coat behind it so the head is not a dark mask
                     x0, x1 = spans[y]
                     fv = (y - top) / max(1, bot - top)
-                    b = coat((x - x0) / max(1, x1 - x0), fv, 0)
+                    b = coat((x - x0) / max(1, x1 - x0), fv, 0, x, y)
                     c = str(round(lerp(int(c), max(int(c), b), head_back(px, py, hd))))
                 line += c
                 continue
             if torso[y][x]:
                 x0, x1 = spans[y]
                 fv = (y - top) / max(1, bot - top)
-                t = coat((x - x0) / max(1, x1 - x0), fv, edge(torso, x, y))
+                t = coat((x - x0) / max(1, x1 - x0), fv, edge(torso, x, y), x, y)
                 line += str(t)
                 continue
             near = [chain_t(px + 0.5, py + 0.5, *legs[n]) for n in ("nh", "nf")]
