@@ -606,6 +606,8 @@ const SEATED: [&str; 93] = [
 ];
 const SEATED_EYE: (i32, i32) = (22, 12);
 const SEATED_NOSTRIL: (i32, i32) = (1, 17);
+/// The standing head's nostril: at the top front of its traced, blunter nose.
+const STAND_NOSTRIL: (i32, i32) = (7, 11);
 const SEATED_EAR: (i32, i32) = (33, 3);
 
 /// Rows tall (about the 96x22 capybara) above which the tones stop gaining detail.
@@ -633,7 +635,7 @@ const EYE_SLIT: [(i32, i32); 8] = [
     (2, 1),
 ];
 /// How far (template pixels) the eye cell is drawn below the traced eye centre.
-const EYE_DROP: i32 = 6;
+const EYE_DROP: i32 = 2;
 /// Template columns from the snout that count as the muzzle.
 const MUZZLE: i32 = 14;
 const NOSTRIL_AT: (i32, i32) = SEATED_NOSTRIL;
@@ -1410,7 +1412,12 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     }
     // nostril (it twitches after a boop), at the top front of the snout
     let wig = p.nose > 0.0 && ((body.t * 18.0) as i32) % 2 == 0;
-    let (nx, ny) = sp.head_xy(NOSTRIL_AT.0, NOSTRIL_AT.1 + if wig { 3 } else { 0 });
+    let (nu, nv) = if sp.rig.is_some() {
+        STAND_NOSTRIL
+    } else {
+        NOSTRIL_AT
+    };
+    let (nx, ny) = sp.head_xy(nu, nv + if wig { 3 } else { 0 });
     put_feature(sc, nx, ny, g(sc, '\u{2584}', '.'), NOSE);
     // the dark fold inside the ear's front, under its pale rim, flicking now and then (it
     // only darkens fur, so a flick never leaves a cell outside the ear)
@@ -2013,7 +2020,14 @@ pub fn hush(a: &mut App) {
 pub fn head_marks(sp: &Sprite) -> [(i32, i32); 3] {
     [
         sp.head_xy(EYE_AT.0, EYE_AT.1 + EYE_DROP),
-        sp.head_xy(NOSTRIL_AT.0, NOSTRIL_AT.1),
+        {
+            let (u, v) = if sp.rig.is_some() {
+                STAND_NOSTRIL
+            } else {
+                NOSTRIL_AT
+            };
+            sp.head_xy(u, v)
+        },
         sp.head_xy(EAR_AT.0, EAR_AT.1),
     ]
 }

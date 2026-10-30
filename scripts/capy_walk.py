@@ -76,7 +76,7 @@ def sp(u, v):
 # panes; at 0.78 it is as wide as the old (too short) one, which fits.
 STAND_K = 0.78
 PHOTO_S = 0.295 * STAND_K
-NOSE_X, GROUND_Y = 831.6, 660  # leg ~31% of height
+NOSE_X, GROUND_Y = 831.6, 650  # leg ~31% of height
 
 
 def photo(x, y):
@@ -112,9 +112,9 @@ TORSO = [photo(x, y) for x, y in TORSO_PHOTO]
 # chest behind the throat, the hind legs out of the thigh at the back of the belly; the
 # shanks are about 25-30 photo pixels thick.
 FORE = {"root": photo(700, 552), "toe": photo(700, 0)[0], "len": (20.0, 19.0),
-        "foot": 4.5, "r": (6.0, 4.8, 3.8, 3.2), "amp": 15.0, "lift": 5.0}
+        "foot": 4.5, "r": (7.0, 5.8, 4.6, 3.9), "amp": 15.0, "lift": 5.0}
 HIND = {"root": photo(372, 540), "toe": photo(380, 0)[0], "len": (21.0, 19.5),
-        "foot": 7.0, "r": (8.5, 5.5, 4.2, 3.4), "amp": 15.0, "lift": 5.0}
+        "foot": 7.0, "r": (9.5, 6.5, 5.0, 4.0), "amp": 15.0, "lift": 5.0}
 for _leg in (FORE, HIND):
     for _k in ("len", "r"):
         _leg[_k] = tuple(x * STAND_K for x in _leg[_k])
@@ -271,7 +271,7 @@ def head_back(x, y, hd):
 BACK_U, BACK_W = 24, 7  # the fade starts behind the eye and is full by the ear
 
 
-MUZZLE_U, MUZZLE_CAP = 14, 7
+MUZZLE_U, MUZZLE_CAP = 14, 5
 # The standing head's outline, traced off the photo like the torso (photo pixels): a long
 # arched bridge, a tall blunt nose overhanging the mouth, the chin set back and the deep
 # jaw rounding up into the throat. The seated head looks up, so its own outline has the
@@ -304,8 +304,8 @@ def coat(g, f, rim, dx=0, dy=0):
     mid-brown, a little darker toward the rump, darker along the back line and shaded
     underneath. No pale bib: a
     standing capybara's throat and chest are the coat's colour."""
-    t = 3.9 + 1.4 * (1.6 * f - 0.7) ** 2 - 0.6 * g
-    t -= 0.25 * rim
+    # lower is darker: a flat mid-brown flank, a darker ridge along the back, a paler belly
+    t = 4.0 - 1.0 * max(0.0, 0.25 - f) / 0.25 + 0.8 * max(0.0, f - 0.8) / 0.2
     return int(min(9, max(0, round(t))))
 
 
