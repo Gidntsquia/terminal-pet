@@ -76,7 +76,7 @@ def sp(u, v):
 # panes; at 0.78 it is as wide as the old (too short) one, which fits.
 STAND_K = 0.78
 PHOTO_S = 0.295 * STAND_K
-NOSE_X, GROUND_Y = 831.6, 650  # leg ~31% of height
+NOSE_X, GROUND_Y = 831.6, 642  # leg ~31% of height
 
 
 def photo(x, y):
@@ -112,9 +112,9 @@ TORSO = [photo(x, y) for x, y in TORSO_PHOTO]
 # chest behind the throat, the hind legs out of the thigh at the back of the belly; the
 # shanks are about 25-30 photo pixels thick.
 FORE = {"root": photo(700, 552), "toe": photo(700, 0)[0], "len": (20.0, 19.0),
-        "foot": 4.5, "r": (7.0, 5.8, 4.6, 3.9), "amp": 15.0, "lift": 5.0}
+        "foot": 4.5, "r": (6.5, 5.3, 4.2, 3.5), "amp": 15.0, "lift": 5.0}
 HIND = {"root": photo(372, 540), "toe": photo(380, 0)[0], "len": (21.0, 19.5),
-        "foot": 7.0, "r": (9.5, 6.5, 5.0, 4.0), "amp": 15.0, "lift": 5.0}
+        "foot": 7.0, "r": (9.0, 6.0, 4.6, 3.7), "amp": 15.0, "lift": 5.0}
 for _leg in (FORE, HIND):
     for _k in ("len", "r"):
         _leg[_k] = tuple(x * STAND_K for x in _leg[_k])
@@ -256,7 +256,7 @@ def head_px(x, y, hd, shape=1.0):
         c = sp(ui, vi)
         if c == ".":
             return None
-    return str(min(int(c), MUZZLE_CAP)) if ui < MUZZLE_U else c
+    return str(min(int(c), MUZZLE_CAP))
 
 
 def head_back(x, y, hd):
@@ -305,7 +305,7 @@ def coat(g, f, rim, dx=0, dy=0):
     underneath. No pale bib: a
     standing capybara's throat and chest are the coat's colour."""
     # lower is darker: a flat mid-brown flank, a darker ridge along the back, a paler belly
-    t = 4.0 - 1.0 * max(0.0, 0.25 - f) / 0.25 + 0.8 * max(0.0, f - 0.8) / 0.2
+    t = 3.0 if f < 0.1 else (5.0 if f > 0.85 else 4.0)
     return int(min(9, max(0, round(t))))
 
 
