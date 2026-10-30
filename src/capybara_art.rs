@@ -1448,6 +1448,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     // per size step (with a light glint once 3 cells wide), or one lid row.
     let size = sp.tone_k().round().max(1.0) as i32;
     let wide = size;
+    let slit_k = if size >= 2 { size - 1 } else { size };
     let rows = if closed { 1 } else { size };
     let lid = lerp(back_c, EYE, 0.55);
     if !closed && !sc.ascii && blocks() == Blocks::Sextant {
@@ -1459,13 +1460,13 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         let (ox, oy) = (2 * ex, 3 * (ey - (size - 1)));
         let mut cells: Vec<((i32, i32), u8)> = Vec::new();
         for &(u, v) in &EYE_SLIT {
-            for a in 0..size {
-                for b in 0..size {
-                    let uu = u * size + a;
+            for a in 0..slit_k {
+                for b in 0..slit_k {
+                    let uu = u * slit_k + a;
                     let px = if front < 0 { ox + uu } else { ox + 1 - uu };
                     // the small slit sits high in the fur; from 2x up it sits one
                     // slit-step lower, which reads better on the bigger head
-                    let py = oy + (v + (size >= 2) as i32) * size + b;
+                    let py = oy + (v + (size >= 2) as i32) * slit_k + b + (size - slit_k);
                     let key = (px.div_euclid(2), py.div_euclid(3));
                     let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
                     match cells.iter_mut().find(|c| c.0 == key) {

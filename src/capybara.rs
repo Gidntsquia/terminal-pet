@@ -1468,7 +1468,7 @@ mod tests {
                 holes.iter().map(|p| p.1).min().unwrap(),
                 holes.iter().map(|p| p.1).max().unwrap(),
             );
-            let n = if h >= 40 { 2 } else { 1 };
+            let n = 1; // the slit stays 4 x 2 pixels on a big capybara
             assert_eq!(
                 (x1 - x0 + 1, y1 - y0 + 1, holes.len() as i32),
                 (4 * n, 2 * n, 8 * n * n),
