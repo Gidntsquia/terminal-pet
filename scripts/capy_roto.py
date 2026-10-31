@@ -116,6 +116,7 @@ def poly_mask(poly, shape):
 # hidden), the point it swings about, and the angle (deg, + = foot toward the nose) it
 # has in the photo. Far legs are drawn darker, behind.
 BELLY = 556
+FAR_DX = 34  # the far foreleg is drawn this far behind the near one
 JAW = [(740, 480), (NOSE_X - 14, 500), (NOSE_X - 30, 546), (760, 548), (745, 540)]
 MOUTH = [(NOSE_X - 4, 498), (NOSE_X + 2, 490), (NOSE_X + 2, 600), (790, 600), (790, 552), (NOSE_X - 30, 548), (NOSE_X - 24, 512)]
 CHEST = [(600, 470), (700, 470), (742, 530), (738, 556), (600, 556)]
@@ -327,7 +328,14 @@ class Raster:
         legs = cov & ~self.top
         raw = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
         lz = (raw - np.median(lit[body])) / max(1e-6, (hi - lo) / 4)
-        band = np.where(legs, np.clip(2.0 + 1.2 * lz, 0.0, 3.0), band)
+        band = np.where(legs, np.clip(0.8 + 1.0 * lz, 0.0, 2.0), band)
+        # the hind thigh: a darker oval in the rump that the hind shin comes out of
+        tu, tv = to_tpl(np.float64(THIGH[0]), np.float64(THIGH[1]))
+        vv, uu = np.mgrid[0:band.shape[0], 0:band.shape[1]]
+        oval = ((uu + self.u0 - tu) / THIGH_R[0]) ** 2 + ((vv + self.v0 - tv) / THIGH_R[1]) ** 2 <= 1
+        band = np.where(body & oval, np.minimum(band, 2.0), band)
+        # the pale belly stops in front of the thigh
+        band = np.where(body & (uu + self.u0 > tu - THIGH_R[0]) & (band >= 6), 4.0, band)
         band = np.clip(np.round(band), 0, 9).astype(int)
         return cov, band
 
@@ -335,6 +343,7 @@ class Raster:
 BLUR = 2.6  # template px: the wet fur's streaks are noise at this size
 TONE_BAND = (0, 2, 4, 7, 9)
 HIP_AT = 0.3
+THIGH, THIGH_R = (330.0, 505.0), (8.0, 13.0)  # photo centre, template radii
 DOME = 2.0  # the back's fall toward the head: 1 straight, 2 a round dome
 RUMP_LOW = 0.95
 BELLY_PX = 8  # template px of paler belly fur
@@ -406,10 +415,10 @@ def build(a, m, lum, frame=None, graze=0.0):
         if frame is None and name != src:  # standing: the far fore just behind the near
             ang = 0.0
         if name != src:  # the far leg sits a little toward the rump
-            xs_s = xs_ - 14
+            xs_s = xs_ - FAR_DX
         else:
             xs_s = xs_
-        x2, y2 = rot(xs_s.astype(float), ys_.astype(float), (L["pivot"][0] - (14 if name != src else 0), L["pivot"][1]), ang, lift)
+        x2, y2 = rot(xs_s.astype(float), ys_.astype(float), (L["pivot"][0] - (FAR_DX if name != src else 0), L["pivot"][1]), ang, lift)
         # clip to the ground row
         l2 = lum[ys_, xs_] * (0.6 if name in ("fh", "ff") else 0.8)
         x2 = x2 + L.get("dx", 0.0)
