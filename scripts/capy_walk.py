@@ -105,6 +105,10 @@ TORSO_PHOTO = [
     (430, 567), (470, 569), (510, 572), (550, 574), (590, 574), (640, 572), (685, 566),
     (725, 556), (755, 545), (775, 536), (790, 520), (765, 470), (740, 440),
 ]
+# r9 standing r13: the barrel as 3x long as deep (the trace's was 2.5x): the back lowered
+# toward the belly, fully at the rump and none at the chest
+TORSO_PHOTO = [(x, 572 - (572 - y) * (0.9 + 0.1 * min(1, max(0, (x - 650) / 90))))
+               for x, y in TORSO_PHOTO]
 TORSO = [photo(x, y) for x, y in TORSO_PHOTO]
 
 # legs: root (in the body), neutral toe on the ground, segment lengths, radii, swing
