@@ -1432,7 +1432,20 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         NOSTRIL_AT
     };
     let (nx, ny) = sp.head_xy(nu, nv + if wig { 3 } else { 0 });
-    put_feature(sc, nx, ny, g(sc, '\u{2584}', '.'), NOSE);
+    let in_pane = nx >= 0 && ny >= 0 && nx < sc.w as i32 && ny < sc.h as i32;
+    if sp.rig.is_some() && !sc.ascii && blocks() == Blocks::Sextant && in_pane {
+        // standing, the nostril is a small notch of night in the fur: the front column
+        // of the cell's top two sextant rows, not a whole dark cell that reads as an eye
+        let front_left = sp.head_xy(MOUTH_AT.0, MOUTH_AT.1).0 < nx;
+        let hole = if front_left { 1 | 2 } else { 1 | 2 };
+        let i = ny as usize * sc.w + nx as usize;
+        if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
+            let left = fur & !hole;
+            sc.cells[i].ch = if left == 0 { ' ' } else { sextant(left) };
+        }
+    } else {
+        put_feature(sc, nx, ny, g(sc, '\u{2584}', '.'), NOSE);
+    }
     // the dark fold inside the ear's front, under its pale rim, flicking now and then (it
     // only darkens fur, so a flick never leaves a cell outside the ear)
     let shift = if p.ear.abs() > 0.3 {

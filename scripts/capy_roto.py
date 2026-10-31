@@ -123,10 +123,10 @@ CHEST = [(600, 470), (700, 470), (742, 530), (738, 556), (600, 556)]
 LEGS = {
     # near hind: the shin out of the thigh, reaching back at the end of its stance
     "nh": {"poly": [(262, 562), (350, 562), (350, 600), (318, 680), (245, 680)],
-           "pivot": (305, 545), "photo": -16.0, "far": False, "dx": 18.0},
+           "pivot": (305, 545), "photo": -16.0, "far": False, "dx": 60.0},
     # far hind: the dark leg under the flank
     "fh": {"poly": [(362, 530), (445, 530), (450, 680), (360, 680)],
-           "pivot": (402, 556), "photo": 2.0, "far": True},
+           "pivot": (402, 556), "photo": 2.0, "far": True, "dx": 12.0},
     # near fore: straight under the shoulder (both forelegs are drawn from it)
     "nf": {"poly": [(556, 530), (612, 530), (618, 680), (552, 680)],
            "pivot": (585, 552), "photo": 2.0, "far": False, "dx": 128.0},
@@ -135,7 +135,7 @@ LEGS = {
 # hind, far fore a quarter apart); stance is the first STANCE of the cycle
 PHASE = {"nh": 0.62, "nf": 0.87, "fh": 0.12, "ff": 0.37}
 STANCE = 0.62
-SWING = {"h": 12.0, "f": 13.0}  # degrees either side of upright
+SWING = {"h": 5.0, "f": 8.0}  # degrees either side of upright
 LIFT = 9.0  # photo px a swinging foot rises
 
 
@@ -154,7 +154,7 @@ def leg_angle(phase, amp):
 # (photo 028 is mid-stride, legs stretched); the photo's rows from the flank down are
 # remapped so the belly drops to DEEP_BELLY and the legs below it shorten to match.
 FLANK, DEEP_BELLY = 450.0, 575.0
-SINK = 22.0
+SINK = 27.0
 CHEST_X = 748.0  # the chest's front, under the chin
 
 
@@ -276,12 +276,13 @@ class Raster:
         self.coat = float(np.median(self.s[body0] / np.maximum(self.n[body0], 1)))
         nose = int(np.nonzero(body0.any(0))[0].min())
         ec = eu - 3  # the ear's column: its bump is kept
-        te = int(tp[eu])
+        te0 = int(tp[eu])
+        te = te0 - HEAD_UP  # the crown stands above the back's line at the ear
         jb = int(np.nonzero(body0[:, nose + 10])[0].max())
         # the head is HEAD_DEEP of the barrel's depth: its jaw sits well above the belly
         # line, and the chest, from under the ear back, drops below it to the forelegs
         chest = ec + CHEST_AT
-        jb = int(te + HEAD_DEEP * (bel - ptop))
+        jb = int(te0 + HEAD_DEEP * (bel - ptop))
         for c in range(nose + NOTCH, chest):  # a flat jaw from the chin back to the chest
             self.put(cov, range(te + 2, jb + 1), c, c)
         for c in range(nose, chest):
@@ -318,12 +319,23 @@ class Raster:
             cut = np.arange(cov.shape[0]) < v0
             cov[cut, c] = False
             self.top[cut, c] = False
-        # under the nose the mouth and chin step back NOTCH columns: the nose overhangs
-        for r in range(mouth + 1, jb + 1):
-            cov[r, nose:nose + NOTCH] = False
-            self.top[r, nose:nose + NOTCH] = False
-            for c in range(nose + NOTCH, nose + NOTCH + 4):
-                self.put(cov, [r], c, nose + NOTCH + 6)
+        # under the nose the mouth and chin step back NOTCH columns (the nose overhangs);
+        # from the chin the jaw's underside runs back and down to the throat, so the head
+        # is a wedge-bottomed block, not a box
+        chin = nose + NOTCH
+        for c in range(nose, chest):
+            if c < chin:  # the upper lip rounds back under the nose
+                d = c - nose
+                r = LIP_R - math.sqrt(max(0.0, LIP_R * LIP_R - (LIP_R - d) ** 2)) if d < LIP_R else 0.0
+                bot = int(round(mouth - r))
+            else:
+                t = (c - chin) / max(1, chest - chin)
+                bot = int(round(mouth + 2 + (jb - mouth - 2) * t ** JAW_CURVE))
+            cov[bot + 1:, c] &= ~self.top[bot + 1:, c]
+            self.top[bot + 1:, c] = False
+            have = np.nonzero(cov[:, c] & self.top[:, c])[0]
+            start = int(have.min()) if len(have) else te
+            self.put(cov, range(start, bot + 1), c, min(c, nose + NOTCH + 6) if c >= chin else nose + R + 2)
 
     def bands(self, lo, hi):
         """Rows of fur bands: covered pixels' mean brightness ranked into 0-9."""
@@ -394,6 +406,9 @@ class Raster:
                 self.top[r, c0:] &= ~body_r
         if seg:
             self.brick(cov, tp, eu, ptop, bel)
+            # no foot reaches out under the head: the chest drops clean to the forelegs
+            chest = self.head[2]
+            cov[:, :chest] &= self.top[:, :chest]
         lab, n = nd.label(cov)
         if n > 1:  # loose specks (a toe tip, a whisker) go
             sz = nd.sum(cov, lab, range(1, n + 1))
@@ -450,10 +465,13 @@ TONE_BAND = (0, 2, 4, 7, 9)
 HIP_AT = 0.2
 THIGH, THIGH_R = (335.0, 500.0), (9.0, 14.0)  # photo centre, template radii
 THROAT = 0.35  # the throat crease starts this far down the head
-NOSE_TALL = 0.7  # the nose face's share of the head's height
-HEAD_DEEP = 0.85  # head height over barrel depth
+NOSE_TALL = 0.6  # the nose face's share of the head's height
+HEAD_DEEP = 0.78  # head height over barrel depth
 CHEST_AT = 1  # the chest's front, columns behind the ear
-NOTCH = 14  # template px the chin sits behind the nose
+JAW_CURVE = 0.05  # the jaw's underside: under 1 drops fast behind the chin
+HEAD_UP = 5  # template px the crown is raised over the photo's
+LIP_R = 9.0  # template px: the nose's lower front corner, rounded
+NOTCH = 13  # template px the chin sits behind the nose
 BRICK_R = 2  # template px: the rounded corner between crown and nose
 CROWN_SLOPE = 0.0  # rows per column the crown falls toward the nose
 EAR_HALF = 3
