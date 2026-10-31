@@ -40,7 +40,11 @@ elif op == "poly":  # fill empty pixels inside the polygon X1 Y1 X2 Y2 ... with 
                 c = not c
         return c
 
-    put(["".join(tone if ch == "." and inside(i + 0.5, j + 0.5) else ch for i, ch in enumerate(r))
-         for j, r in enumerate(rows)])
+    if tone == "0":  # erase
+        put(["".join("." if inside(i + 0.5, j + 0.5) else ch for i, ch in enumerate(r))
+             for j, r in enumerate(rows)])
+    else:
+        put(["".join(tone if ch == "." and inside(i + 0.5, j + 0.5) else ch for i, ch in enumerate(r))
+             for j, r in enumerate(rows)])
 else:
     sys.exit("unknown op")
