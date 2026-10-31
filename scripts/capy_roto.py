@@ -129,13 +129,13 @@ LEGS = {
            "pivot": (402, 556), "photo": 2.0, "far": True, "dx": -8.0},
     # near fore: straight under the shoulder (both forelegs are drawn from it)
     "nf": {"poly": [(556, 530), (612, 530), (618, 680), (552, 680)],
-           "pivot": (585, 552), "photo": 2.0, "far": False, "dx": 128.0},
+           "pivot": (585, 552), "photo": 2.0, "far": False, "dx": 114.0},
 }
 # phase of each leg at walk frame 0, a lateral-sequence walk (near hind, near fore, far
 # hind, far fore a quarter apart); stance is the first STANCE of the cycle
 PHASE = {"nh": 0.62, "nf": 0.87, "fh": 0.12, "ff": 0.37}
 STANCE = 0.62
-SWING = {"h": 5.0, "f": 8.0}  # degrees either side of upright
+SWING = {"h": 5.0, "f": 4.0}  # degrees either side of upright
 LIFT = 9.0  # photo px a swinging foot rises
 
 
@@ -154,8 +154,9 @@ def leg_angle(phase, amp):
 # (photo 028 is mid-stride, legs stretched); the photo's rows from the flank down are
 # remapped so the belly drops to DEEP_BELLY and the legs below it shorten to match.
 FLANK, DEEP_BELLY = 450.0, 575.0
+LEG_UP = 14.0  # photo px the legs are drawn up into the body
 SINK = 27.0
-CHEST_X = 748.0  # the chest's front, under the chin
+CHEST_X = 805.0  # the chest's front, under the chin
 
 
 def deepen(x, y):
@@ -404,6 +405,10 @@ class Raster:
                 body_r = cov[r, c0:] & self.top[r, c0:]
                 cov[r, c0:] &= ~body_r
                 self.top[r, c0:] &= ~body_r
+        if seg:  # no hind foot trails out behind the thigh
+            tu, _ = to_tpl(np.float64(THIGH[0]), np.float64(THIGH[1]))
+            c_lim = int(round(tu - self.u0 + THIGH_R[0]))
+            cov[:, c_lim:] &= self.top[:, c_lim:]
         if seg:
             self.brick(cov, tp, eu, ptop, bel)
             # no foot reaches out under the head: the chest drops clean to the forelegs
@@ -465,13 +470,13 @@ TONE_BAND = (0, 2, 4, 7, 9)
 HIP_AT = 0.2
 THIGH, THIGH_R = (392.0, 520.0), (10.0, 13.0)  # photo centre, template radii
 THROAT = 0.35  # the throat crease starts this far down the head
-NOSE_TALL = 0.6  # the nose face's share of the head's height
-HEAD_DEEP = 0.78  # head height over barrel depth
+NOSE_TALL = 0.72  # the nose face's share of the head's height
+HEAD_DEEP = 0.64  # head height over barrel depth
 CHEST_AT = 1  # the chest's front, columns behind the ear
-JAW_CURVE = 0.05  # the jaw's underside: under 1 drops fast behind the chin
-HEAD_UP = 5  # template px the crown is raised over the photo's
-LIP_R = 9.0  # template px: the nose's lower front corner, rounded
-NOTCH = 13  # template px the chin sits behind the nose
+JAW_CURVE = 0.2  # the jaw's underside: under 1 drops fast behind the chin
+HEAD_UP = 2  # template px the crown is raised over the photo's
+LIP_R = 3.0  # template px: the nose's lower front corner, rounded
+NOTCH = 12  # template px the chin sits behind the nose
 BRICK_R = 2  # template px: the rounded corner between crown and nose
 CROWN_SLOPE = 0.0  # rows per column the crown falls toward the nose
 EAR_HALF = 3
@@ -557,6 +562,7 @@ def build(a, m, lum, frame=None, graze=0.0):
         # clip to the ground row
         l2 = lum[ys_, xs_] * (0.6 if name in ("fh", "ff") else 0.8)
         x2 = x2 + L.get("dx", 0.0)
+        y2 = y2 - LEG_UP  # shorter legs: the feet drawn up under the body
         keep = y2 <= GROUND_Y
         r.splat(x2[keep], y2[keep], l2[keep], over=False)
     bob = 0.0
