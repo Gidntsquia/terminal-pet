@@ -161,8 +161,24 @@ def deep_rows(y):
     return np.where(y <= FLANK, y, np.where(y <= BELLY, up, dn))
 
 
+# The back peaks over the hips and runs down to a lower crown: the topline in front of
+# HIP_X is let down by up to DROP photo px at the head (which drops whole), the drop
+# fading to nothing at the belly line so the legs stay put.
+HIP_X, DROP = 330.0, 34.0
+
+
+def slope(x, y):
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    d = DROP * np.clip((x - HIP_X) / (700.0 - HIP_X), 0, 1)
+    head = np.clip((x - 690.0) / 40.0, 0, 1)
+    w = np.clip((BELLY - y) / 150.0, 0, 1)
+    return y + d * (w + head * (1 - w))
+
+
 def to_tpl(x, y):
     """Template (u, v) of photo point (x, y): mirrored so the nose is on the left."""
+    y = slope(x, y)
     return (NOSE_X - x) * PS, GROUND + 1 - (GROUND_Y - deepen(x, y)) * PS
 
 
@@ -204,7 +220,7 @@ class Raster:
 
     def bands(self, lo, hi):
         """Rows of fur bands: covered pixels' mean brightness ranked into 0-9."""
-        cov = self.n * PS * PS >= 0.5
+        cov = self.n * PS * PS >= 0.3  # stretched rows thin the splats out
         cov = nd.binary_fill_holes(cov)
         lab, n = nd.label(cov)
         if n > 1:  # loose specks (a toe tip, a whisker) go
