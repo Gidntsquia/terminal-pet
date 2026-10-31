@@ -123,7 +123,7 @@ TORSO = [photo(x, y) for x, y in TORSO_PHOTO]
 FORE = {"root": photo(700, 552), "toe": photo(700, 0)[0], "len": (20.0, 19.0),
         "foot": 4.5, "r": (6.5, 5.3, 4.2, 3.5), "amp": 15.0, "lift": 5.0}
 HIND = {"root": photo(372, 540), "toe": photo(380, 0)[0], "len": (21.0, 19.5),
-        "foot": 7.0, "r": (9.0, 6.0, 4.6, 3.7), "amp": 15.0, "lift": 5.0}
+        "foot": 7.0, "r": (11.5, 7.5, 5.2, 4.0), "amp": 15.0, "lift": 5.0}
 for _leg in (FORE, HIND):
     for _k in ("len", "r"):
         _leg[_k] = tuple(x * STAND_K for x in _leg[_k])
