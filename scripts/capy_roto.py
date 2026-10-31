@@ -721,7 +721,7 @@ def splice(text, key, head, rows, u0, v0):
 MORPH_BLEND = (0,)
 OLD_REV = "f590208^"  # the last frames capy_walk.py wrote
 SIT_F = [0, 0.25, 0.5, 0.75, 1]
-LIE_F = [0, 0.3, 0.55, 0.8, 1]
+LIE_F = [0, 0.3, 0.58, 0.8, 1]
 
 
 def stand_weight(key):
@@ -906,6 +906,13 @@ def bend(text, key, gn, n_head, new_hd, da, low):
 # chin comes to rest on the ground), and soaking is the standing body sunk in the water
 # to just under the eye and nostril
 LIE_LAG = 3.0  # the rump goes down this much ahead of the nose
+LIE_SQUASH = 0.0  # how much lower the back is lying than standing, of its height
+LIE_LOWER = 7  # px the lying back's peak is under the standing back's
+LIE_PEAK = 0.6  # where along the body (shoulder 0, rump 1) the lying back peaks
+LIE_SHOULDER = -3  # px the shoulder stands above the head's crown
+LIE_ROUND = 1.4  # the dome's fullness (1 an ellipse; under 1 fuller)
+LIE_RUMP = 3.0  # the rump's steepness (2 an ellipse)
+LIE_RUMP_CUT = 8  # px the lying rump ends short of the standing hind leg's back
 LIE_CHIN = 1.0  # the head goes on down until the chin is on the ground (share of the gap)
 LIE_NECK = 18  # template columns behind the head the extra drop of the head fades over
 LIE_PAW = (12, 8)  # the forepaw showing under the chest: px long, rows tall
@@ -971,9 +978,53 @@ def lowered(gn, n_head, new_hd, f):
             else:
                 sh = D * fw(c) + extra * fh * k
             nv = v + int(round(sh))
+            if not n_head[v, c]:
+                # lying on its belly the barrel spreads and its back comes down: the body
+                # is squashed toward the ground (the head is not)
+                nv = g_rows - int(round((g_rows - nv) * (1 - LIE_SQUASH * fw(c))))
             if nv <= g_rows:
                 out[nv, c] = gn[v, c]
                 hm[nv, c] = n_head[v, c]
+    # the back lying down: one low even dome from the shoulder to a round rump, peaking
+    # behind the middle, LIE_LOWER px under the standing back's height (each column's fur
+    # is stretched between its new top and the ground, so its shading goes with it)
+    bc = [c for c in range(chest, gn.shape[1]) if ((out[:, c] >= 0) & ~hm[:, c]).any()]
+    if f > 0 and bc:
+        t0 = {c: np.nonzero((out[:, c] >= 0) & ~hm[:, c])[0].min() for c in bc}
+        c_end = bc[-1] + 1 - LIE_RUMP_CUT
+        # the dome is fixed by the lying pose (f = 1), whatever f: each column goes to it
+        # as it goes down
+        stand_top = min(np.nonzero(body[:, c])[0].min() for c in bc if body[:, c].any())
+        hpk = g_rows - (stand_top + D) - LIE_LOWER
+        pk = chest + LIE_PEAK * (c_end - chest)
+        hd_top = np.nonzero(n_head.any(1))[0].min() + int(round(D + extra))
+        h_sh = min(hpk - 1, g_rows - hd_top + LIE_SHOULDER)
+        # the front half-width puts the shoulder at h_sh
+        wf = (pk - chest) / math.sqrt(max(1e-6, 1 - (h_sh / hpk) ** 2))
+        new = out.copy()
+        for c in bc:
+            if c < pk:
+                x = (pk - c) / wf
+                h1 = hpk * math.sqrt(max(0.0, 1 - x * x)) ** LIE_ROUND
+            else:
+                # the rump: full over the hips, then a steep round drop to the ground
+                x = (c - pk) / (c_end - pk)
+                h1 = hpk * math.sqrt(max(0.0, 1 - x ** LIE_RUMP))
+            t1 = g_rows - h1 if h1 > 0 else g_rows + 1
+            t = int(round(t0[c] + (t1 - t0[c]) * fw(c)))
+            src = out[:, c].copy()
+            body_c = (src >= 0) & ~hm[:, c]
+            new[body_c, c] = -1
+            if t > g_rows:
+                continue
+            for r in range(t, g_rows + 1):
+                if hm[r, c]:
+                    continue
+                sr = t0[c] + (r - t) * (g_rows - t0[c]) / max(1, g_rows - t)
+                sr = int(min(g_rows, round(sr)))
+                if src[sr] >= 0 and not hm[sr, c]:
+                    new[r, c] = src[sr]
+        out = new
     a, sx, sy, au, av = new_hd
     hd = (a, sx, sy, au, round(av + int(round((D + extra) * fh)), 3))
     if f >= 1.0:

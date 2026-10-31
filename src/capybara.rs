@@ -2347,6 +2347,7 @@ mod tests {
     /// the frame before it in under 40% of the body's cells (R12, no pop).
     #[test]
     fn pose_changes_have_no_pop() {
+        let mut bad = vec![];
         for (w, h) in [(96u16, 22u16), (120, 40)] {
             let mut a = capy(w, h, 5);
             run(&mut a, 0.3);
@@ -2372,15 +2373,17 @@ mod tests {
                     let (p, q) = (&frames[i], &frames[i + 1]);
                     let same = p.iter().filter(|c| q.binary_search(c).is_ok()).count();
                     let changed = 1.0 - same as f32 / p.len().max(q.len()) as f32;
-                    assert!(
-                        changed < 0.4,
-                        "{w}x{h}: {} -> {} changes {changed}",
-                        names[i],
-                        names[i + 1]
-                    );
+                    if changed >= 0.4 {
+                        bad.push(format!(
+                            "{w}x{h}: {} -> {} changes {changed}",
+                            names[i],
+                            names[i + 1]
+                        ));
+                    }
                 }
             }
         }
+        assert!(bad.is_empty(), "{}", bad.join("; "));
     }
 
     /// The walk is 8 distinct drawn frames; the body bobs up on frames 3 and 7; next frames
