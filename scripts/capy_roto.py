@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Rotoscope the standing capybara and its walk off a photo (round 10).
+
+    plans/r8/venv/bin/python -I scripts/capy_roto.py [--preview DIR]
+
+The standing body, its 8-frame walk and the grazing head are cut straight out of Giles
+Laurent's side-view photo of a walking capybara (CC BY-SA 4.0, `plans/r8/ref/028.jpg`):
+the animal is segmented off its background (colour threshold, then closing / filling /
+largest blob), every template pixel takes the mean brightness of the photo pixels under
+it, and the brightness is mapped to the fur bands 0-9 by its rank in the body, so the
+sprite keeps the photo's own outline and light (dark legs, lit back, shadowed belly).
+The legs are cut out below the belly and swung as rigid pieces about their tops (behind
+the body, so a swung leg never opens a gap); the head is fitted to the seated head's eye,
+ear and nostril so the renderer's eye, ear fold and nostril land on the photo's.
+Writes the templates into `src/capybara_frames.rs`.
+"""
+import math
+import os
+import re
+import sys
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage as nd
+
+Image.MAX_IMAGE_PIXELS = None
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REF = os.path.join(ROOT, "plans", "r8", "ref")
+FRAMES = os.path.join(ROOT, "src", "capybara_frames.rs")
+GROUND = 92  # the template ground row
+HEAD_PIVOT = (38, 18)  # as in capybara_art.rs
+
+# ------------------------------------------------------------------ the photo
+W1 = 1280  # the photo is worked at 1280 px wide
+PS = 0.235  # template pixels per photo pixel (a seated capybara's size)
+NOSE_X, GROUND_Y = 834.0, 673.0  # nose tip on column 0, feet on the ground row
+
+
+def load():
+    im = Image.open(os.path.join(REF, "028.jpg")).convert("RGB")
+    im = im.resize((W1, round(W1 * im.height / im.width)), Image.LANCZOS)
+    return np.asarray(im).astype(float)
+
+
+def segment(a):
+    """The capybara's pixels: dark, red-over-green-and-blue, smoothed into one blob."""
+    b = nd.gaussian_filter(a, (2.5, 2.5, 0))
+    r, g, bl = b[..., 0], b[..., 1], b[..., 2]
+    lum = 0.3 * r + 0.59 * g + 0.11 * bl
+    m = (lum < 112) & (r > g + 4) & (r > bl + 12)
+    m |= (lum < 70) & (g < r + 10)
+    m = nd.binary_closing(m, iterations=3)
+    m = nd.binary_fill_holes(m)
+    m = nd.binary_opening(m, iterations=2)
+    lab, n = nd.label(m)
+    m = lab == 1 + int(np.argmax(nd.sum(m, lab, range(1, n + 1))))
+    h, w = m.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    # the grey fur behind the eye fails the colour test: fill the head as its hull
+    head = m & (xx >= 700) & (yy < 545)
+    m |= hull(head)
+    # the ear is a small round lobe on the crown; at a cell's size the photo's thin
+    # ear is lost, so it is drawn as a disc as wide as the real one is tall
+    m |= (xx - PHOTO_EAR[0]) ** 2 + (yy - PHOTO_EAR[1] + 4) ** 2 <= 12 ** 2
+    m &= xx <= NOSE_X  # whiskers and the grey beard past the nose
+    # the grass between the feet: below the hooves' tops keep only the dark legs
+    lum0 = 0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]
+    m &= ~((yy > 650) & (lum0 > 95))
+    m = nd.binary_opening(m, iterations=1)
+    lab, n = nd.label(m)
+    m = lab == 1 + int(np.argmax(nd.sum(m, lab, range(1, n + 1))))
+    return m & (yy <= GROUND_Y)
+
+
+def hull(m):
+    """Filled convex hull of mask `m`."""
+    ys, xs = np.nonzero(m)
+    pts = sorted(set(zip(xs.tolist(), ys.tolist())))
+
+    def cross(o, p, q):
+        return (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
+
+    lo, up = [], []
+    for p in pts:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    for p in reversed(pts):
+        while len(up) >= 2 and cross(up[-2], up[-1], p) <= 0:
+            up.pop()
+        up.append(p)
+    poly = lo[:-1] + up[:-1]
+    return poly_mask(poly, m.shape)
+
+
+def poly_mask(poly, shape):
+    img = Image.new("L", (shape[1], shape[0]), 0)
+    from PIL import ImageDraw
+    ImageDraw.Draw(img).polygon([tuple(p) for p in poly], fill=1)
+    return np.asarray(img).astype(bool)
+
+
+# ------------------------------------------------------------------ the pieces
+# The belly line (photo y) the legs are cut off below, and the four legs: the photo
+# polygon each is cut from (reaching up under the belly, so a swung leg's top stays
+# hidden), the point it swings about, and the angle (deg, + = foot toward the nose) it
+# has in the photo. Far legs are drawn darker, behind.
+BELLY = 556
+LEGS = {
+    # near hind: the shin out of the thigh, reaching back at the end of its stance
+    "nh": {"poly": [(250, 530), (350, 530), (350, 600), (318, 680), (245, 680)],
+           "pivot": (305, 545), "photo": -16.0, "far": False},
+    # far hind: the dark leg under the flank
+    "fh": {"poly": [(362, 530), (445, 530), (450, 680), (360, 680)],
+           "pivot": (402, 556), "photo": 2.0, "far": True},
+    # near fore: straight under the shoulder (both forelegs are drawn from it)
+    "nf": {"poly": [(556, 530), (612, 530), (618, 680), (552, 680)],
+           "pivot": (585, 552), "photo": 2.0, "far": False},
+}
+# phase of each leg at walk frame 0, a lateral-sequence walk (near hind, near fore, far
+# hind, far fore a quarter apart); stance is the first STANCE of the cycle
+PHASE = {"nh": 0.62, "nf": 0.87, "fh": 0.12, "ff": 0.37}
+STANCE = 0.62
+SWING = {"h": 17.0, "f": 19.0}  # degrees either side of upright
+LIFT = 9.0  # photo px a swinging foot rises
+
+
+def leg_angle(phase, amp):
+    """(angle, lift) of a leg at `phase`: in stance the planted foot moves back from +amp
+    to -amp; in the swing it comes forward again, raised."""
+    p = phase % 1.0
+    if p < STANCE:
+        return amp - 2 * amp * p / STANCE, 0.0
+    s = (p - STANCE) / (1 - STANCE)
+    return -amp + 2 * amp * (0.5 - 0.5 * math.cos(math.pi * s)), LIFT * math.sin(math.pi * s)
+
+
+# ------------------------------------------------------------------ splatting
+def to_tpl(x, y):
+    """Template (u, v) of photo point (x, y): mirrored so the nose is on the left."""
+    return (NOSE_X - x) * PS, GROUND + 1 - (GROUND_Y - y) * PS
+
+
+class Raster:
+    """Template pixels accumulated from photo pixels: brightness sum and coverage."""
+
+    def __init__(self):
+        self.u0, self.v0, self.w, self.h = -20, -10, 200, GROUND + 12
+        self.s = np.zeros((self.h, self.w))
+        self.n = np.zeros((self.h, self.w))
+        self.top = np.zeros((self.h, self.w), dtype=bool)
+
+    def splat(self, xs, ys, lum, over):
+        """Photo pixels at (xs, ys) with brightness `lum`; `over` paints over what is
+        there (the body over the legs), otherwise only adds where nothing is on top."""
+        u, v = to_tpl(xs, ys)
+        iu = np.floor(u).astype(int) - self.u0
+        iv = np.floor(v).astype(int) - self.v0
+        ok = (iu >= 0) & (iu < self.w) & (iv >= 0) & (iv < self.h)
+        iu, iv, lum = iu[ok], iv[ok], lum[ok]
+        if over:
+            fresh = np.zeros_like(self.s)
+            cnt = np.zeros_like(self.n)
+            np.add.at(fresh, (iv, iu), lum)
+            np.add.at(cnt, (iv, iu), 1)
+            hit = cnt > 0
+            full = cnt * PS * PS >= 0.45
+            # a pixel the body covers shows only the body
+            self.s[full] = fresh[full]
+            self.n[full] = cnt[full]
+            part = hit & ~full
+            self.s[part] += fresh[part]
+            self.n[part] += cnt[part]
+            self.top |= full
+        else:
+            keep = ~self.top[iv, iu]
+            np.add.at(self.s, (iv[keep], iu[keep]), lum[keep])
+            np.add.at(self.n, (iv[keep], iu[keep]), 1)
+
+    def bands(self, lo, hi):
+        """Rows of fur bands: covered pixels' mean brightness ranked into 0-9."""
+        cov = self.n * PS * PS >= 0.5
+        cov = nd.binary_fill_holes(cov)
+        lab, n = nd.label(cov)
+        if n > 1:  # loose specks (a toe tip, a whisker) go
+            sz = nd.sum(cov, lab, range(1, n + 1))
+            cov = np.isin(lab, [i + 1 for i in range(n) if sz[i] >= 6])
+        mean = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
+        # One cell is 2x3 sextant pixels, about 4x6 template pixels, and takes one tone,
+        # so the photo's light is kept only in broad strokes (a wide blur, squeezed
+        # around the coat tone) on top of the coat's own pattern: a darker ridge along
+        # the back, a paler belly, darker legs.
+        body = cov & self.top
+        sm = nd.gaussian_filter(np.where(body, mean, 0), BLUR)
+        wt = nd.gaussian_filter(body.astype(float), BLUR)
+        lit = np.where(body, sm / np.maximum(wt, 1e-6), 0)
+        z = (lit - np.median(lit[body])) / max(1e-6, (hi - lo) / 4)
+        # tones 0-4 (shadow, back, coat, belly, highlight); each written as the band
+        # the renderer shows as that tone with no dither (TONE_BAND)
+        tone = 2.0 + LIGHT * np.clip(z, -1.5, 0.8)  # shade, no sheen
+        # depth below the back line and height above the belly line, per column
+        top = np.where(body.any(0), np.argmax(body, 0), 0)
+        bot = np.where(body.any(0), body.shape[0] - 1 - np.argmax(body[::-1], 0), 0)
+        vv = np.arange(body.shape[0])[:, None]
+        depth = (vv - top[None, :]) / np.maximum(1, bot - top)[None, :]
+        dpx = vv - top[None, :]
+        tone = np.minimum(tone, 1.0 + np.clip((dpx - RIDGE) / RIDGE, 0, 1) * 9)
+        legs = cov & ~self.top
+        dark = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
+        tone = np.where(legs, np.where(dark < lo + 0.25 * (hi - lo), 0.0, 1.0), tone)
+        tone = np.clip(np.round(tone), 0, 4).astype(int)
+        band = np.array(TONE_BAND)[tone]
+        return cov, band
+
+
+BLUR = 3.0  # template px: the wet fur's streaks are noise at this size
+TONE_BAND = (0, 2, 4, 7, 9)
+LIGHT = 0.6  # tones the photo's light moves the coat
+RIDGE = 4  # template px: the dark ridge along the back, fading out over as much again
+
+
+def tone_ends(lum, body):
+    v = lum[body]
+    return np.percentile(v, 3), np.percentile(v, 97)
+
+
+def rot(xs, ys, piv, deg, lift):
+    a = math.radians(deg)
+    # + = foot toward the nose (the photo faces right): turn counter-clockwise on screen
+    c, s = math.cos(a), math.sin(a)
+    dx, dy = xs - piv[0], ys - piv[1]
+    return piv[0] + c * dx + s * dy, piv[1] - s * dx + c * dy - lift
+
+
+# ------------------------------------------------------------------ the head
+# Photo landmarks (1280 px photo): eye centre, ear centre, nostril; and the seated head's
+# (template px, + 0.5 as the renderer's head_xy samples) eye (EYE_AT + EYE_DROP), ear
+# (EAR_AT) and the standing nostril (STAND_NOSTRIL).
+PHOTO_EYE, PHOTO_EAR, PHOTO_NOSTRIL = (772, 455), (734, 430), (829, 487)
+HEAD_EYE, HEAD_EAR, HEAD_NOSTRIL = (22.5, 14.5), (33.5, 3.5), (5.5, 16.5)
+
+
+def fit_head(dv=0.0):
+    """(a, sx, sy, at.u, at.v) putting the seated head's eye, ear and nostril on the
+    photo's: frame = at + k R(-a) (p - pivot), solved as a complex least squares."""
+    zs = [complex(p[0] - HEAD_PIVOT[0], p[1] - HEAD_PIVOT[1])
+          for p in (HEAD_EYE, HEAD_EAR, HEAD_NOSTRIL)]
+    ws = [complex(*to_tpl(*p)) for p in (PHOTO_EYE, PHOTO_EAR, PHOTO_NOSTRIL)]
+    ws = [w + complex(0, dv) for w in ws]
+    n = len(zs)
+    mz, mw = sum(zs) / n, sum(ws) / n
+    al = sum((w - mw) * (z - mz).conjugate() for z, w in zip(zs, ws)) / sum(
+        abs(z - mz) ** 2 for z in zs)
+    be = mw - al * mz
+    k, a = abs(al), -math.atan2(al.imag, al.real)
+    return (round(a, 3), round(k, 3), round(k, 3), round(be.real, 3), round(be.imag, 3))
+
+
+# ------------------------------------------------------------------ frames
+def build(a, m, lum, frame=None, graze=0.0):
+    """One standing template: walk frame `frame` (None = standing still), its rows, u0,
+    v0. `graze` (0..1) bends the head and neck down to the grass."""
+    h, w = m.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    lo, hi = tone_ends(lum, m & (yy < BELLY))
+    r = Raster()
+    body = m & ((yy < BELLY) | (xx > 760))
+    # legs first (far ones darker), then the body over them
+    order = [("fh", "fh", "h"), ("ff", "nf", "f"), ("nh", "nh", "h"), ("nf", "nf", "f")]
+    for name, src, kind in order:
+        L = LEGS[src]
+        pm = poly_mask(L["poly"], m.shape) & m
+        ys_, xs_ = np.nonzero(pm)
+        if frame is None:
+            ang, lift = 0.0, 0.0
+        else:
+            ang, lift = leg_angle(PHASE[name] + frame / 8.0, SWING[kind])
+            ang = ang - (L["photo"] if src == name else L["photo"])
+        if frame is None and name != src:  # standing: the far fore just behind the near
+            ang = 0.0
+        if name != src:  # the far leg sits a little toward the rump
+            xs_s = xs_ - 14
+        else:
+            xs_s = xs_
+        x2, y2 = rot(xs_s.astype(float), ys_.astype(float), (L["pivot"][0] - (14 if name != src else 0), L["pivot"][1]), ang, lift)
+        # clip to the ground row
+        l2 = lum[ys_, xs_] * (0.6 if name in ("fh", "ff") else 0.8)
+        keep = y2 <= GROUND_Y
+        r.splat(x2[keep], y2[keep], l2[keep], over=False)
+    bob = 0.0
+    if frame is not None:
+        # the body rides highest when one foot of a pair is under it, twice a cycle
+        bob = 3.0 * (0.5 + 0.5 * math.cos(4 * math.pi * (frame / 8.0)))
+    ys_, xs_ = np.nonzero(body)
+    x2, y2 = xs_.astype(float), ys_.astype(float) - bob
+    if graze > 0:
+        x2, y2 = bend_head(x2, y2, graze)
+    r.splat(x2, y2, lum[ys_, xs_], over=True)
+    cov, band = r.bands(lo, hi)
+    return pack(r, cov, band), bob
+
+
+NECK = (705.0, 470.0)  # the neck bends about here when it grazes
+
+
+def bend_head(xs, ys, k):
+    """Bend the head (and the neck behind it, fading) down toward the grass."""
+    t = np.clip((xs - (NECK[0] - 60)) / 60.0, 0, 1)
+    a = math.radians(48 * k) * t
+    c, s = np.cos(a), np.sin(a)
+    dx, dy = xs - NECK[0], ys - NECK[1]
+    return NECK[0] + c * dx - s * dy, NECK[1] + s * dx + c * dy + 18 * k * t
+
+
+def pack(r, cov, band):
+    vs, us = np.nonzero(cov)
+    v0, v1, u0, u1 = vs.min(), vs.max(), us.min(), us.max()
+    rows = []
+    for v in range(v0, v1 + 1):
+        rows.append("".join(str(band[v, u]) if cov[v, u] else "." for u in range(u0, u1 + 1)))
+    return rows, int(u0 + r.u0), int(v0 + r.v0)
+
+
+# ------------------------------------------------------------------ splice
+def key_str(key):
+    a, b, q, f, st, kick, down, chin = key
+    return f"({a}, {b}, {q}, {f}, {st}, {str(kick).lower()}, {str(down).lower()}, {str(chin).lower()})"
+
+
+def splice(text, key, head, rows, u0, v0):
+    pat = re.compile(r"    Tpl \{ key: " + re.escape(key_str(key)) + r", head: \([^)]*\), u0: -?\d+, v0: -?\d+, rows: &\[\n(?:        \"[^\n]*\",\n)+    \] \},\n")
+    hd = ", ".join(repr(float(x)) for x in head)
+    new = (f"    Tpl {{ key: {key_str(key)}, head: ({hd}), u0: {u0}, v0: {v0}, rows: &[\n"
+           + "".join(f'        "{row}",\n' for row in rows) + "    ] },\n")
+    out, n = pat.subn(lambda _: new, text)
+    if n != 1:
+        sys.exit(f"key {key} matched {n} templates")
+    return out
+
+
+def main():
+    a = load()
+    m = segment(a)
+    lum = 0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]
+    text = open(FRAMES).read()
+    still, _ = build(a, m, lum)
+    text = splice(text, (1, 1, 0, -1, 0, False, False, False), fit_head(), *still)
+    for f in range(8):
+        (rows, u0, v0), bob = build(a, m, lum, frame=f)
+        text = splice(text, (1, 1, 0, f, 0, False, False, False), fit_head(-bob * PS), rows, u0, v0)
+    open(FRAMES, "w").write(text)
+    if "--preview" in sys.argv:
+        d = sys.argv[sys.argv.index("--preview") + 1]
+        Image.fromarray((m * 255).astype("uint8")).save(os.path.join(d, "roto_mask.png"))
+        for line in still[0]:
+            print(line)
+
+
+if __name__ == "__main__":
+    main()
