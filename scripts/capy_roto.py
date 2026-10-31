@@ -129,7 +129,7 @@ LEGS = {
            "pivot": (402, 556), "photo": 2.0, "far": True, "dx": -8.0},
     # near fore: straight under the shoulder (both forelegs are drawn from it)
     "nf": {"poly": [(556, 530), (612, 530), (618, 680), (552, 680)],
-           "pivot": (585, 552), "photo": 2.0, "far": False, "dx": 114.0},
+           "pivot": (585, 552), "photo": 2.0, "far": False, "dx": 90.0},
 }
 # phase of each leg at walk frame 0, a lateral-sequence walk (near hind, near fore, far
 # hind, far fore a quarter apart); stance is the first STANCE of the cycle
@@ -154,10 +154,10 @@ def leg_angle(phase, amp):
 # (photo 028 is mid-stride, legs stretched); the photo's rows from the flank down are
 # remapped so the belly drops to DEEP_BELLY and the legs below it shorten to match.
 FLANK, DEEP_BELLY = 450.0, 575.0
-LEG_GAP = 2  # template rows under the pale belly before the legs go dark
 BOB = 5.0  # photo px the body rides up twice a stride
-LEG_UP_T = 3  # template px the feet are drawn up, then the whole template let down
+LEG_UP_T = 10  # template px the feet are drawn up, then the whole template let down
 SINK = 27.0
+CHEST_LOW = 0.0  # photo px the chest under the chin reaches below the belly line
 CHEST_X = 805.0  # the chest's front, under the chin
 
 
@@ -180,7 +180,7 @@ def deep_rows(y):
 # The back peaks over the hips and runs down to a lower crown: the topline in front of
 # HIP_X is let down by up to DROP photo px at the head (which drops whole), the drop
 # fading to nothing at the belly line so the legs stay put.
-HIP_X, DROP = 330.0, 34.0
+HIP_X, DROP = 330.0, 55.0
 FLAT = 0.15
 HIP_LIFT = 0.2
 HEAD_DROP = 30.0
@@ -190,8 +190,9 @@ def slope(x, y):
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     d = DROP * np.clip((x - HIP_X) / (700.0 - HIP_X), 0, 1)
-    head = np.clip((x - 690.0) / 40.0, 0, 1)
     w = np.clip((BELLY - y) / 150.0, 0, 1)
+    # the head and neck drop; a foreleg under the chin keeps its foot on the ground
+    head = np.clip((x - 690.0) / 40.0, 0, 1) * (y < BELLY)
     # and the barrel is let down by FLAT of its height above the belly line, to about
     # 3 times as long as deep
     # (less over the shoulder, so the neck's top meets the head's crown without a dip)
@@ -206,6 +207,8 @@ def slope(x, y):
 
 # The photo's barrel is stretched out mid-stride: the flank between the hip and the
 # shoulder is shortened to SQUEEZE, so the whole animal is about twice as long as tall.
+LEG_GAP = 2  # template rows under the pale belly before the legs go dark
+THIGH_BAND = 2.5  # the hind thigh: the shadow tone, a step lighter than the legs
 SQ0, SQ1, SQUEEZE = 380.0, 640.0, 0.95
 
 
@@ -419,6 +422,11 @@ class Raster:
             # no foot reaches out under the head: the chest drops clean to the forelegs
             chest = self.head[2]
             cov[:, :chest] &= self.top[:, :chest]
+            # and stops at the feet: nothing under the chin hangs below the lowest hoof
+            legs_only = cov & ~self.top
+            if legs_only.any():
+                feet = np.nonzero(legs_only.sum(1) >= 3)[0].max()  # not a stray toe pixel
+                cov[feet + 1:, :] = False
         lab, n = nd.label(cov)
         if n > 1:  # loose specks (a toe tip, a whisker) go
             sz = nd.sum(cov, lab, range(1, n + 1))
@@ -463,16 +471,17 @@ class Raster:
         raw = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
         lz = (raw - np.median(lit[body])) / max(1e-6, (hi - lo) / 4)
         band = np.where(legs, 0.0, band)  # the legs are the darkest of the coat
-        # below the barrel's belly line everything is leg: the chest's foot of coat too
-        if pale.any():
-            low = pale.shape[0] - 1 - np.argmax(pale[::-1], 0)  # each column's lowest pale row
-            belly_r = int(np.percentile(low[pale.any(0)], 25))  # the barrel's, not the chest's
+        # below the barrel's belly line everything is leg, the chest's foot of coat too
+        pb = pale & body & (band >= 6)
+        if pb.any():
+            low = pb.shape[0] - 1 - np.argmax(pb[::-1], 0)  # each column's lowest pale row
+            belly_r = int(np.median(low[pb.any(0)]))
             band = np.where(cov & (rr > belly_r + LEG_GAP), 0.0, band)
         # the hind thigh: a darker oval in the rump that the hind shin comes out of
         tu, tv = to_tpl(np.float64(THIGH[0]), np.float64(THIGH[1]))
         vv, uu = np.mgrid[0:band.shape[0], 0:band.shape[1]]
         oval = ((uu + self.u0 - tu) / THIGH_R[0]) ** 2 + ((vv + self.v0 - tv) / THIGH_R[1]) ** 2 <= 1
-        band = np.where(body & oval, np.minimum(band, 1.0), band)
+        band = np.where(body & oval, np.minimum(band, THIGH_BAND), band)
         # the pale belly stops in front of the thigh
         band = np.where(body & (uu + self.u0 > tu - THIGH_R[0]) & (band >= 6), 4.0, band)
         band = np.clip(np.round(band), 0, 9).astype(int)
@@ -554,7 +563,7 @@ def build(a, m, lum, frame=None, graze=0.0):
     yy, xx = np.mgrid[0:h, 0:w]
     lo, hi = tone_ends(lum, m & (yy < BELLY))
     r = Raster()
-    body = m & ((yy < BELLY) | (xx > 790))
+    body = m & ((yy < BELLY) | ((xx > 790) & (yy < BELLY + CHEST_LOW)))
     # legs first (far ones darker), then the body over them
     order = [("fh", "fh", "h"), ("ff", "nf", "f"), ("nh", "nh", "h"), ("nf", "nf", "f")]
     for name, src, kind in order:
@@ -584,7 +593,7 @@ def build(a, m, lum, frame=None, graze=0.0):
     bob = 0.0
     if frame is not None:
         # the body rides highest when one foot of a pair is under it, twice a cycle
-        bob = BOB * (0.5 + 0.5 * math.cos(4 * math.pi * (frame / 8.0)))
+        bob = BOB * (0.5 - 0.5 * math.cos(4 * math.pi * (frame / 8.0)))  # highest on 2 and 6
     ys_, xs_ = np.nonzero(body)
     x2, y2 = xs_.astype(float), ys_.astype(float) - bob
     x2, y2 = grow_head(x2, y2)
@@ -659,7 +668,8 @@ def splice(text, key, head, rows, u0, v0):
 # keep the old in-betweens' steps, moved by the change in the standing body
 MORPH_BLEND = (0,)
 OLD_REV = "f590208^"  # the last frames capy_walk.py wrote
-SIT_F = [0, 0.25, 0.5, 0.75, 1]
+HEAD_EASE = 1.0  # the seated head's way down, against the body's
+SIT_F = [0, 0.2, 0.42, 0.68, 1]
 LIE_F = [0, 0.32, 0.52, 0.745, 1]
 
 
@@ -740,6 +750,8 @@ def derive(text, new_rows, nu0, nv0, new_hd, head_mask_new):
     tn = np.where(gn >= 0, gn, -1)
     ni = nd.distance_transform_edt(tn < 0, return_distances=False, return_indices=True)
     tone_new = tn[ni[0], ni[1]]  # the standing tone nearest each canvas pixel
+    noise = nd.gaussian_filter(np.random.default_rng(7).random((CH, CW)), 4)
+    FADE = (np.argsort(np.argsort(noise.ravel())) / noise.size).reshape(CH, CW)
     for key, (hd, u0, v0, rows) in old.items():
         w = stand_weight(key)
         if w is None:
@@ -769,9 +781,14 @@ def derive(text, new_rows, nu0, nv0, new_hd, head_mask_new):
         # tones: the standing ones, fading to the old template's by how far it has gone
         idx = nd.distance_transform_edt(g < 0, return_distances=False, return_indices=True)
         tone_old = g[idx[0], idx[1]]
-        out = np.where(nb, np.round(w * tone_new + (1 - w) * tone_old).astype(int), -1)
+        # each patch of coat switches to the standing tone at its own point of the way, so
+        # one step of the in-between changes only a share of the coat, not all of it at once
+        out = np.where(nb, np.where(FADE < w, tone_new, tone_old), -1)
         # the head: this standing head under the old transform moved by w of the change
         h2 = tuple(x + w * (n - o) for x, n, o in zip(hd, new_hd, o_hd))
+        if o == 0:  # from the seated head straight to this standing one, in step with the body
+            wh = w ** HEAD_EASE
+            h2 = tuple((1 - wh) * x + wh * n for x, n in zip(t_hd, new_hd))
         qu, qv = head_inv(h2, U, V)
         su, sv = head_fwd(new_hd, qu, qv)
         si, sj = np.floor(sv).astype(int) - CV0, np.floor(su).astype(int) - CU0

@@ -610,6 +610,8 @@ const SEATED_NOSTRIL: (i32, i32) = (1, 17);
 const STAND_NOSTRIL: (i32, i32) = (8, 13);
 const SEATED_EAR: (i32, i32) = (33, 3);
 /// The standing head's eye: high and back, just in front of and below the ear.
+/// How far the legs' tone (off the seat) goes from the shadow tone to near black.
+const LEG_DARK: f32 = 0.45;
 const STAND_EYE: (i32, i32) = (26, 12);
 
 /// Where the eye cell is sampled: EYE_DROP below the traced centre when seated.
@@ -1325,6 +1327,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     let back_c = tone[1];
     let belly_c = tone[3];
     let dark_c = shade(lerp(back_c, v.dark, 0.7), -0.4);
+    let leg_c = lerp(tone[0], (0x2A, 0x18, 0x10), LEG_DARK);
     let speck = v.speck.map(|sp| {
         if sc.ascii || is_block(sp) {
             sp
@@ -1390,7 +1393,12 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
                 continue;
             };
             let bits = sp.sample(x, y).0;
-            let col = tone[ti];
+            // off the seat the darkest fur is the legs': near black, as on a real capybara
+            let col = if sp.rig.is_some() && ti == 0 {
+                leg_c
+            } else {
+                tone[ti]
+            };
             let full = bits == 63;
             let ch = if sc.ascii {
                 if full { fill } else { '\u{2593}' }

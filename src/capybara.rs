@@ -2289,8 +2289,8 @@ mod tests {
 
     /// The standing body has a real capybara's proportions (round 9 A4; rotoscoped off
     /// photo 028, see scripts/capy_roto.py): nose to rump about 4 times as long as the
-    /// barrel is deep (back to belly), with legs below the belly about a third of its
-    /// height; at 96x22 it still has 2 s of bank to walk between turns.
+    /// barrel is deep (back to belly), with legs below the belly about a quarter of the
+    /// shoulder height (A5); at 96x22 it still has 2 s of bank to walk between turns.
     #[test]
     fn standing_body_has_real_proportions_and_room_to_walk() {
         for (w, h) in [(96u16, 22u16), (120, 40)] {
@@ -2304,10 +2304,7 @@ mod tests {
                 c.iter().map(|p| p.0).min().unwrap(),
                 c.iter().map(|p| p.0).max().unwrap(),
             );
-            let (t, b) = (
-                c.iter().map(|p| p.1).min().unwrap(),
-                c.iter().map(|p| p.1).max().unwrap(),
-            );
+            let b = c.iter().map(|p| p.1).max().unwrap();
             // depth: the filled run down from the back, between the legs (the shortest run
             // over the middle of the barrel, behind the chest: the head and chest are the
             // front 2/5 or so, where the underline still rises to the throat)
@@ -2323,14 +2320,19 @@ mod tests {
             let (_, top, belly) = (l + span / 2..=l + span * 3 / 4).map(run_at).min().unwrap();
             let len = (r - l + 1) as f32;
             let depth = (belly - top + 1) as f32 * 2.0; // rows are twice as tall as columns
-            let legs = (b - belly) as f32 / (b - t + 1) as f32;
+            // round 9 A5: the legs show about a quarter of the shoulder height (the back's
+            // height at mid-barrel, not the hips' peak); at 96x22 that is 2 rows of 9
+            let legs = (b - belly) as f32 / (b - top + 1) as f32;
             // round 9 A4: the barrel ~3x as long as deep with the head 1/4 of the length on
             // top, so nose to rump about 4x (the judged r44 sprite is 3.7x)
             assert!(
                 (2.8..=4.3).contains(&(len / depth)),
                 "{w}x{h}: length {len} cols vs depth {depth} (half-rows)"
             );
-            assert!(legs >= 0.25, "{w}x{h}: legs {legs} of the height");
+            assert!(
+                (0.2..=0.36).contains(&legs),
+                "{w}x{h}: legs {legs} of the shoulder height"
+            );
         }
         let a = capy(96, 22, 5);
         let (lo, hi) = a.capy_walk_range();

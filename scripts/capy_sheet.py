@@ -26,14 +26,14 @@ frames = sys.argv[3:]  # consecutive captures, 0.5 s apart; the first whole one 
 
 
 def body(path):
-    """The sprite's brown pixels: (image, bbox, centre x), bbox None when there are none."""
+    """The sprite's brown pixels (dark-brown legs included): (image, bbox, centre x), bbox None when there are none."""
     im = Image.open(path).convert("RGB")
     px = im.load()
     cols, rows = {}, {}
     for y in range(0, im.height - 60):
         for x in range(im.width):
             r, g, bl = px[x, y]
-            if 90 < r < 235 and r - g > 15 and g - bl > 10 and r - bl > 40 and g < 190:
+            if 60 < r < 235 and r - g > 15 and g - bl > 10 and r - bl > 40 and g < 190:
                 cols[x] = cols.get(x, 0) + 1
                 rows[y] = rows.get(y, 0) + 1
     xs = [x for x, n in cols.items() if n >= 20]
