@@ -65,6 +65,9 @@ def segment(a):
     # No neck: the photo's head is stretched out mid-stride, so the chest is filled in
     # to drop straight from the chin to the forelegs (moved forward under it, LEGS dx)
     m |= poly_mask(CHEST, m.shape)
+    # the muzzle ends square: its front is as tall as it is a little behind the tip
+    col = np.nonzero(m[:, int(NOSE_X) - 14] & (yy[:, 0] < 545))[0]
+    m |= (xx >= NOSE_X - 14) & (yy >= col.min() + 4) & (yy <= col.max())
     m &= xx <= NOSE_X  # whiskers and the grey beard past the nose
     # the grass between the feet: below the hooves' tops keep only the dark legs
     lum0 = 0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]
@@ -165,6 +168,7 @@ def deep_rows(y):
 # HIP_X is let down by up to DROP photo px at the head (which drops whole), the drop
 # fading to nothing at the belly line so the legs stay put.
 HIP_X, DROP = 330.0, 34.0
+FLAT = 0.2
 
 
 def slope(x, y):
@@ -173,6 +177,10 @@ def slope(x, y):
     d = DROP * np.clip((x - HIP_X) / (700.0 - HIP_X), 0, 1)
     head = np.clip((x - 690.0) / 40.0, 0, 1)
     w = np.clip((BELLY - y) / 150.0, 0, 1)
+    # and the barrel is let down by FLAT of its height above the belly line, to about
+    # 3 times as long as deep
+    y = np.where(y < BELLY, BELLY - (BELLY - y) * (1 - FLAT * (1 - head)), y)
+    y = y + head * FLAT * (BELLY - 400.0)  # the head drops with the neck's top
     return y + d * (w + head * (1 - w))
 
 
