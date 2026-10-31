@@ -607,7 +607,7 @@ const SEATED: [&str; 93] = [
 const SEATED_EYE: (i32, i32) = (22, 12);
 const SEATED_NOSTRIL: (i32, i32) = (1, 17);
 /// The standing head's nostril: at the top front of its traced, blunter nose.
-const STAND_NOSTRIL: (i32, i32) = (7, 11);
+const STAND_NOSTRIL: (i32, i32) = (5, 16);
 const SEATED_EAR: (i32, i32) = (33, 3);
 
 /// Rows tall (about the 96x22 capybara) above which the tones stop gaining detail.
