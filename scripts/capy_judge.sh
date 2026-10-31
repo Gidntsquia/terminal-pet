@@ -6,7 +6,7 @@ pose=${1:-}
 cd "$(dirname "$0")/.." || exit 2
 R=plans/r8; V=$R/venv/bin/python; LOG=plans/JUDGE_LOG.md
 case $pose in
-  standing) idle=walk; wait=3; items="A1 A2 A3 A4 A5 A6"; first=11;;
+  standing) idle=walk; wait=2; items="A1 A2 A3 A4 A5 A6"; first=11;;
   lying)    idle=lie;  wait=5; items="A1 A2 A4 A6 A8"; first=1;;
   soaking)  idle=soak; wait=17; items="A1 A2 A6 A9"; first=1;;
   *) echo "usage: $0 standing|lying|soaking" >&2; exit 2;;
@@ -18,10 +18,18 @@ n=$(grep -c "^r[0-9]* $pose " "$LOG" 2>/dev/null); n=$((first + n))
 sock=cj$$; tmp=$(mktemp -d "$R/tmp.XXXXXX"); trap 'tmux -L $sock kill-server 2>/dev/null; rm -rf "$tmp"' EXIT
 tmux -L $sock new-session -d -x 96 -y 22 "CAPY_IDLE=$idle ./target/release/terminal-pet --pet capybara --solo --seed 7" || exit 2
 sleep $wait
-tmux -L $sock capture-pane -e -p > "$tmp/a.ansi" || exit 2
-$V -I scripts/ansi2png.py "$tmp/a.ansi" "$tmp/a.png" || exit 2
+# standing: the walk crosses the pane, so take frames 0.5 s apart; the sheet uses the first
+# one with the whole animal in the pane (and the next one to see which way it walks)
+frames=
+for k in 0 1 2 3 4 5 6 7 8 9 10 11; do
+  tmux -L $sock capture-pane -e -p > "$tmp/a$k.ansi" || exit 2
+  $V -I scripts/ansi2png.py "$tmp/a$k.ansi" "$tmp/a$k.png" || exit 2
+  frames="$frames $tmp/a$k.png"
+  [ $pose = standing ] || break
+  sleep 0.5
+done
 sheet=$R/sheets/$pose-r$n.png
-$V -I scripts/capy_sheet.py "$pose" "$tmp/a.png" "$sheet" || exit 2
+$V -I scripts/capy_sheet.py "$pose" "$sheet" $frames || exit 2
 case $pose in
  standing) apps="A1 Head a brick: nose-to-ear 1/4 of body length, 2/3 of body depth tall; nose tall, blunt, overhanging the mouth; chin set back; deep jaw. A2 Eye small in the upper rear half; ear small, round, on the crown at the back; nostril at the top front of the nose. A3 No neck; chest drops nearly vertically from chin to forelegs. A4 Barrel ~3x long as deep, ~2x long as tall; one arch peaking over the hips; steep round rump; no tail. A5 Legs short (~1/4 of shoulder height visible), forelegs under the shoulder, hind leg a thick thigh in the rump; legs darkest. A6 Coat even reddish brown, darker ridge, paler belly, no bib.";;
  lying) apps="A1 Head a brick: nose tall, blunt, overhanging the mouth; chin set back; deep jaw. A2 Eye small in the upper rear half; ear small, round, on the crown at the back; nostril at the top front of the nose. A4 Barrel ~3x long as deep; one low arch; steep round rump; no tail. A6 Coat even reddish brown, darker ridge, paler belly, no bib. A8 Lying: flat on the belly, chin on the ground, low arch, legs tucked or out behind.";;

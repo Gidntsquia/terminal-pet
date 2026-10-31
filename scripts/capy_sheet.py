@@ -17,25 +17,46 @@ PHOTOS = {
     "lying": ("kilby.jpg", (290, 150, 1090, 590)),
     "soaking": ("055.jpg", (110, 330, 870, 560)),
 }
-pose, sprite, out = sys.argv[1:4]
+pose, out = sys.argv[1:3]
 name, (a, b, c, d) = PHOTOS[pose]
 ph = Image.open(os.path.join(REF, name)).convert("RGB")
 k = ph.width / 1200
 p = ph.crop((round(a * k), round(b * k), round(c * k), round(d * k)))
-s = Image.open(sprite).convert("RGB")
-# the sprite's body: brown pixels (not water, grass or the status line)
-px = s.load()
-cols, rows = {}, {}
-for y in range(0, s.height - 60):
-    for x in range(s.width):
-        r, g, bl = px[x, y]
-        if 90 < r < 235 and r - g > 15 and g - bl > 10 and r - bl > 40 and g < 190:
-            cols[x] = cols.get(x, 0) + 1
-            rows[y] = rows.get(y, 0) + 1
-xs = [x for x, n in cols.items() if n >= 20]
-ys = [y for y, n in rows.items() if n >= 20]
-s = s.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1))
-if pose == "standing":  # the fixed-seed walk faces left; the photo faces right
+frames = sys.argv[3:]  # consecutive captures, 0.5 s apart; the first whole one is used
+
+
+def body(path):
+    """The sprite's brown pixels: (image, bbox, centre x), bbox None when there are none."""
+    im = Image.open(path).convert("RGB")
+    px = im.load()
+    cols, rows = {}, {}
+    for y in range(0, im.height - 60):
+        for x in range(im.width):
+            r, g, bl = px[x, y]
+            if 90 < r < 235 and r - g > 15 and g - bl > 10 and r - bl > 40 and g < 190:
+                cols[x] = cols.get(x, 0) + 1
+                rows[y] = rows.get(y, 0) + 1
+    xs = [x for x, n in cols.items() if n >= 20]
+    ys = [y for y, n in rows.items() if n >= 20]
+    if not xs:
+        return im, None, 0
+    return im, (min(xs), min(ys), max(xs) + 1, max(ys) + 1), sum(xs) / len(xs)
+
+
+info = [body(f) for f in frames]
+pick = 0
+for i, (im, bb, cx) in enumerate(info):  # whole in the pane: not cut at an edge
+    if bb and bb[0] > 0 and bb[2] < im.width:
+        pick = i
+        break
+else:
+    print("no whole frame; using the first", file=sys.stderr)
+s, bb, cx = info[pick]
+flip = False
+if pose == "standing" and pick + 1 < len(info):
+    flip = info[pick + 1][2] < cx  # walking left: the photo faces right
+s = s.crop(bb)
+if flip:
     s = s.transpose(Image.FLIP_LEFT_RIGHT)
 H = 300
 p = p.resize((round(p.width * H / p.height), H), Image.LANCZOS)
