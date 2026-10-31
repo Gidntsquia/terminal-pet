@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Edit the lying template (key (2, 2, 0, ...)) of src/capybara_frames.rs in place.
+"""Edit the lying template (TPL="3, 3, 0" in the environment edits the soaking one) (key (2, 2, 0, ...)) of src/capybara_frames.rs in place.
 
     capy_lying.py OP [args]     OP: shorten K | tall_head C0 C1 DROP | raise_nose ...
 Each round of the round-9 lying loop is one call, committed before the judge runs.
 """
+import os
 import re
 import sys
 
 PATH = "src/capybara_frames.rs"
 text = open(PATH).read()
-m = re.search(r"(Tpl \{ key: \(2, 2, 0, -1, 0, false, false, false\)[^\n]*rows: &\[\n)((?:        \"[^\n]*\",\n)+)", text)
+m = re.search(r"(Tpl \{ key: \(" + os.environ.get("TPL", "2, 2, 0") + r", -1, 0, false, false, false\)[^\n]*rows: &\[\n)((?:        \"[^\n]*\",\n)+)", text)
 head, body = m.group(1), m.group(2)
 rows = [r.strip().rstrip(",").strip('"') for r in body.splitlines()]
 W = max(len(r) for r in rows)
