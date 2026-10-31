@@ -161,7 +161,7 @@ def deepen(x, y):
     """Remapped photo row; the head and the throat below it (x past the shoulder) keep
     theirs, fading in over the shoulder."""
     y = np.asarray(y, dtype=float)
-    t = np.clip((CHEST_X - np.asarray(x, dtype=float)) / 20.0, 0, 1)
+    t = np.clip((CHEST_X - np.asarray(x, dtype=float)) / 110.0, 0, 1)  # the chest stays above the elbows
     return y + t * (deep_rows(y) - y)
 
 
@@ -328,7 +328,7 @@ class Raster:
         legs = cov & ~self.top
         raw = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
         lz = (raw - np.median(lit[body])) / max(1e-6, (hi - lo) / 4)
-        band = np.where(legs, np.clip(0.8 + 1.0 * lz, 0.0, 2.0), band)
+        band = np.where(legs, np.clip(0.4 + 0.8 * lz, 0.0, 2.0), band)
         # the hind thigh: a darker oval in the rump that the hind shin comes out of
         tu, tv = to_tpl(np.float64(THIGH[0]), np.float64(THIGH[1]))
         vv, uu = np.mgrid[0:band.shape[0], 0:band.shape[1]]
