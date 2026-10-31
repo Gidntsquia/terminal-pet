@@ -122,11 +122,11 @@ MOUTH = [(NOSE_X - 4, 498), (NOSE_X + 2, 490), (NOSE_X + 2, 600), (790, 600), (7
 CHEST = [(600, 470), (700, 470), (742, 530), (738, 556), (600, 556)]
 LEGS = {
     # near hind: the shin out of the thigh, reaching back at the end of its stance
-    "nh": {"poly": [(262, 562), (350, 562), (350, 600), (318, 680), (245, 680)],
-           "pivot": (305, 545), "photo": -16.0, "far": False, "dx": 60.0},
+    "nh": {"poly": [(278, 562), (346, 562), (338, 680), (284, 680)],
+           "pivot": (305, 545), "photo": 0.0, "far": False, "dx": 62.0},
     # far hind: the dark leg under the flank
-    "fh": {"poly": [(362, 530), (445, 530), (450, 680), (360, 680)],
-           "pivot": (402, 556), "photo": 2.0, "far": True, "dx": 12.0},
+    "fh": {"poly": [(380, 530), (432, 530), (434, 680), (380, 680)],
+           "pivot": (402, 556), "photo": 2.0, "far": True, "dx": -8.0},
     # near fore: straight under the shoulder (both forelegs are drawn from it)
     "nf": {"poly": [(556, 530), (612, 530), (618, 680), (552, 680)],
            "pivot": (585, 552), "photo": 2.0, "far": False, "dx": 128.0},
@@ -448,12 +448,12 @@ class Raster:
         legs = cov & ~self.top
         raw = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
         lz = (raw - np.median(lit[body])) / max(1e-6, (hi - lo) / 4)
-        band = np.where(legs, np.clip(0.3 * lz, 0.0, 1.0), band)
+        band = np.where(legs, 0.0, band)  # the legs are the darkest of the coat
         # the hind thigh: a darker oval in the rump that the hind shin comes out of
         tu, tv = to_tpl(np.float64(THIGH[0]), np.float64(THIGH[1]))
         vv, uu = np.mgrid[0:band.shape[0], 0:band.shape[1]]
         oval = ((uu + self.u0 - tu) / THIGH_R[0]) ** 2 + ((vv + self.v0 - tv) / THIGH_R[1]) ** 2 <= 1
-        band = np.where(body & oval, np.minimum(band, 2.0), band)
+        band = np.where(body & oval, np.minimum(band, 1.0), band)
         # the pale belly stops in front of the thigh
         band = np.where(body & (uu + self.u0 > tu - THIGH_R[0]) & (band >= 6), 4.0, band)
         band = np.clip(np.round(band), 0, 9).astype(int)
@@ -463,7 +463,7 @@ class Raster:
 BLUR = 2.6  # template px: the wet fur's streaks are noise at this size
 TONE_BAND = (0, 2, 4, 7, 9)
 HIP_AT = 0.2
-THIGH, THIGH_R = (335.0, 500.0), (9.0, 14.0)  # photo centre, template radii
+THIGH, THIGH_R = (392.0, 520.0), (10.0, 13.0)  # photo centre, template radii
 THROAT = 0.35  # the throat crease starts this far down the head
 NOSE_TALL = 0.6  # the nose face's share of the head's height
 HEAD_DEEP = 0.78  # head height over barrel depth
