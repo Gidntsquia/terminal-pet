@@ -431,7 +431,7 @@ def build(a, m, lum, frame=None, graze=0.0):
 
 # At a cell's size the eye, ear and nostril crowd onto a head a dozen pixels long; like
 # any small sprite the head is drawn a little big (HEAD_GROW), grown from the neck.
-HEAD_GROW = 1.25
+HEAD_GROW = 1.4
 GROW_AT = (650.0, 480.0)
 
 
