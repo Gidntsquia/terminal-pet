@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Edit the lying template (key (2, 2, 0, ...)) of src/capybara_frames.rs in place.
+
+    capy_lying.py OP [args]     OP: shorten K | tall_head C0 C1 DROP | raise_nose ...
+Each round of the round-9 lying loop is one call, committed before the judge runs.
+"""
+import re
+import sys
+
+PATH = "src/capybara_frames.rs"
+text = open(PATH).read()
+m = re.search(r"(Tpl \{ key: \(2, 2, 0, -1, 0, false, false, false\)[^\n]*rows: &\[\n)((?:        \"[^\n]*\",\n)+)", text)
+head, body = m.group(1), m.group(2)
+rows = [r.strip().rstrip(",").strip('"') for r in body.splitlines()]
+W = max(len(r) for r in rows)
+rows = [r.ljust(W, ".") for r in rows]
+
+
+def put(new):
+    out = "".join(f'        "{r}",\n' for r in new)
+    open(PATH, "w").write(text[:m.start(2)] + out + text[m.end(2):])
+
+
+op, args = sys.argv[1], [int(a) for a in sys.argv[2:]]
+if op == "shorten":  # drop every K-th column from column C0 on (a shorter barrel)
+    k, c0 = args
+    put(["".join(ch for i, ch in enumerate(r) if i < c0 or (i - c0) % k != k - 1) for r in rows])
+elif op == "tone":  # tone N -> M in columns c0..c1
+    a, b, c0, c1 = args
+    put([r[:c0] + r[c0:c1].replace(str(a), str(b)) + r[c1:] for r in rows])
+elif op == "poly":  # fill empty pixels inside the polygon X1 Y1 X2 Y2 ... with tone T (last arg)
+    tone, pts = str(args[-1]), list(zip(args[0:-1:2], args[1:-1:2]))
+
+    def inside(x, y):
+        c = False
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
+            if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+                c = not c
+        return c
+
+    put(["".join(tone if ch == "." and inside(i + 0.5, j + 0.5) else ch for i, ch in enumerate(r))
+         for j, r in enumerate(rows)])
+else:
+    sys.exit("unknown op")
