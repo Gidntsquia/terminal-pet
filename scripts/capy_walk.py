@@ -283,6 +283,8 @@ HEAD_PHOTO = [
     (816, 527), (806, 533), (793, 536), (778, 533), (763, 526), (748, 519), (730, 515),
     (712, 515),
 ]
+# r9 standing r12: the head 1.2x as tall (about 2/3 of the body depth), nose kept
+HEAD_PHOTO = [(x, 478 + (y - 485) * 1.2) for x, y in HEAD_PHOTO]
 
 
 def _head_uv(x, y):
