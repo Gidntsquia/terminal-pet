@@ -175,8 +175,8 @@ def deep_rows(y):
 # fading to nothing at the belly line so the legs stay put.
 HIP_X, DROP = 330.0, 34.0
 FLAT = 0.15
-HIP_LIFT = 0.15
-HEAD_DROP = 14.0
+HIP_LIFT = 0.3
+HEAD_DROP = 22.0
 
 
 def slope(x, y):
@@ -336,7 +336,7 @@ BLUR = 2.6  # template px: the wet fur's streaks are noise at this size
 TONE_BAND = (0, 2, 4, 7, 9)
 HIP_AT = 0.3
 DOME = 2.0  # the back's fall toward the head: 1 straight, 2 a round dome
-RUMP_LOW = 0.75
+RUMP_LOW = 0.95
 BELLY_PX = 8  # template px of paler belly fur
 HEAD_U = 30  # template columns of head and chin, which keep the coat tone
 LIGHT = 0.7  # bands the photo's light moves the coat
