@@ -698,7 +698,7 @@ def main(argv):
     for q in (1, 2, 3):
         for target, a in (("sit", 0), ("lie", 2)):
             # steps picked so each change (rump first, see LIE_LAG) stays under 40%
-            fq = {"sit": [0, 0.25, 0.5, 0.75, 1], "lie": [0, 0.32, 0.51, 0.72, 1]}[target]
+            fq = {"sit": [0, 0.25, 0.5, 0.75, 1], "lie": [0, 0.32, 0.52, 0.745, 1]}[target]
             for key, f in ((f"(1, {a}, {q}, -1, 0, false, false, false)", fq[q]),
                            (f"({a}, 1, {q}, -1, 0, false, false, false)", fq[4 - q])):
                 rows, hd = change_frame(target, f)
