@@ -21,13 +21,15 @@ def put(new):
     open(PATH, "w").write(text[:m.start(2)] + out + text[m.end(2):])
 
 
-op, args = sys.argv[1], [int(a) for a in sys.argv[2:]]
+op = sys.argv[1]
+args = [int(a) if a.lstrip('-').isdigit() else 0 for a in sys.argv[2:]]
 if op == "shorten":  # drop every K-th column from column C0 on (a shorter barrel)
     k, c0 = args
     put(["".join(ch for i, ch in enumerate(r) if i < c0 or (i - c0) % k != k - 1) for r in rows])
-elif op == "tone":  # tone N -> M in columns c0..c1
-    a, b, c0, c1 = args
-    put([r[:c0] + r[c0:c1].replace(str(a), str(b)) + r[c1:] for r in rows])
+elif op == "tone":  # tones in A (digits, e.g. 123) -> B in columns c0..c1, rows r0..r1
+    a, b, c0, c1, r0, r1 = sys.argv[2], sys.argv[3], *args[2:]
+    put([(r[:c0] + "".join(b if ch in a else ch for ch in r[c0:c1]) + r[c1:]) if r0 <= j < r1 else r
+         for j, r in enumerate(rows)])
 elif op == "poly":  # fill empty pixels inside the polygon X1 Y1 X2 Y2 ... with tone T (last arg)
     tone, pts = str(args[-1]), list(zip(args[0:-1:2], args[1:-1:2]))
 
