@@ -333,6 +333,7 @@ class Raster:
             have = np.nonzero(cov[:, c] & self.top[:, c])[0]
             start = int(have.min()) if len(have) else te
             self.put(cov, range(start, bot + 1), c, min(c, nose + NOTCH + 6))
+        self.mouth = (mouth, nose + 2, nose + MOUTH_W + 4)
         # the mouth: a notch MOUTH_W wide, MOUTH_H tall, cut in under the nose face
         for c in range(nose, nose + MOUTH_W):
             rows = np.arange(cov.shape[0])
@@ -448,6 +449,10 @@ class Raster:
         band = np.where((dpx < RIDGE) & (cc > ec + EAR_HALF + NAPE_W // 2), np.minimum(band, RIDGE_BAND), band)
         head = body & (cc < chest)
         band = np.where(head, 4.0, band)
+        if hasattr(self, "mouth"):  # the mouth line: a dark dash along the nose's lower edge
+            mr, mc0, mc1 = self.mouth
+            ml = body & (rr >= mr - 2) & (rr <= mr) & (cc >= mc0) & (cc < mc1)
+            band = np.where(ml, 0.0, band)
         # the throat: a darker crease from under the ear down to the jaw's back corner
         mid = te + THROAT * (jb - te)
         crease = body & (abs(cc - (chest - 1 - (rr - mid) * 0.15)) < 1.6) & (rr > mid) & (rr <= jb + 2)
