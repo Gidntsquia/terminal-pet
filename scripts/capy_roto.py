@@ -321,22 +321,24 @@ class Raster:
             cov[cut, c] = False
             self.top[cut, c] = False
         # under the nose the mouth and chin step back NOTCH columns (the nose overhangs);
-        # from the chin the jaw's underside runs back and down to the throat, so the head
-        # is a wedge-bottomed block, not a box
+        # under the tall nose face a small notch (the mouth), then the chin a little
+        # behind the nose and a level jaw back to the throat: the head stays a deep brick
         chin = nose + NOTCH
         for c in range(nose, chest):
-            if c < chin:  # the upper lip rounds back under the nose
-                d = c - nose
-                r = LIP_R - math.sqrt(max(0.0, LIP_R * LIP_R - (LIP_R - d) ** 2)) if d < LIP_R else 0.0
-                bot = int(round(mouth - r))
-            else:
-                t = (c - chin) / max(1, chest - chin)
-                bot = int(round(mouth + 2 + (jb - mouth - 2) * t ** JAW_CURVE))
+            bot = jb if c >= chin else int(round(jb - (chin - c) * CHIN_SLOPE))
+            if MOUTH_W > 0 and c < nose + MOUTH_W:
+                bot = max(bot, mouth)
             cov[bot + 1:, c] &= ~self.top[bot + 1:, c]
             self.top[bot + 1:, c] = False
             have = np.nonzero(cov[:, c] & self.top[:, c])[0]
             start = int(have.min()) if len(have) else te
-            self.put(cov, range(start, bot + 1), c, min(c, nose + NOTCH + 6) if c >= chin else nose + R + 2)
+            self.put(cov, range(start, bot + 1), c, min(c, nose + NOTCH + 6))
+        # the mouth: a notch MOUTH_W wide, MOUTH_H tall, cut in under the nose face
+        for c in range(nose, nose + MOUTH_W):
+            rows = np.arange(cov.shape[0])
+            cut = (rows > mouth) & (rows <= mouth + MOUTH_H)
+            cov[cut, c] = False
+            self.top[cut, c] = False
 
     def bands(self, lo, hi):
         """Rows of fur bands: covered pixels' mean brightness ranked into 0-9."""
@@ -470,14 +472,16 @@ TONE_BAND = (0, 2, 4, 7, 9)
 HIP_AT = 0.2
 THIGH, THIGH_R = (392.0, 520.0), (10.0, 13.0)  # photo centre, template radii
 THROAT = 0.35  # the throat crease starts this far down the head
-NOSE_TALL = 0.72  # the nose face's share of the head's height
-HEAD_DEEP = 0.64  # head height over barrel depth
+NOSE_TALL = 0.75  # the nose face's share of the head's height
+HEAD_DEEP = 0.6  # head height over barrel depth
 CHEST_AT = 1  # the chest's front, columns behind the ear
 JAW_CURVE = 0.2  # the jaw's underside: under 1 drops fast behind the chin
-HEAD_UP = 2  # template px the crown is raised over the photo's
-LIP_R = 3.0  # template px: the nose's lower front corner, rounded
-NOTCH = 12  # template px the chin sits behind the nose
-BRICK_R = 2  # template px: the rounded corner between crown and nose
+HEAD_UP = 4  # template px the crown is raised over the photo's
+LIP_R = 5.0  # template px: the nose's lower front corner, rounded
+MOUTH_W, MOUTH_H = 15, 30  # template px: the mouth notch under the nose
+CHIN_SLOPE = 0.8  # the chin's front, rows per column, back from the nose
+NOTCH = 18  # template px the chin sits behind the nose
+BRICK_R = 6  # template px: the rounded corner between crown and nose
 CROWN_SLOPE = 0.0  # rows per column the crown falls toward the nose
 EAR_HALF = 3
 EAR_UP = 4  # rows the ear stands above the crown
