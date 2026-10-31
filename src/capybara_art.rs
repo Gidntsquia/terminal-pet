@@ -607,8 +607,19 @@ const SEATED: [&str; 93] = [
 const SEATED_EYE: (i32, i32) = (22, 12);
 const SEATED_NOSTRIL: (i32, i32) = (1, 17);
 /// The standing head's nostril: at the top front of its traced, blunter nose.
-const STAND_NOSTRIL: (i32, i32) = (5, 16);
+const STAND_NOSTRIL: (i32, i32) = (8, 13);
 const SEATED_EAR: (i32, i32) = (33, 3);
+/// The standing head's eye: high and back, just in front of and below the ear.
+const STAND_EYE: (i32, i32) = (26, 12);
+
+/// Where the eye cell is sampled: EYE_DROP below the traced centre when seated.
+fn eye_at(sp: &Sprite) -> (i32, i32) {
+    if sp.rig.is_some() {
+        STAND_EYE
+    } else {
+        (EYE_AT.0, EYE_AT.1 + EYE_DROP)
+    }
+}
 
 /// Rows tall (about the 96x22 capybara) above which the tones stop gaining detail.
 const TONE_ROWS: f32 = 16.0;
@@ -1343,7 +1354,10 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
             if u < MUZZLE && w < JAW {
                 m = m.min(6.75);
             }
-            grid[(y - ya) as usize * gw + (x - xa) as usize] = Some(tone_at(m, x, y, sp.tone_k()));
+            // the standing sprite's cells take their nearest tone: a checkerboard along the
+            // ridge's edge reads as stripes across the back
+            let k = if sp.rig.is_some() { 1e3 } else { sp.tone_k() };
+            grid[(y - ya) as usize * gw + (x - xa) as usize] = Some(tone_at(m, x, y, k));
         }
     }
     // a capybara taller than TONE_ROWS: a lone cell whose tone none of its four
@@ -1447,7 +1461,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         || p.sink > 0.5;
     // EYE_DROP pixels below the traced eye centre, so even a small capybara has fur all
     // round the eye cell and the eye does not read as a notch in the crown
-    let (ex, ey) = sp.head_xy(EYE_AT.0, EYE_AT.1 + EYE_DROP);
+    let (ex, ey) = sp.head_xy(eye_at(&sp).0, eye_at(&sp).1);
     // the open eye is a sideways slit, 4 sextant pixels wide by 2 high on a 16-row
     // capybara (as big as one tall cell, turned on its side) and scaled up with it: the
     // eye pixels are left out of the fur cells, so they show the dark night behind. The
@@ -1466,7 +1480,11 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         };
         let (ox, oy) = (2 * ex, 3 * (ey - (size - 1)));
         let mut cells: Vec<((i32, i32), u8)> = Vec::new();
-        for &(u, v) in &EYE_SLIT {
+        // standing, the eye is a small 2 x 2 dot: the head is a block, not a face
+        let slit = EYE_SLIT
+            .iter()
+            .filter(|p| sp.rig.is_none() || (0..2).contains(&p.0));
+        for &(u, v) in slit {
             for a in 0..slit_k {
                 for b in 0..slit_k {
                     let uu = u * slit_k + a;
@@ -2019,7 +2037,7 @@ pub fn hush(a: &mut App) {
 #[cfg(test)]
 pub fn head_marks(sp: &Sprite) -> [(i32, i32); 3] {
     [
-        sp.head_xy(EYE_AT.0, EYE_AT.1 + EYE_DROP),
+        sp.head_xy(eye_at(sp).0, eye_at(sp).1),
         {
             let (u, v) = if sp.rig.is_some() {
                 STAND_NOSTRIL
