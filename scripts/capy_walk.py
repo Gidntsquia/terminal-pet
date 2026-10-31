@@ -293,7 +293,7 @@ HEAD_PHOTO = [
     (712, 515),
 ]
 # r9 standing r12: the head 1.2x as tall (about 2/3 of the body depth), nose kept
-HEAD_PHOTO = [(x, 490 + (y - 485) * 1.2) for x, y in HEAD_PHOTO]
+HEAD_PHOTO = [(x, 486 + (y - 485) * 1.35) for x, y in HEAD_PHOTO]
 
 
 def _head_uv(x, y):
@@ -316,7 +316,7 @@ def coat(g, f, rim, dx=0, dy=0):
     underneath. No pale bib: a
     standing capybara's throat and chest are the coat's colour."""
     # lower is darker: a flat mid-brown flank, a darker ridge along the back, a paler belly
-    t = 2.0 if f < 0.12 else (5.0 if f > 0.8 else 4.0)  # r16: stronger ridge and paler belly
+    t = 1.0 if f < 0.12 else (5.0 if f > 0.8 else 4.0)  # r16: stronger ridge and paler belly
     return int(min(9, max(0, round(t))))
 
 
