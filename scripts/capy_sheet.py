@@ -55,6 +55,8 @@ s, bb, cx = info[pick]
 flip = False
 if pose == "standing" and pick + 1 < len(info):
     flip = info[pick + 1][2] < cx  # walking left: the photo faces right
+if pose == "soaking":  # keep the water around the head in the picture
+    bb = (max(0, bb[0] - 40), max(0, bb[1] - 40), min(s.width, bb[2] + 40), min(s.height - 60, bb[3] + 40))
 s = s.crop(bb)
 if flip:
     s = s.transpose(Image.FLIP_LEFT_RIGHT)
