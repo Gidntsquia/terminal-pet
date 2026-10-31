@@ -259,27 +259,41 @@ class Raster:
         eu = int(round(to_tpl(*grow_head(np.float64(PHOTO_EAR[0]), np.float64(PHOTO_EAR[1])))[0])) - self.u0 + 3
         seg = [c for c in cols if c >= eu]
         if seg:
-            peak = seg[int(np.argmin(tp[seg]))]
-            hull_pts = []
-            for c in [c for c in seg if c <= peak]:
-                p = (c, -tp[c])
-                while len(hull_pts) >= 2:
-                    (x1, y1), (x2, y2) = hull_pts[-2], hull_pts[-1]
-                    if (x2 - x1) * (p[1] - y1) - (y2 - y1) * (p[0] - x1) >= 0:
-                        hull_pts.pop()
-                    else:
-                        break
-                hull_pts.append(p)
-            for (x1, y1), (x2, y2) in zip(hull_pts, hull_pts[1:]):
-                for c in range(x1, x2 + 1):
-                    line = -(y1 + (y2 - y1) * (c - x1) / max(1, x2 - x1))
-                    v0 = int(math.ceil(line - 1e-6))
+            # one arch: the peak sits over the hips, a fifth of the length from the
+            # rear, and behind it the rump falls away on a quarter ellipse, steep and
+            # round, down to RUMP_LOW of the barrel's depth
+            rear = int(cols.max())
+            hip = int(rear - HIP_AT * (rear - cols.min()))
+            ptop = int(tp[[c for c in seg if c <= hip]].min()) if any(c <= hip for c in seg) else int(tp[hip])
+            bel = int(np.nonzero(body0[:, hip])[0].max())
+            drop = RUMP_LOW * (bel - ptop)
+            for c in range(hip, rear + 1):
+                t = (c - hip) / max(1, rear - hip)
+                lim = ptop + drop * (1 - math.sqrt(max(0.0, 1 - t * t)))
+                cut = np.arange(cov.shape[0]) < lim
+                cov[cut, c] = False
+                self.top[cut, c] = False
+                if tp[c] > lim:  # fill up to the arch where the photo's back is lower
+                    fill = slice(int(math.ceil(lim)), tp[c])
+                    cov[fill, c] = True
+                    self.top[fill, c] = True
+                    self.s[fill, c] = self.s[tp[c], c] / max(1, self.n[tp[c], c])
+                    self.n[fill, c] = 1
+            # in front of the hips the back falls in a dome to the crown behind the ear
+            te = int(tp[eu]) if eu < len(tp) else ptop
+            for c in range(eu, hip):
+                t = (hip - c) / max(1, hip - eu)
+                lim = ptop + (te - ptop) * t ** DOME
+                v0 = int(math.ceil(lim - 1e-6))
+                cut = np.arange(cov.shape[0]) < v0
+                cov[cut, c] = False
+                self.top[cut, c] = False
+                if tp[c] > v0:
                     fill = slice(v0, tp[c])
                     cov[fill, c] = True
                     self.top[fill, c] = True
-                    if self.n[fill, c].sum() == 0:
-                        self.s[fill, c] = self.s[tp[c], c] / max(1, self.n[tp[c], c]) * 1
-                        self.n[fill, c] = 1
+                    self.s[fill, c] = self.s[tp[c], c] / max(1, self.n[tp[c], c])
+                    self.n[fill, c] = 1
         lab, n = nd.label(cov)
         if n > 1:  # loose specks (a toe tip, a whisker) go
             sz = nd.sum(cov, lab, range(1, n + 1))
@@ -316,6 +330,9 @@ class Raster:
 
 BLUR = 2.6  # template px: the wet fur's streaks are noise at this size
 TONE_BAND = (0, 2, 4, 7, 9)
+HIP_AT = 0.3
+DOME = 2.0  # the back's fall toward the head: 1 straight, 2 a round dome
+RUMP_LOW = 0.75
 BELLY_PX = 8  # template px of paler belly fur
 HEAD_U = 30  # template columns of head and chin, which keep the coat tone
 LIGHT = 0.7  # bands the photo's light moves the coat
