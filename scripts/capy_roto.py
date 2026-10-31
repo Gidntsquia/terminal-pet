@@ -128,7 +128,7 @@ LEGS = {
 # hind, far fore a quarter apart); stance is the first STANCE of the cycle
 PHASE = {"nh": 0.62, "nf": 0.87, "fh": 0.12, "ff": 0.37}
 STANCE = 0.62
-SWING = {"h": 17.0, "f": 19.0}  # degrees either side of upright
+SWING = {"h": 12.0, "f": 19.0}  # degrees either side of upright
 LIFT = 9.0  # photo px a swinging foot rises
 
 
@@ -168,8 +168,8 @@ def deep_rows(y):
 # HIP_X is let down by up to DROP photo px at the head (which drops whole), the drop
 # fading to nothing at the belly line so the legs stay put.
 HIP_X, DROP = 330.0, 34.0
-FLAT = 0.35
-HEAD_DROP = 22.0
+FLAT = 0.15
+HEAD_DROP = 14.0
 
 
 def slope(x, y):
@@ -187,9 +187,21 @@ def slope(x, y):
     return y + d * (w + head * (1 - w))
 
 
+# The photo's barrel is stretched out mid-stride: the flank between the hip and the
+# shoulder is shortened to SQUEEZE, so the whole animal is about twice as long as tall.
+SQ0, SQ1, SQUEEZE = 380.0, 640.0, 0.8
+
+
+def squeeze(x):
+    x = np.asarray(x, dtype=float)
+    return np.where(x >= SQ1, x, np.where(x >= SQ0, SQ1 - (SQ1 - x) * SQUEEZE,
+                                          x + (SQ1 - SQ0) * (1 - SQUEEZE)))
+
+
 def to_tpl(x, y):
     """Template (u, v) of photo point (x, y): mirrored so the nose is on the left."""
     y = slope(x, y)
+    x = squeeze(x)
     return (NOSE_X - x) * PS, GROUND + 1 - (GROUND_Y - deepen(x, y)) * PS
 
 
@@ -253,6 +265,7 @@ class Raster:
         top = np.where(body.any(0), np.argmax(body, 0), 0)
         dpx = np.arange(body.shape[0])[:, None] - top[None, :]
         bot = body.shape[0] - 1 - np.argmax(body[::-1], 0)
+        bot = nd.maximum_filter1d(bot, 9)  # a steady line, not each column's stair
         dbot = bot[None, :] - np.arange(body.shape[0])[:, None]
         # the paler belly: the lowest cell of the barrel (not the head, left of HEAD_U)
         pale = (dbot < BELLY_PX) & (np.arange(body.shape[1])[None, :] > HEAD_U)
@@ -268,7 +281,7 @@ class Raster:
 
 BLUR = 2.6  # template px: the wet fur's streaks are noise at this size
 TONE_BAND = (0, 2, 4, 7, 9)
-BELLY_PX = 6  # template px of paler belly fur
+BELLY_PX = 8  # template px of paler belly fur
 HEAD_U = 30  # template columns of head and chin, which keep the coat tone
 LIGHT = 0.7  # bands the photo's light moves the coat
 RIDGE = 4  # template px: the dark ridge along the back, fading out over as much again
