@@ -251,6 +251,35 @@ class Raster:
         """Rows of fur bands: covered pixels' mean brightness ranked into 0-9."""
         cov = self.n * PS * PS >= 0.3  # stretched rows thin the splats out
         cov = nd.binary_fill_holes(cov)
+        # no neck: the topline runs straight from behind the ear to the rump's peak (its
+        # upper hull there), filling the dip a stretched-out neck leaves
+        body0 = cov & self.top
+        cols = np.nonzero(body0.any(0))[0]
+        tp = np.argmax(body0, 0)
+        eu = int(round(to_tpl(*grow_head(np.float64(PHOTO_EAR[0]), np.float64(PHOTO_EAR[1])))[0])) - self.u0 + 3
+        seg = [c for c in cols if c >= eu]
+        if seg:
+            peak = seg[int(np.argmin(tp[seg]))]
+            hull_pts = []
+            for c in [c for c in seg if c <= peak]:
+                p = (c, -tp[c])
+                while len(hull_pts) >= 2:
+                    (x1, y1), (x2, y2) = hull_pts[-2], hull_pts[-1]
+                    if (x2 - x1) * (p[1] - y1) - (y2 - y1) * (p[0] - x1) >= 0:
+                        hull_pts.pop()
+                    else:
+                        break
+                hull_pts.append(p)
+            for (x1, y1), (x2, y2) in zip(hull_pts, hull_pts[1:]):
+                for c in range(x1, x2 + 1):
+                    line = -(y1 + (y2 - y1) * (c - x1) / max(1, x2 - x1))
+                    v0 = int(math.ceil(line - 1e-6))
+                    fill = slice(v0, tp[c])
+                    cov[fill, c] = True
+                    self.top[fill, c] = True
+                    if self.n[fill, c].sum() == 0:
+                        self.s[fill, c] = self.s[tp[c], c] / max(1, self.n[tp[c], c]) * 1
+                        self.n[fill, c] = 1
         lab, n = nd.label(cov)
         if n > 1:  # loose specks (a toe tip, a whisker) go
             sz = nd.sum(cov, lab, range(1, n + 1))
