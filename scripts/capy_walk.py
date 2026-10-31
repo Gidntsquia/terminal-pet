@@ -110,7 +110,7 @@ TORSO_PHOTO = [
 TORSO_PHOTO = [(x, 572 - (572 - y) * (0.9 + 0.1 * min(1, max(0, (x - 650) / 90))))
                for x, y in TORSO_PHOTO]
 # r9 standing r14: one arch peaking over the hips, the back dropping to a lower head
-TORSO_PHOTO = [(x, y - 40 * max(0.0, 1 - ((x - 430) / 230) ** 2) + 12 * min(1, max(0, (x - 600) / 100))
+TORSO_PHOTO = [(x, y - 28 * max(0.0, 1 - ((x - 430) / 230) ** 2) + 12 * min(1, max(0, (x - 600) / 100))
                 if y < 500 else y) for x, y in TORSO_PHOTO]
 # r9 standing r15: the chest set back under the jaw, so the chin overhangs it
 TORSO_PHOTO = [(x - 55 if x >= 735 and y >= 440 else x, y) for x, y in TORSO_PHOTO]
