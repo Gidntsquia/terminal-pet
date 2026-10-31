@@ -61,6 +61,10 @@ def main(src, dst):
                 while i < len(p):
                     if p[i] == 0:
                         fg, bg = FG, None
+                    elif p[i] == 39:
+                        fg = FG
+                    elif p[i] == 49:
+                        bg = None
                     elif p[i] in (38, 48) and i + 4 < len(p) and p[i + 1] == 2:
                         c = tuple(p[i + 2 : i + 5])
                         if p[i] == 38:

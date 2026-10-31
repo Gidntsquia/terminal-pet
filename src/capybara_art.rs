@@ -9,6 +9,9 @@ const GRASS: Rgb = (0x4E, 0xA0, 0x48);
 const GRASS_D: Rgb = (0x2E, 0x70, 0x34);
 const REED: Rgb = (0x5A, 0x94, 0x3C);
 const WATER: Rgb = (0x5C, 0xA4, 0xC4);
+/// A submerged body: a deeper blue than the water, with a little of its own colour.
+const SUNK: Rgb = (0x3E, 0x80, 0xA6);
+const UNDER: f32 = 0.12;
 const RIPPLE: Rgb = (0xC8, 0xF0, 0xF8);
 const STONE: Rgb = (0x9A, 0x96, 0x90);
 const STONE_D: Rgb = (0x6E, 0x6A, 0x66);
@@ -320,7 +323,10 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
         (pl.vcx() - (pl.x1 - pl.vx0()) as f32 * 0.22).round() as i32,
         pl.top + ((pl.bot - pl.top) / 3).max(1),
     );
-    cv.put(gx, gy, g(cv, '\u{2588}', '*'), GLINT);
+    // (not while it soaks: beside the head it reads as part of it)
+    if sink < 0.5 {
+        cv.put(gx, gy, g(cv, '\u{2588}', '*'), GLINT);
+    }
     // three slow ripples, each sliding a cell every second or so
     for (i, (fx, fy)) in [(0.30, 0.45), (0.62, 0.30), (0.50, 0.75)]
         .into_iter()
@@ -333,6 +339,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
         let y = pl.top + ((pl.bot - pl.top) as f32 * fy).round() as i32;
         if pl.contains(x, y) {
             cv.put(x, y, '~', RIPPLE);
+            wet(cv, x, y);
         }
     }
     // three yuzu bobbing on the water, drifting a cell now and then; while the
@@ -342,6 +349,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
         let x = fx + if i == 0 && sink > 0.5 { 0 } else { drift };
         if pl.contains(x, fy) {
             cv.put(x, fy, 'o', if i == 1 { YUZU_O } else { YUZU });
+            wet(cv, x, fy);
         }
     }
     // thin steam wisps rising off the water a row at a time and fading 3-4 rows up;
@@ -417,9 +425,16 @@ pub fn wade_depth(pl: &Pool, s: f32, feet: i32) -> i32 {
     (deep - feet).max(0)
 }
 
+/// A glyph floating on the pool has the water behind it, not the night.
+fn wet(cv: &mut Canvas, x: i32, y: i32) {
+    if !cv.ascii && x >= 0 && y >= 0 && (x as usize) < cv.w && (y as usize) < cv.h {
+        cv.cells[y as usize * cv.w + x as usize].bg = Some(WATER);
+    }
+}
+
 /// The row the soaking capybara's water line sits on (the eyes and nose just above it).
 pub fn soak_line(pl: &Pool) -> i32 {
-    (pl.cy().round() as i32).max(pl.top + 2)
+    (pl.cy().round() as i32).max(pl.top + 4).min(pl.bot)
 }
 
 /// A ring of rounded grey stones around the pool: `(__)` along the near and far rims,
@@ -611,10 +626,28 @@ const STAND_NOSTRIL: (i32, i32) = (6, 7);
 const SEATED_EAR: (i32, i32) = (33, 3);
 /// The standing head's eye: high and back, just in front of and below the ear.
 const STAND_EYE: (i32, i32) = (24, 6);
+/// The soaking head's eye: up under the crown and back toward the ear, as a swimming
+/// capybara's sits on top of its head (`capy_roto.py`'s SOAK_EYE).
+const SOAK_EYE: (i32, i32) = (28, -3);
+/// The soaking head's nostril: on the top front corner of the nose.
+const SOAK_NOSTRIL: (i32, i32) = (0, -3);
+
+/// Where the nostril cell is sampled.
+fn nostril_at(sp: &Sprite) -> (i32, i32) {
+    if sp.soak {
+        SOAK_NOSTRIL
+    } else if sp.rig.is_some() {
+        STAND_NOSTRIL
+    } else {
+        NOSTRIL_AT
+    }
+}
 
 /// Where the eye cell is sampled: EYE_DROP below the traced centre when seated.
 fn eye_at(sp: &Sprite) -> (i32, i32) {
-    if sp.rig.is_some() {
+    if sp.soak {
+        SOAK_EYE
+    } else if sp.rig.is_some() {
         STAND_EYE
     } else {
         (EYE_AT.0, EYE_AT.1 + EYE_DROP)
@@ -755,7 +788,8 @@ const HEAD_PIVOT: (i32, i32) = (38, 18);
 const RU0: i32 = -64;
 const RW: i32 = 256;
 const RV0: i32 = -48;
-const RH: i32 = TH + 4 - RV0;
+/// Room under the ground row for the soaking body under the water.
+const RH: i32 = TH + 60 - RV0;
 
 /// Where the head sits in a template: turned `a` radians nose down after squashing it
 /// across by `sx` and flipping it by `sy`, with its pivot at `at`.
@@ -939,6 +973,8 @@ pub struct Sprite {
     turn: f32,
     /// The put-together silhouette, for every pose but the plain seated one.
     rig: Option<std::rc::Rc<Frame>>,
+    /// Soaking: the eye sits higher on the head, just under the crown.
+    soak: bool,
 }
 
 /// How much of a seated head shift template pixel (u, v) takes: all of it on the head (in
@@ -1043,6 +1079,7 @@ impl Sprite {
                 0.0
             },
             rig,
+            soak: sa == Sil::Soak && sb == Sil::Soak,
         }
     }
 
@@ -1144,14 +1181,16 @@ impl Sprite {
 
     /// Columns and rows the sprite can cover (inclusive).
     pub fn bounds(&self) -> (i32, i32, i32, i32) {
-        let (ua, ub, vt) = match &self.rig {
-            Some(fr) => (fr.ext.0 - 2, fr.ext.1 + 2, fr.ext.2 - 2),
-            None => (-8, TW + 8, -12),
+        let (ua, ub, vt, vb) = match &self.rig {
+            Some(fr) => (fr.ext.0 - 2, fr.ext.1 + 2, fr.ext.2 - 2, fr.ext.3),
+            None => (-8, TW + 8, -12, TH),
         };
         let (a, _) = self.xy(ua, 0);
         let (b, _) = self.xy(ub, 0);
         let top = self.gy - ((TH - vt) as f32 * self.s / 2.0).ceil() as i32;
-        (a.min(b), a.max(b), top, self.gy + 1)
+        // the soaking body goes on down under the water
+        let under = ((vb - TH).max(0) as f32 * self.s / 2.0).ceil() as i32;
+        (a.min(b), a.max(b), top, self.gy + 1 + under)
     }
 
     /// Cells (across and down) of the patch a cell's tone is averaged over: 1 up to a
@@ -1438,11 +1477,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     }
     // nostril (it twitches after a boop), at the top front of the snout
     let wig = p.nose > 0.0 && ((body.t * 18.0) as i32) % 2 == 0;
-    let (nu, nv) = if sp.rig.is_some() {
-        STAND_NOSTRIL
-    } else {
-        NOSTRIL_AT
-    };
+    let (nu, nv) = nostril_at(&sp);
     let (nx, ny) = sp.head_xy(nu, nv + if wig { 3 } else { 0 });
     let in_pane = nx >= 0 && ny >= 0 && nx < sc.w as i32 && ny < sc.h as i32;
     if sp.rig.is_some() && !sc.ascii && blocks() == Blocks::Sextant && in_pane {
@@ -1551,6 +1586,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
                 sc.cells[i] = Cell {
                     ch: ' ',
                     fg: Some(EYE),
+                    bg: None,
                 };
             } else {
                 sc.cells[i].ch = sextant(left);
@@ -1802,8 +1838,8 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     // the nostril and the eye are notches in their fur cells: left as they are
     let marks = if sp.rig.is_some() {
         [
-            sp.head_xy(STAND_NOSTRIL.0, STAND_NOSTRIL.1),
-            sp.head_xy(STAND_EYE.0, STAND_EYE.1),
+            sp.head_xy(nostril_at(&sp).0, nostril_at(&sp).1),
+            sp.head_xy(eye_at(&sp).0, eye_at(&sp).1),
         ]
     } else {
         [(-1, -1); 2]
@@ -1882,9 +1918,20 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                 if pool.is_some_and(|pl| !pl.contains(nx, y as i32)) {
                     continue;
                 }
-                cv.cells[i] = Cell {
-                    ch: g(cv, '\u{2588}', ' '),
-                    fg: Some(WATER),
+                // what is under the surface shows through it, dim and blue, so the line
+                // where the fur comes out of the water reads as the water line
+                cv.cells[i] = if cv.ascii {
+                    Cell {
+                        ch: ' ',
+                        fg: Some(WATER),
+                        bg: None,
+                    }
+                } else {
+                    Cell {
+                        ch: c.ch,
+                        fg: c.fg.map(|f| lerp(SUNK, f, UNDER)),
+                        bg: Some(WATER),
+                    }
                 };
                 continue;
             }
@@ -1893,20 +1940,10 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                 && clip.is_some()
                 && pool.is_some_and(|pl| pl.contains(nx, y as i32))
                 && !marks.contains(&(nx, y as i32))
-                && let Some(bits) = sextant_bits(c.ch)
-                && bits != 63
             {
-                // a cell has one colour and the terminal's night behind it: over the water
-                // a part-filled cell would show a black edge, so it is fur or water whole
-                if bits.count_ones() >= 3 {
-                    c.ch = '\u{2588}';
-                } else {
-                    cv.cells[i] = Cell {
-                        ch: g(cv, '\u{2588}', ' '),
-                        fg: Some(WATER),
-                    };
-                    continue;
-                }
+                // over the water the part-filled edges have the pool behind them; the eye
+                // and nostril keep the dark
+                c.bg = Some(WATER);
             }
             cv.cells[i] = c;
             cv.owner[i] = id;
@@ -2112,11 +2149,7 @@ pub fn head_marks(sp: &Sprite) -> [(i32, i32); 3] {
     [
         sp.head_xy(eye_at(sp).0, eye_at(sp).1),
         {
-            let (u, v) = if sp.rig.is_some() {
-                STAND_NOSTRIL
-            } else {
-                NOSTRIL_AT
-            };
+            let (u, v) = nostril_at(sp);
             sp.head_xy(u, v)
         },
         sp.head_xy(EAR_AT.0, EAR_AT.1),

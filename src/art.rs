@@ -139,6 +139,8 @@ const DIM: Rgb = (0x80, 0x80, 0x80);
 pub struct Cell {
     pub ch: char,
     pub fg: Option<Rgb>,
+    /// What shows behind a part-filled glyph; `None` is the terminal's own background.
+    pub bg: Option<Rgb>,
 }
 
 pub struct Canvas {
@@ -157,7 +159,14 @@ impl Canvas {
         Canvas {
             w: w as usize,
             h: h as usize,
-            cells: vec![Cell { ch: ' ', fg: None }; w as usize * h as usize],
+            cells: vec![
+                Cell {
+                    ch: ' ',
+                    fg: None,
+                    bg: None
+                };
+                w as usize * h as usize
+            ],
             ascii,
             owner: vec![NONE; w as usize * h as usize],
         }
@@ -167,7 +176,11 @@ impl Canvas {
             return;
         }
         let ch = if self.ascii { asciify(ch) } else { ch };
-        self.cells[y as usize * self.w + x as usize] = Cell { ch, fg: Some(c) };
+        self.cells[y as usize * self.w + x as usize] = Cell {
+            ch,
+            fg: Some(c),
+            bg: None,
+        };
     }
     pub fn text_center(&mut self, y: i32, s: &str, c: Rgb) {
         let n = s.chars().count() as i32;
@@ -464,7 +477,11 @@ pub fn footer_line(app: &App, room: usize) -> String {
 fn draw_footer(cv: &mut Canvas, app: &App) {
     let (w, y) = (cv.w as i32, cv.h as i32 - 1);
     for x in 0..w {
-        cv.cells[y as usize * cv.w + x as usize] = Cell { ch: ' ', fg: None };
+        cv.cells[y as usize * cv.w + x as usize] = Cell {
+            ch: ' ',
+            fg: None,
+            bg: None,
+        };
     }
     let age = format!("age {}", crate::stats::short(app.stats.age));
     let ax = w - age.chars().count() as i32 - 1;

@@ -178,6 +178,7 @@ fn draw(
                 let cell = &mut buf[(x as u16, y as u16)];
                 cell.set_char(c.ch);
                 cell.set_fg(color(mode, c.fg));
+                cell.set_bg(color(mode, c.bg));
             }
         }
     })?;

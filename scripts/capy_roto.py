@@ -917,21 +917,80 @@ LIE_CHIN = 1.0  # the head goes on down until the chin is on the ground (share o
 LIE_NECK = 18  # template columns behind the head the extra drop of the head fades over
 LIE_PAW = (12, 8)  # the forepaw showing under the chest: px long, rows tall
 LIE_HIND = (20, 6)  # the hind foot along the ground under the rump
-SOAK_EYE = (24, 6)  # the eye and nostril (as capybara_art.rs's STAND_EYE/STAND_NOSTRIL)
-SOAK_NOSTRIL = (6, 7)
-SOAK_ABOVE = 2  # template px of fur under the lower of the eye and nostril above the water
+SOAK_EYE = (28, -3)  # the eye and nostril (as capybara_art.rs's STAND_EYE/STAND_NOSTRIL)
+SOAK_NOSTRIL = (0, -3)
+SOAK_ABOVE = 11  # template px of fur under the lower of the eye and nostril above the water
 SOAK_BACK = 5  # template px of the back above the water (the body is tipped nose up to it)
 SOAK_HEAD_TILT = 0.1  # and its head
-SOAK_EAR = (5, 3)  # the ear: a nub on the crown, px wide and tall
+SOAK_HEAD_MIN = 4  # the darkest tone band left on the soaking head
+SOAK_CROWN_CUT = True  # cut the head's top off flat at its crown (ear and all)
+SOAK_MUZZLE_R = 4  # px: the muzzle's rounded top front corner
+SOAK_CROWN_PCT = 12  # the flat crown: this percentile of the head's column tops
+SOAK_EAR = (4, 3)  # the ear: a nub on the crown, px wide and tall
 SOAK_EAR_BACK = 3  # px in from the back of the head
 SOAK_SMOOTH = 21  # template px the back's top is averaged over
-SOAK_SLOPE = 20  # template px behind the head over which the neck runs down to the back
-SOAK_BACK_LEN = 400  # template px behind the head that the back shows for
+SOAK_SLOPE = 6  # template px behind the head over which the neck runs down to the back
+SOAK_BACK_LEN = 45  # template px behind the head that the back shows for
 SOAK_EAR_DARK = 0  # px of the ear's dark patch
 SOAK_NOSE = (0, 0)  # the nose block's px width and the px it stands above the crown
 SOAK_EAR_TONE = -1  # the ear's tone band (-1: the crown's)
 SOAK_SPECK = 60  # template px: smaller pieces above the water are left under it
 SOAK_NECK = 20  # template columns behind the head the raised head bends the back up over
+
+
+# The soaking outline above the water, traced off the reference photo (a capybara head
+# in water, Wikimedia), mirrored to face left: (distance behind the nose, height above
+# the water), both in head lengths (nose to the back of the ear).
+SOAK_PROFILE = True
+SOAK_TOP = [(0.1, 0.225), (0.25, 0.215), (0.45, 0.245), (0.8, 0.275), (0.9, 0.255), (0.98, 0.19),
+            (1.08, 0.09), (1.18, 0.06), (1.35, 0.075), (1.6, 0.085), (1.9, 0.075), (2.1, 0.045),
+            (2.25, 0.0)]
+SOAK_SCALE = 1.25  # the head drawn this much bigger than the standing one: the
+# features it is known by need cells to show in
+SOAK_SNOUT = (0.12, 0.13, 0.12, 0.155)  # the nose: a round bulge (centre, radii) over the
+# set-back chin, in front of the skull, which starts SOAK_TOP[0][0] behind the nose tip
+SOAK_SNOUT_P = 3.5
+SOAK_MOUTH = (0.06, 0.045)  # the mouth: a notch under the nose at the water (head lengths)
+SOAK_EAR_AT = (0.86, 0.0, 0.065, 0.05)  # the ear: a small round lobe on the crown (centre,
+# height of its centre over the crown, radii)
+SOAK_EYE_AT = (0.66, 0.155)  # the eye and the nostril (head lengths)
+SOAK_NOSE_AT = (0.04, 0.22)
+SOAK_VA = 1.4  # template rows per template column of the same length on screen
+SOAK_RIDGE_FROM = 0.95  # head lengths behind the nose the darker ridge starts
+SOAK_RIDGE = 4  # template rows of darker ridge along the top
+
+
+def soak_profile(keep, wl, n0, L, hd):
+    """Redraw `keep` above the water line `wl` (nose at column `n0`, head length `L`): the
+    head (a round nose over a set-back chin, a skull rising to the ear), the ear, and the
+    nape and back that break the surface behind it."""
+    keep = keep.copy()
+    keep[: wl + 1] = -1
+    ds, hs = zip(*SOAK_TOP)
+    rr, cc = np.mgrid[0: wl + 1, 0:CW]
+    d = (cc + 0.5 - n0) / L
+    h = (wl + 1 - (rr + 0.5)) / (L * SOAK_VA)
+    top = np.interp(d, ds, hs, left=-1, right=-1)
+    body = (d >= ds[0]) & (h <= top) & (top > 0)
+    nu, nv, nru, nrv = SOAK_SNOUT
+    # a squarish block (a superellipse) with rounded corners
+    nose = np.abs((d - nu) / nru) ** SOAK_SNOUT_P + np.abs((h - nv) / nrv) ** SOAK_SNOUT_P <= 1
+    ec, eup, er, erv = SOAK_EAR_AT
+    ev = float(np.interp(ec, ds, hs)) + eup
+    ear = ((d - ec) / er) ** 2 + ((h - ev) / erv) ** 2 <= 1
+    fur = (body | nose | ear) & ~((d < SOAK_MOUTH[0]) & (h < SOAK_MOUTH[1]))
+    keep[: wl + 1] = np.where(fur, 4, -1)
+    # the darker ridge along the nape and back, and the ear
+    for c in range(CW):
+        col = np.nonzero(fur[:, c])[0]
+        if len(col) and (c + 0.5 - n0) / L > SOAK_RIDGE_FROM:
+            keep[col[0]: col[0] + SOAK_RIDGE, c] = 2
+    keep[: wl + 1][ear & ~body] = 2
+    for name, (dd, hh) in (("eye", SOAK_EYE_AT), ("nostril", SOAK_NOSE_AT)):
+        pu, pv = n0 + dd * L + CU0, wl + 1 - hh * L * SOAK_VA + CV0
+        qu, qv = head_inv(hd, pu, pv)
+        print(f"soak {name} head cell ({round(qu - 0.5)}, {round(qv - 1.0)})", file=sys.stderr)
+    return keep
 
 
 def tpl_rows(out):
@@ -1105,24 +1164,39 @@ def lie_soak(text, new_rows, nu0, nv0, new_hd, head_mask_new):
 
     # the body tips further than the head, which stays nearer level
     th = turned(np.where(n_head, gn, -1), SOAK_HEAD_TILT)
+    # the dark mouth, jaw and cheek shading is under the water: what shows is even coat,
+    # not dark bars standing in the water like legs
+    th = np.where(th >= 0, np.maximum(th, SOAK_HEAD_MIN), th)
     # the ear: a low round nub on the crown, not a post standing up out of the water
     tops = np.array([np.nonzero(th[:, c] >= 0)[0].min() for c in range(CW) if (th[:, c] >= 0).any()])
-    crown = int(np.percentile(tops, 30))
-    th[: max(0, crown)] = -1
+    if SOAK_CROWN_CUT:
+        crown = int(np.percentile(tops, SOAK_CROWN_PCT))
+        th[: max(0, crown)] = -1
     hc = [c for c in range(CW) if (th[:, c] >= 0).any()]
     ew, eh = SOAK_EAR
-    for k, c in enumerate(range(hc[-1] - SOAK_EAR_BACK - ew, hc[-1] - SOAK_EAR_BACK)):
-        top = np.nonzero(th[:, c] >= 0)[0].min()
-        # a round bump: full height in the middle, lower at its sides
+    # the ear: a small round nub standing on the back corner of the flat crown
+    ctop = {c: np.nonzero(th[:, c] >= 0)[0].min() for c in hc}
+    crown_row = min(ctop.values())
+    back = max(c for c in hc if ctop[c] <= crown_row + 2) - SOAK_EAR_BACK
+    nape0 = back + SOAK_EAR_BACK + 1  # the first column behind the crown
+    # the crown flat from the brow to the ear, no notches
+    for c in hc:
+        if ctop[c] <= crown_row + 3 and c <= back + SOAK_EAR_BACK:
+            th[crown_row:ctop[c], c] = th[ctop[c], c]
+    for k, c in enumerate(range(back - ew + 1, back + 1) if ew else []):
         x = (k + 0.5) / ew * 2 - 1
-        e = eh
-        th[top - e:top, c] = th[top, c] if SOAK_EAR_TONE < 0 else SOAK_EAR_TONE
-        # the ear is a dark patch on the crown's top row, not a post standing above it
-        th[top:top + SOAK_EAR_DARK, c] = 0
+        e = eh if abs(x) < 0.5 else eh - 1
+        tone = th[ctop[c], c] if SOAK_EAR_TONE < 0 else SOAK_EAR_TONE
+        th[crown_row - e:ctop[c], c] = tone
     # the nose: a tall blunt block at the front standing a step above the crown
     for c in hc[:SOAK_NOSE[0]]:
         top = np.nonzero(th[:, c] >= 0)[0].min()
         th[top - SOAK_NOSE[1]:top, c] = th[top, c]
+    # the muzzle's top front corner rounded off
+    r = SOAK_MUZZLE_R
+    for k, c in enumerate(hc[:r]):
+        d = r - k - 0.5
+        th[crown_row:crown_row + int(round(r - math.sqrt(max(0.0, r * r - d * d)))), c] = -1
     t = SOAK_HEAD_TILT
     ct, st = math.cos(t), math.sin(t)
     ha, hsx, hsy, hau, hav = new_hd
@@ -1130,7 +1204,17 @@ def lie_soak(text, new_rows, nu0, nv0, new_hd, head_mask_new):
     t_hd = (ha - t, hsx, hsy, P[0] + ct * pu - st * pv + CU0, P[1] + st * pu + ct * pv + CV0)
     ev = max(head_fwd(t_hd, SOAK_EYE[0] + 0.5, SOAK_EYE[1] + 1.0)[1],
              head_fwd(t_hd, SOAK_NOSTRIL[0] + 0.5, SOAK_NOSTRIL[1] + 1.0)[1])
-    cut = int(math.ceil(ev)) + SOAK_ABOVE  # the water line (template row)
+    # the water line (template row): SOAK_ABOVE px of the head under the flat crown show
+    cut = crown_row + CV0 + SOAK_ABOVE
+    if os.environ.get("SOAK_DEBUG"):
+        print("eye", head_fwd(t_hd, SOAK_EYE[0] + 0.5, SOAK_EYE[1] + 1.0),
+              "nostril", head_fwd(t_hd, SOAK_NOSTRIL[0] + 0.5, SOAK_NOSTRIL[1] + 1.0),
+              "crown_row", crown_row + CV0, "ear cols", back - ew + 1 + CU0, back + CU0,
+              "front", hc[0] + CU0, "cut", cut)
+        for u in range(-2, 34, 4):
+            for v in range(-4, 12, 4):
+                print((u, v), [round(x, 1) for x in head_fwd(t_hd, u, v)], end="  ")
+            print()
     # the body tipped until the top of its back is SOAK_BACK above the water
     best = None
     for tt in np.linspace(0.0, 0.6, 61):
@@ -1154,7 +1238,6 @@ def lie_soak(text, new_rows, nu0, nv0, new_hd, head_mask_new):
     tilted = np.where(th >= 0, th, tb)
     dvv = GROUND - cut
     keep = tilted.copy()
-    keep[cut + 2 - CV0 + 1:, :] = -1
     # what breaks the surface: the head and the back, not slivers cut off the neck
     lab, n = nd.label(keep[: cut - CV0 + 1] >= 0)
     for i in range(1, n + 1):
@@ -1164,23 +1247,35 @@ def lie_soak(text, new_rows, nu0, nv0, new_hd, head_mask_new):
     # neck runs straight down to where the back breaks the surface, as in the photo
     wl = cut - CV0  # canvas row of the water line
     above = keep[: wl + 1] >= 0
-    hr = max(c for c in range(CW) if (th[: wl + 1, c] >= 0).any())
-    back = [c for c in range(hr + 1, CW) if above[:, c].any()]
-    b0 = next((c for c in back if c > hr + SOAK_SLOPE), back[0] if back else hr + 1)
-    # the head's top at its back, below the ear
-    h_top = np.nonzero(th[:, hr - SOAK_EAR_BACK - SOAK_EAR[0] - 1] >= 0)[0].min() + SOAK_EAR[1]
-    b_top = np.nonzero(keep[:, b0] >= 0)[0].min() if (keep[:, b0] >= 0).any() else wl
-    for c in range(hr + 1, b0):
-        f = (c - hr) / max(1, b0 - hr)
-        top = int(round(h_top + (b_top - h_top) * f))
-        tone = next((keep[r, c] for r in range(wl, CH) if keep[r, c] >= 0), 2)
+    hr = nape0 - 1
+    h_top = crown_row
+    # behind the head: the nape dips smoothly to one low round hump of back, which goes
+    # under again SOAK_BACK_LEN behind the head
+    for c in range(hr + 1, CW):
+        x = (c - hr) / SOAK_BACK_LEN
+        hump = SOAK_BACK * math.sqrt(max(0.0, 1 - ((x - 0.45) / 0.55) ** 2)) if x < 1 else -1
+        if c - hr < SOAK_SLOPE:
+            k = 0.5 - 0.5 * math.cos(math.pi * (c - hr) / SOAK_SLOPE)
+            hump = (wl - h_top) * (1 - k) + max(hump, 0) * k
+        top = int(round(wl + 1 - hump))
+        tone = next((keep[r, c] for r in range(wl + 1, CH) if keep[r, c] >= 0), 2)
         keep[:top, c] = -1
-        keep[top: wl + 3, c] = np.where(keep[top: wl + 3, c] >= 0, keep[top: wl + 3, c], tone)
-    # only a short low hump of the back breaks the surface: past it, the back is under
-    keep[: wl + 1, hr + SOAK_BACK_LEN:] = -1
+        if top <= wl:
+            keep[top: wl + 3, c] = np.where(keep[top: wl + 3, c] >= 0, keep[top: wl + 3, c], tone)
+            keep[top: wl + 1, c] = np.where(keep[top: wl + 1, c] >= 0, keep[top: wl + 1, c], tone)
+    # no water showing through inside the outline: each column is fur from its top down
+    for c in range(CW):
+        col = keep[: wl + 3, c]
+        if (col >= 0).any():
+            top = np.nonzero(col >= 0)[0].min()
+            idx = nd.distance_transform_edt(col[top:] < 0, return_distances=False, return_indices=True)[0]
+            col[top:] = col[top:][idx]
+    if SOAK_PROFILE:
+        keep = soak_profile(keep, wl, hc[0], (back + SOAK_EAR_BACK + 1 - hc[0]) * SOAK_SCALE, t_hd)
     out = np.full(gn.shape, -1, int)
     src = np.nonzero(keep >= 0)
-    out[src[0] + dvv, src[1]] = keep[src]
+    ok = (src[0] + dvv >= 0) & (src[0] + dvv < CH)
+    out[src[0][ok] + dvv, src[1][ok]] = keep[src[0][ok], src[1][ok]]
     rows, u0, v0 = tpl_rows(out)
     a, sx, sy, au, av = t_hd
     text = splice(text, (3, 3, 0, -1, 0, False, False, False),

@@ -393,7 +393,11 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
             if in_door(app.w, app.h, x, y) {
                 let (xx, yy) = (x as usize, y as usize);
                 if xx < cv.w && yy < cv.h {
-                    cv.cells[yy * cv.w + xx] = Cell { ch: ' ', fg: None };
+                    cv.cells[yy * cv.w + xx] = Cell {
+                        ch: ' ',
+                        fg: None,
+                        bg: None,
+                    };
                 }
             }
         }
@@ -1215,7 +1219,17 @@ fn paste(r: &Rig, cv: &mut Canvas, s: &Sprite, (u, v): (f32, f32), flip: bool, f
         cv.put(x, y, ch, col);
         #[cfg(test)]
         if RECORD.get() {
-            PASTED.with(|p| p.borrow_mut().push((x, y, Cell { ch, fg: Some(col) })));
+            PASTED.with(|p| {
+                p.borrow_mut().push((
+                    x,
+                    y,
+                    Cell {
+                        ch,
+                        fg: Some(col),
+                        bg: None,
+                    },
+                ))
+            });
         }
     }
 }
@@ -2317,6 +2331,7 @@ fn edge_pass(sc: &mut Canvas) {
                 sc.cells[(y * w + x) as usize] = Cell {
                     ch: '\u{2592}',
                     fg: Some(lerp(col, (0, 0, 0), 0.28)),
+                    bg: None,
                 };
             }
         }
@@ -2360,6 +2375,7 @@ pub fn draw_dog_into(cv: &mut Canvas, body: &Body, _mono: bool, id: u8, w: u16, 
                 Cell {
                     ch: c.ch,
                     fg: c.fg.map(|f| lerp(f, (0, 0, 0), 0.5)),
+                    bg: None,
                 }
             } else {
                 c
