@@ -62,6 +62,9 @@ def segment(a):
     # the ear is a small round lobe on the crown; at a cell's size the photo's thin
     # ear is lost, so it is drawn as a disc as wide as the real one is tall
     m |= (xx - PHOTO_EAR[0]) ** 2 + (yy - PHOTO_EAR[1] + 4) ** 2 <= 12 ** 2
+    # No neck: the photo's head is stretched out mid-stride, so the chest is filled in
+    # to drop straight from the chin to the forelegs (moved forward under it, LEGS dx)
+    m |= poly_mask(CHEST, m.shape)
     m &= xx <= NOSE_X  # whiskers and the grey beard past the nose
     # the grass between the feet: below the hooves' tops keep only the dark legs
     lum0 = 0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]
@@ -106,6 +109,7 @@ def poly_mask(poly, shape):
 # hidden), the point it swings about, and the angle (deg, + = foot toward the nose) it
 # has in the photo. Far legs are drawn darker, behind.
 BELLY = 556
+CHEST = [(600, 470), (700, 470), (765, 520), (765, 556), (600, 556)]
 LEGS = {
     # near hind: the shin out of the thigh, reaching back at the end of its stance
     "nh": {"poly": [(250, 530), (350, 530), (350, 600), (318, 680), (245, 680)],
@@ -115,7 +119,7 @@ LEGS = {
            "pivot": (402, 556), "photo": 2.0, "far": True},
     # near fore: straight under the shoulder (both forelegs are drawn from it)
     "nf": {"poly": [(556, 530), (612, 530), (618, 680), (552, 680)],
-           "pivot": (585, 552), "photo": 2.0, "far": False},
+           "pivot": (585, 552), "photo": 2.0, "far": False, "dx": 128.0},
 }
 # phase of each leg at walk frame 0, a lateral-sequence walk (near hind, near fore, far
 # hind, far fore a quarter apart); stance is the first STANCE of the cycle
@@ -140,13 +144,14 @@ def leg_angle(phase, amp):
 # (photo 028 is mid-stride, legs stretched); the photo's rows from the flank down are
 # remapped so the belly drops to DEEP_BELLY and the legs below it shorten to match.
 FLANK, DEEP_BELLY = 450.0, 598.0
+CHEST_X = 760.0  # the chest's front, under the chin
 
 
 def deepen(x, y):
     """Remapped photo row; the head and the throat below it (x past the shoulder) keep
     theirs, fading in over the shoulder."""
     y = np.asarray(y, dtype=float)
-    t = np.clip((690.0 - np.asarray(x, dtype=float)) / 110.0, 0, 1)
+    t = np.clip((CHEST_X - np.asarray(x, dtype=float)) / 20.0, 0, 1)
     return y + t * (deep_rows(y) - y)
 
 
@@ -217,9 +222,14 @@ class Raster:
         z = (lit - np.median(lit[body])) / max(1e-6, (hi - lo) / 4)
         # bands 0-9 as the seated template has them (the renderer dithers between its
         # five tones): the photo's light, ranked around the coat's middle band
-        band = 4.5 + LIGHT * np.clip(z, -1.6, 1.4)
+        band = 4.0 + LIGHT * np.clip(z, -1.0, 1.0)
         top = np.where(body.any(0), np.argmax(body, 0), 0)
         dpx = np.arange(body.shape[0])[:, None] - top[None, :]
+        bot = body.shape[0] - 1 - np.argmax(body[::-1], 0)
+        dbot = bot[None, :] - np.arange(body.shape[0])[:, None]
+        # the paler belly: the lowest cell of the barrel (not the head, left of HEAD_U)
+        pale = (dbot < BELLY_PX) & (np.arange(body.shape[1])[None, :] > HEAD_U)
+        band = np.where(pale, np.maximum(band, 6.0), band)
         band = np.minimum(band, 3.0 + np.clip((dpx - RIDGE) / RIDGE, 0, 1) * 9)
         legs = cov & ~self.top
         raw = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
@@ -231,7 +241,9 @@ class Raster:
 
 BLUR = 2.6  # template px: the wet fur's streaks are noise at this size
 TONE_BAND = (0, 2, 4, 7, 9)
-LIGHT = 1.3  # bands the photo's light moves the coat
+BELLY_PX = 6  # template px of paler belly fur
+HEAD_U = 30  # template columns of head and chin, which keep the coat tone
+LIGHT = 0.7  # bands the photo's light moves the coat
 RIDGE = 4  # template px: the dark ridge along the back, fading out over as much again
 
 
@@ -302,6 +314,7 @@ def build(a, m, lum, frame=None, graze=0.0):
         x2, y2 = rot(xs_s.astype(float), ys_.astype(float), (L["pivot"][0] - (14 if name != src else 0), L["pivot"][1]), ang, lift)
         # clip to the ground row
         l2 = lum[ys_, xs_] * (0.6 if name in ("fh", "ff") else 0.8)
+        x2 = x2 + L.get("dx", 0.0)
         keep = y2 <= GROUND_Y
         r.splat(x2[keep], y2[keep], l2[keep], over=False)
     bob = 0.0
@@ -320,7 +333,7 @@ def build(a, m, lum, frame=None, graze=0.0):
 
 # At a cell's size the eye, ear and nostril crowd onto a head a dozen pixels long; like
 # any small sprite the head is drawn a little big (HEAD_GROW), grown from the neck.
-HEAD_GROW = 1.18
+HEAD_GROW = 1.25
 GROW_AT = (650.0, 480.0)
 
 
@@ -372,6 +385,9 @@ def main():
     a = load()
     m = segment(a)
     lum = 0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]
+    # the filled-in chest has grass and a striding leg behind it: give it the coat's light
+    chest = poly_mask(CHEST, m.shape)
+    lum = np.where(chest, np.median(lum[m & ~chest & (np.mgrid[0:m.shape[0], 0:m.shape[1]][0] < BELLY)]), lum)
     text = open(FRAMES).read()
     still, _ = build(a, m, lum)
     text = splice(text, (1, 1, 0, -1, 0, False, False, False), fit_head(), *still)
