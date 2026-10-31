@@ -68,6 +68,10 @@ def segment(a):
     # the muzzle ends square: its front is as tall as it is a little behind the tip
     col = np.nonzero(m[:, int(NOSE_X) - 14] & (yy[:, 0] < 545))[0]
     m |= (xx >= NOSE_X - 14) & (yy >= col.min() + 4) & (yy <= col.max())
+    # a deep jaw: the head's underside runs level back from the lips to the throat
+    m |= poly_mask(JAW, m.shape)
+    # the nose overhangs the mouth: below it the lips and chin are set back
+    m &= ~poly_mask(MOUTH, m.shape)
     m &= xx <= NOSE_X  # whiskers and the grey beard past the nose
     # the grass between the feet: below the hooves' tops keep only the dark legs
     lum0 = 0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]
@@ -112,7 +116,9 @@ def poly_mask(poly, shape):
 # hidden), the point it swings about, and the angle (deg, + = foot toward the nose) it
 # has in the photo. Far legs are drawn darker, behind.
 BELLY = 556
-CHEST = [(600, 470), (700, 470), (765, 520), (765, 556), (600, 556)]
+JAW = [(740, 480), (NOSE_X - 14, 500), (NOSE_X - 18, 546), (745, 550)]
+MOUTH = [(NOSE_X - 6, 500), (NOSE_X + 2, 492), (NOSE_X + 2, 600), (790, 600), (790, 552), (NOSE_X - 20, 546), (NOSE_X - 14, 520)]
+CHEST = [(600, 470), (700, 470), (742, 530), (738, 556), (600, 556)]
 LEGS = {
     # near hind: the shin out of the thigh, reaching back at the end of its stance
     "nh": {"poly": [(250, 530), (350, 530), (350, 600), (318, 680), (245, 680)],
@@ -147,7 +153,7 @@ def leg_angle(phase, amp):
 # (photo 028 is mid-stride, legs stretched); the photo's rows from the flank down are
 # remapped so the belly drops to DEEP_BELLY and the legs below it shorten to match.
 FLANK, DEEP_BELLY = 450.0, 598.0
-CHEST_X = 760.0  # the chest's front, under the chin
+CHEST_X = 748.0  # the chest's front, under the chin
 
 
 def deepen(x, y):
@@ -333,7 +339,7 @@ def build(a, m, lum, frame=None, graze=0.0):
     yy, xx = np.mgrid[0:h, 0:w]
     lo, hi = tone_ends(lum, m & (yy < BELLY))
     r = Raster()
-    body = m & ((yy < BELLY) | (xx > 760))
+    body = m & ((yy < BELLY) | (xx > 790))
     # legs first (far ones darker), then the body over them
     order = [("fh", "fh", "h"), ("ff", "nf", "f"), ("nh", "nh", "h"), ("nf", "nf", "f")]
     for name, src, kind in order:
