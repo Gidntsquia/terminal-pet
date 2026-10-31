@@ -113,7 +113,7 @@ TORSO_PHOTO = [(x, 572 - (572 - y) * (0.9 + 0.1 * min(1, max(0, (x - 650) / 90))
 TORSO_PHOTO = [(x, y - 24 * max(0.0, 1 - ((x - 430) / 230) ** 2) + 12 * min(1, max(0, (x - 600) / 100))
                 if y < 500 else y) for x, y in TORSO_PHOTO]
 # r9 standing r15: the chest set back under the jaw, so the chin overhangs it
-TORSO_PHOTO = [(x - 24 if x >= 735 and y >= 440 else x, y) for x, y in TORSO_PHOTO]
+TORSO_PHOTO = [(x - 55 if x >= 735 and y >= 440 else x, y) for x, y in TORSO_PHOTO]
 TORSO = [photo(x, y) for x, y in TORSO_PHOTO]
 
 # legs: root (in the body), neutral toe on the ground, segment lengths, radii, swing
@@ -316,7 +316,7 @@ def coat(g, f, rim, dx=0, dy=0):
     underneath. No pale bib: a
     standing capybara's throat and chest are the coat's colour."""
     # lower is darker: a flat mid-brown flank, a darker ridge along the back, a paler belly
-    t = 3.0 if f < 0.1 else (5.0 if f > 0.85 else 4.0)
+    t = 2.0 if f < 0.12 else (5.0 if f > 0.8 else 4.0)  # r16: stronger ridge and paler belly
     return int(min(9, max(0, round(t))))
 
 
@@ -698,7 +698,7 @@ def main(argv):
     for q in (1, 2, 3):
         for target, a in (("sit", 0), ("lie", 2)):
             # steps picked so each change (rump first, see LIE_LAG) stays under 40%
-            fq = {"sit": [0, 0.25, 0.5, 0.75, 1], "lie": [0, 0.32, 0.5, 0.7, 1]}[target]
+            fq = {"sit": [0, 0.25, 0.5, 0.75, 1], "lie": [0, 0.32, 0.51, 0.72, 1]}[target]
             for key, f in ((f"(1, {a}, {q}, -1, 0, false, false, false)", fq[q]),
                            (f"({a}, 1, {q}, -1, 0, false, false, false)", fq[4 - q])):
                 rows, hd = change_frame(target, f)
