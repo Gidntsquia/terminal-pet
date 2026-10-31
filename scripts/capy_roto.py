@@ -116,8 +116,8 @@ def poly_mask(poly, shape):
 # hidden), the point it swings about, and the angle (deg, + = foot toward the nose) it
 # has in the photo. Far legs are drawn darker, behind.
 BELLY = 556
-JAW = [(740, 480), (NOSE_X - 14, 500), (NOSE_X - 18, 546), (745, 550)]
-MOUTH = [(NOSE_X - 6, 500), (NOSE_X + 2, 492), (NOSE_X + 2, 600), (790, 600), (790, 552), (NOSE_X - 20, 546), (NOSE_X - 14, 520)]
+JAW = [(740, 480), (NOSE_X - 14, 500), (NOSE_X - 30, 546), (760, 548), (745, 540)]
+MOUTH = [(NOSE_X - 4, 498), (NOSE_X + 2, 490), (NOSE_X + 2, 600), (790, 600), (790, 552), (NOSE_X - 30, 548), (NOSE_X - 24, 512)]
 CHEST = [(600, 470), (700, 470), (742, 530), (738, 556), (600, 556)]
 LEGS = {
     # near hind: the shin out of the thigh, reaching back at the end of its stance
