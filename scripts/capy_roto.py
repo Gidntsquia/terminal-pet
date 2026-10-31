@@ -154,7 +154,9 @@ def leg_angle(phase, amp):
 # (photo 028 is mid-stride, legs stretched); the photo's rows from the flank down are
 # remapped so the belly drops to DEEP_BELLY and the legs below it shorten to match.
 FLANK, DEEP_BELLY = 450.0, 575.0
-LEG_UP = 14.0  # photo px the legs are drawn up into the body
+LEG_GAP = 2  # template rows under the pale belly before the legs go dark
+BOB = 5.0  # photo px the body rides up twice a stride
+LEG_UP_T = 3  # template px the feet are drawn up, then the whole template let down
 SINK = 27.0
 CHEST_X = 805.0  # the chest's front, under the chin
 
@@ -204,7 +206,7 @@ def slope(x, y):
 
 # The photo's barrel is stretched out mid-stride: the flank between the hip and the
 # shoulder is shortened to SQUEEZE, so the whole animal is about twice as long as tall.
-SQ0, SQ1, SQUEEZE = 380.0, 640.0, 1.05
+SQ0, SQ1, SQUEEZE = 380.0, 640.0, 0.95
 
 
 def squeeze(x):
@@ -461,6 +463,11 @@ class Raster:
         raw = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
         lz = (raw - np.median(lit[body])) / max(1e-6, (hi - lo) / 4)
         band = np.where(legs, 0.0, band)  # the legs are the darkest of the coat
+        # below the barrel's belly line everything is leg: the chest's foot of coat too
+        if pale.any():
+            low = pale.shape[0] - 1 - np.argmax(pale[::-1], 0)  # each column's lowest pale row
+            belly_r = int(np.percentile(low[pale.any(0)], 25))  # the barrel's, not the chest's
+            band = np.where(cov & (rr > belly_r + LEG_GAP), 0.0, band)
         # the hind thigh: a darker oval in the rump that the hind shin comes out of
         tu, tv = to_tpl(np.float64(THIGH[0]), np.float64(THIGH[1]))
         vv, uu = np.mgrid[0:band.shape[0], 0:band.shape[1]]
@@ -571,13 +578,13 @@ def build(a, m, lum, frame=None, graze=0.0):
         # clip to the ground row
         l2 = lum[ys_, xs_] * (0.6 if name in ("fh", "ff") else 0.8)
         x2 = x2 + L.get("dx", 0.0)
-        y2 = y2 - LEG_UP  # shorter legs: the feet drawn up under the body
         keep = y2 <= GROUND_Y
+        y2 = y2 - LEG_UP_T / PS  # shorter legs: the feet drawn up (the template is let down after)
         r.splat(x2[keep], y2[keep], l2[keep], over=False)
     bob = 0.0
     if frame is not None:
         # the body rides highest when one foot of a pair is under it, twice a cycle
-        bob = 3.0 * (0.5 + 0.5 * math.cos(4 * math.pi * (frame / 8.0)))
+        bob = BOB * (0.5 + 0.5 * math.cos(4 * math.pi * (frame / 8.0)))
     ys_, xs_ = np.nonzero(body)
     x2, y2 = xs_.astype(float), ys_.astype(float) - bob
     x2, y2 = grow_head(x2, y2)
@@ -585,6 +592,7 @@ def build(a, m, lum, frame=None, graze=0.0):
         x2, y2 = bend_head(x2, y2, graze)
     r.splat(x2, y2, lum[ys_, xs_], over=True)
     cov, band = r.bands(lo, hi)
+    build.last = r
     return pack(r, cov, band), bob
 
 
@@ -640,6 +648,198 @@ def splice(text, key, head, rows, u0, v0):
     return out
 
 
+
+# ------------------------------------------------------------------ derived poses
+# The pose changes (stand <-> sit, lie, roll), the graze and the stretch were drawn by
+# capy_walk.py from its standing capybara. They are carried over to this one: each old
+# template's body outline moves by the change from the old standing body to this one
+# (signed distance fields, weighted by how standing the template is), and its head is
+# this standing head, placed by the old template's head transform moved the same way.
+# sitting is morphed straight from the seated outline; lying (rump first) and the roll
+# keep the old in-betweens' steps, moved by the change in the standing body
+MORPH_BLEND = (0,)
+OLD_REV = "f590208^"  # the last frames capy_walk.py wrote
+SIT_F = [0, 0.25, 0.5, 0.75, 1]
+LIE_F = [0, 0.32, 0.52, 0.745, 1]
+
+
+def stand_weight(key):
+    a, b, q, f, st, kick, down, chin = key
+    if (a, b) == (1, 1):
+        return 1.0 if f == -1 and (st or down or chin) else None
+    if 1 not in (a, b) or a == b:
+        return None
+    other = b if a == 1 else a
+    fq = {0: SIT_F, 2: LIE_F}.get(other, SIT_F)
+    toward = fq[q] if a == 1 else fq[4 - q]  # fraction of the way to the other pose
+    return 1.0 - toward
+
+
+def parse_tpls(text):
+    out = {}
+    for mt in re.finditer(r"Tpl \{ key: \(([^)]*)\), head: \(([^)]*)\), u0: (-?\d+), v0: (-?\d+), rows: &\[(.*?)\] \}", text, re.S):
+        k = [x.strip() for x in mt.group(1).split(",")]
+        key = tuple(int(x) for x in k[:5]) + tuple(x == "true" for x in k[5:])
+        head = tuple(float(x) for x in mt.group(2).split(","))
+        out[key] = (head, int(mt.group(3)), int(mt.group(4)), re.findall(r'"([.0-9]+)"', mt.group(5)))
+    return out
+
+
+CU0, CV0, CW, CH = -40, -40, 240, 200  # the common canvas (template px)
+
+
+def canvas(rows, u0, v0):
+    g = np.full((CH, CW), -1, int)
+    for y, line in enumerate(rows):
+        for x, ch in enumerate(line):
+            if ch != ".":
+                g[v0 + y - CV0, u0 + x - CU0] = int(ch)
+    return g
+
+
+def sdf(mask):
+    return nd.distance_transform_edt(~mask) - nd.distance_transform_edt(mask)
+
+
+def head_inv(hd, pu, pv):
+    """Seated-head coordinates of template points (the inverse of HeadP::map)."""
+    a, sx, sy, au, av = hd
+    s, c = math.sin(a), math.cos(a)
+    du, dv = pu - au, pv - av
+    # [c sx, s sy; -s sx, c sy]^-1 = [c/sx, -s/sx; s/sy, c/sy]
+    return HEAD_PIVOT[0] + (c * du - s * dv) / sx, HEAD_PIVOT[1] + (s * du + c * dv) / sy
+
+
+def head_fwd(hd, qu, qv):
+    a, sx, sy, au, av = hd
+    s, c = math.sin(a), math.cos(a)
+    du, dv = qu - HEAD_PIVOT[0], qv - HEAD_PIVOT[1]
+    return au + c * sx * du + s * sy * dv, av - s * sx * du + c * sy * dv
+
+
+def derive(text, new_rows, nu0, nv0, new_hd, head_mask_new):
+    """Rewrite the derived templates in `text` from the old ones (OLD_REV)."""
+    import subprocess
+    old_text = subprocess.run(["git", "-C", ROOT, "show", OLD_REV + ":src/capybara_frames.rs"],
+                              capture_output=True, text=True, check=True).stdout
+    old = parse_tpls(old_text)
+    o_hd, ou0, ov0, orows = old[(1, 1, 0, -1, 0, False, False, False)]
+    vv, uu = np.mgrid[0:CH, 0:CW]
+    U, V = uu + CU0 + 0.5, vv + CV0 + 0.5
+
+    def old_head(hd, g):
+        # the old head: the seated head's box (capy_walk.py copied cols 0..41, rows 0..27)
+        qu, qv = head_inv(hd, U, V)
+        return (g >= 0) & (qu >= -2) & (qu <= 43) & (qv >= -2) & (qv <= 29)
+
+    gn = canvas(new_rows, nu0, nv0)
+    go = canvas(orows, ou0, ov0)
+    n_head = head_mask_new & (gn >= 0)
+    n_body, o_body = (gn >= 0) & ~n_head, (go >= 0) & ~old_head(o_hd, go)
+    delta = sdf(n_body) - sdf(o_body)
+    tn = np.where(gn >= 0, gn, -1)
+    ni = nd.distance_transform_edt(tn < 0, return_distances=False, return_indices=True)
+    tone_new = tn[ni[0], ni[1]]  # the standing tone nearest each canvas pixel
+    for key, (hd, u0, v0, rows) in old.items():
+        w = stand_weight(key)
+        if w is None:
+            continue
+        if key[0] == key[1]:  # graze and stretch: this standing body, the head bent
+            g = canvas(rows, u0, v0)
+            ohead = old_head(hd, g)
+            low = GROUND - 1 if key[6] else None  # the grazing mouth at the grass
+            text = bend(text, key, gn, n_head, new_hd, hd[0] - o_hd[0], low)
+            continue
+        g = canvas(rows, u0, v0)
+        body = (g >= 0) & ~old_head(hd, g)
+        o = key[1] if key[0] == 1 else key[0]
+        if o in MORPH_BLEND:  # straight from the other pose at rest to this standing one
+            if o == 0:  # the seated template lives in capybara_art.rs, at 0, 0
+                art = open(os.path.join(ROOT, "src", "capybara_art.rs")).read()
+                blk = art[art.index("const SEATED: [&str; 93] = ["):]
+                trows = re.findall(r'"([.0-9]+)"', blk[: blk.index("];")])
+                t_hd, tu0, tv0 = (0.0, 1.0, 1.0, float(HEAD_PIVOT[0]), float(HEAD_PIVOT[1])), 0, 0
+            else:
+                t_hd, tu0, tv0, trows = old[(o, o, 0, -1, 0, False, False, False)]
+            g = canvas(trows, tu0, tv0)
+            body = (g >= 0) & ~old_head(t_hd, g)
+            nb = ((1 - w) * sdf(body) + w * sdf(n_body)) < 0
+        else:
+            nb = (sdf(body) + w * delta) < 0
+        # tones: the standing ones, fading to the old template's by how far it has gone
+        idx = nd.distance_transform_edt(g < 0, return_distances=False, return_indices=True)
+        tone_old = g[idx[0], idx[1]]
+        out = np.where(nb, np.round(w * tone_new + (1 - w) * tone_old).astype(int), -1)
+        # the head: this standing head under the old transform moved by w of the change
+        h2 = tuple(x + w * (n - o) for x, n, o in zip(hd, new_hd, o_hd))
+        qu, qv = head_inv(h2, U, V)
+        su, sv = head_fwd(new_hd, qu, qv)
+        si, sj = np.floor(sv).astype(int) - CV0, np.floor(su).astype(int) - CU0
+        ok = (si >= 0) & (si < CH) & (sj >= 0) & (sj < CW)
+        si, sj = np.clip(si, 0, CH - 1), np.clip(sj, 0, CW - 1)
+        hm = ok & n_head[si, sj]
+        out = np.where(hm, gn[si, sj], out)
+        # close the seam where the head meets the morphed neck
+        near = nd.binary_dilation(hm, iterations=6)
+        fill = nd.binary_closing(out >= 0, structure=np.ones((5, 5)), iterations=2) & near & (out < 0)
+        out = np.where(fill, tone_new, out)
+        vs, us = np.nonzero(out >= 0)
+        v_0, v_1, u_0, u_1 = vs.min(), vs.max(), us.min(), us.max()
+        rows2 = ["".join(str(out[v, u]) if out[v, u] >= 0 else "." for u in range(u_0, u_1 + 1))
+                 for v in range(v_0, v_1 + 1)]
+        text = splice(text, key, tuple(round(x, 3) for x in h2), rows2, int(u_0 + CU0), int(v_0 + CV0))
+    return text
+
+
+
+NECK_W = 14  # template columns behind the head over which a bend fades out
+
+
+def bend(text, key, gn, n_head, new_hd, da, low):
+    """The standing template with its head turned `da` (nose down when positive) about
+    the top of the neck, the neck behind fading; with `low` the head is let down until
+    its lowest pixel is on that row (the grazing mouth in the grass)."""
+    vs, us = np.nonzero(n_head)
+    chest = us.max() + 1
+    top, jaw = vs.min(), vs.max()
+    P = (chest + 0.5, top + 0.5)
+    vv, uu = np.nonzero(gn >= 0)
+    out = np.full(gn.shape, -1, int)
+    c0 = np.full(gn.shape, 0.0)
+    best = {}
+    for dy in (0.125, 0.375, 0.625, 0.875):
+        for dx in (0.125, 0.375, 0.625, 0.875):
+            u, v = uu + dx, vv + dy
+            t = np.clip((P[0] + NECK_W - u) / NECK_W, 0, 1)
+            t = t * np.clip((jaw + 3 - v) / 3, 0, 1)  # the forelegs stay put
+            a = da * t
+            s_, c_ = np.sin(a), np.cos(a)
+            du, dv = u - P[0], v - P[1]
+            pu, pv = P[0] + c_ * du + s_ * dv, P[1] - s_ * du + c_ * dv
+            best.setdefault("pts", []).append((pu, pv, t, gn[vv, uu]))
+    pts = best["pts"]
+    drop = 0.0
+    if low is not None:
+        hv = np.concatenate([pv[t > 0.99] for pu, pv, t, _ in pts])
+        drop = max(0.0, low - CV0 + 0.5 - hv.max())
+    for pu, pv, t, tone in pts:
+        pv = pv + drop * t
+        i, j = np.floor(pv).astype(int), np.floor(pu).astype(int)
+        ok = (i >= 0) & (i < gn.shape[0]) & (j >= 0) & (j < gn.shape[1])
+        out[i[ok], j[ok]] = tone[ok]
+    # the head tuple turned and let down the same way
+    a, sx, sy, au, av = new_hd
+    du, dv = au - CU0 - P[0], av - CV0 - P[1]
+    s_, c_ = math.sin(da), math.cos(da)
+    hu, hv_ = P[0] + c_ * du + s_ * dv + CU0, P[1] - s_ * du + c_ * dv + drop + CV0
+    h2 = (round(a + da, 3), sx, sy, round(hu, 3), round(hv_, 3))
+    vs, us = np.nonzero(out >= 0)
+    v_0, v_1, u_0, u_1 = vs.min(), vs.max(), us.min(), us.max()
+    rows = ["".join(str(out[v, u]) if out[v, u] >= 0 else "." for u in range(u_0, u_1 + 1))
+            for v in range(v_0, v_1 + 1)]
+    return splice(text, key, h2, rows, int(u_0 + CU0), int(v_0 + CV0))
+
+
 def main():
     a = load()
     m = segment(a)
@@ -648,16 +848,24 @@ def main():
     chest = poly_mask(CHEST, m.shape)
     lum = np.where(chest, np.median(lum[m & ~chest & (np.mgrid[0:m.shape[0], 0:m.shape[1]][0] < BELLY)]), lum)
     text = open(FRAMES).read()
-    still, _ = build(a, m, lum)
-    text = splice(text, (1, 1, 0, -1, 0, False, False, False), fit_head(), *still)
+    # the drawn-up feet are let down to the ground row again, the head anchor with them
+    (rows, u0, v0), _ = build(a, m, lum)
+    sh = GROUND - (v0 + len(rows) - 1)
+    text = splice(text, (1, 1, 0, -1, 0, False, False, False), fit_head(sh), rows, u0, v0 + sh)
+    r = build.last
+    chest_u = r.head[2] + r.u0
+    vv, uu = np.mgrid[0:CH, 0:CW]
+    head_mask = (uu + CU0 < chest_u) & (vv + CV0 <= r.head[4] + r.v0 + sh + 2)
+    text = derive(text, rows, u0, v0 + sh, fit_head(sh), head_mask)
     for f in range(8):
         (rows, u0, v0), bob = build(a, m, lum, frame=f)
-        text = splice(text, (1, 1, 0, f, 0, False, False, False), fit_head(-bob * PS), rows, u0, v0)
+        sh = GROUND - (v0 + len(rows) - 1)
+        text = splice(text, (1, 1, 0, f, 0, False, False, False), fit_head(sh - bob * PS), rows, u0, v0 + sh)
     open(FRAMES, "w").write(text)
     if "--preview" in sys.argv:
         d = sys.argv[sys.argv.index("--preview") + 1]
         Image.fromarray((m * 255).astype("uint8")).save(os.path.join(d, "roto_mask.png"))
-        for line in still[0]:
+        for line in rows:
             print(line)
 
 

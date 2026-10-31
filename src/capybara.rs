@@ -2287,9 +2287,9 @@ mod tests {
         }
     }
 
-    /// The standing body has a real capybara's proportions (round 7 amendment; traced off
-    /// a side-view photo, see scripts/capy_walk.py): nose to rump about 2.8 times as long
-    /// as it is deep (back to belly), with legs below the belly about a third of its
+    /// The standing body has a real capybara's proportions (round 9 A4; rotoscoped off
+    /// photo 028, see scripts/capy_roto.py): nose to rump about 4 times as long as the
+    /// barrel is deep (back to belly), with legs below the belly about a third of its
     /// height; at 96x22 it still has 2 s of bank to walk between turns.
     #[test]
     fn standing_body_has_real_proportions_and_room_to_walk() {
@@ -2324,8 +2324,10 @@ mod tests {
             let len = (r - l + 1) as f32;
             let depth = (belly - top + 1) as f32 * 2.0; // rows are twice as tall as columns
             let legs = (b - belly) as f32 / (b - t + 1) as f32;
+            // round 9 A4: the barrel ~3x as long as deep with the head 1/4 of the length on
+            // top, so nose to rump about 4x (the judged r44 sprite is 3.7x)
             assert!(
-                (2.3..=3.3).contains(&(len / depth)),
+                (2.8..=4.3).contains(&(len / depth)),
                 "{w}x{h}: length {len} cols vs depth {depth} (half-rows)"
             );
             assert!(legs >= 0.25, "{w}x{h}: legs {legs} of the height");
@@ -2554,8 +2556,13 @@ mod tests {
                             "{w}x{h} {name} flip {flip}: {what} at {x}, body {l}..{r}"
                         );
                     }
+                    // standing (sextants), the nostril is a notch cut in the fur's top row
+                    let (nx, ny) = art::head_marks(&sp)[1];
+                    let notch =
+                        art::sextant_bits(cv.cells[ny as usize * w as usize + nx as usize].ch)
+                            .is_some_and(|b| b & 3 == 0 && b != 0);
                     assert!(
-                        cv.cells.iter().any(|c| c.fg == Some(art::NOSE)),
+                        notch || cv.cells.iter().any(|c| c.fg == Some(art::NOSE)),
                         "{w}x{h} {name} flip {flip}: no nostril"
                     );
                 }
