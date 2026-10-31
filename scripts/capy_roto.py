@@ -129,7 +129,7 @@ LEGS = {
            "pivot": (402, 556), "photo": 2.0, "far": True, "dx": -8.0},
     # near fore: straight under the shoulder (both forelegs are drawn from it)
     "nf": {"poly": [(556, 530), (612, 530), (618, 680), (552, 680)],
-           "pivot": (585, 552), "photo": 2.0, "far": False, "dx": 90.0},
+           "pivot": (585, 552), "photo": 2.0, "far": False, "dx": 114.0},
 }
 # phase of each leg at walk frame 0, a lateral-sequence walk (near hind, near fore, far
 # hind, far fore a quarter apart); stance is the first STANCE of the cycle
@@ -154,10 +154,16 @@ def leg_angle(phase, amp):
 # (photo 028 is mid-stride, legs stretched); the photo's rows from the flank down are
 # remapped so the belly drops to DEEP_BELLY and the legs below it shorten to match.
 FLANK, DEEP_BELLY = 450.0, 575.0
+LEG_GAP = 2  # template rows under the pale belly before the legs go dark
 BOB = 5.0  # photo px the body rides up twice a stride
-LEG_UP_T = 10  # template px the feet are drawn up, then the whole template let down
+LEG_UP_T = 3  # template px the feet are drawn up, then the whole template let down
 SINK = 27.0
-CHEST_LOW = 0.0  # photo px the chest under the chin reaches below the belly line
+# the forelegs, drawn (template px): the near leg's front edge FORE_AT behind the throat,
+# FORE_W (top, foot) wide, the far one FORE_FAR behind it, both swung about a point
+# FORE_PIVOT above the belly line; the chest's lower front rounds off over FORE_ROUND
+FORE_AT, FORE_W, FORE_FAR, FORE_PIVOT = 9, (12, 9), 0, 14
+FORE_TOE, FORE_FOOT, FORE_ROUND, FORE_CLEAR = 3, 3, 4, 30
+FORE_SWING = 2.0  # the drawn legs swing this many times the photo's leg
 CHEST_X = 805.0  # the chest's front, under the chin
 
 
@@ -180,7 +186,7 @@ def deep_rows(y):
 # The back peaks over the hips and runs down to a lower crown: the topline in front of
 # HIP_X is let down by up to DROP photo px at the head (which drops whole), the drop
 # fading to nothing at the belly line so the legs stay put.
-HIP_X, DROP = 330.0, 55.0
+HIP_X, DROP = 330.0, 34.0
 FLAT = 0.15
 HIP_LIFT = 0.2
 HEAD_DROP = 30.0
@@ -190,9 +196,8 @@ def slope(x, y):
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     d = DROP * np.clip((x - HIP_X) / (700.0 - HIP_X), 0, 1)
+    head = np.clip((x - 690.0) / 40.0, 0, 1)
     w = np.clip((BELLY - y) / 150.0, 0, 1)
-    # the head and neck drop; a foreleg under the chin keeps its foot on the ground
-    head = np.clip((x - 690.0) / 40.0, 0, 1) * (y < BELLY)
     # and the barrel is let down by FLAT of its height above the belly line, to about
     # 3 times as long as deep
     # (less over the shoulder, so the neck's top meets the head's crown without a dip)
@@ -207,8 +212,6 @@ def slope(x, y):
 
 # The photo's barrel is stretched out mid-stride: the flank between the hip and the
 # shoulder is shortened to SQUEEZE, so the whole animal is about twice as long as tall.
-LEG_GAP = 2  # template rows under the pale belly before the legs go dark
-THIGH_BAND = 2.5  # the hind thigh: the shadow tone, a step lighter than the legs
 SQ0, SQ1, SQUEEZE = 380.0, 640.0, 0.95
 
 
@@ -338,7 +341,7 @@ class Raster:
             have = np.nonzero(cov[:, c] & self.top[:, c])[0]
             start = int(have.min()) if len(have) else te
             self.put(cov, range(start, bot + 1), c, min(c, nose + NOTCH + 6))
-        self.mouth = (mouth, nose + 2, nose + MOUTH_W + 4)
+        self.mouth = (mouth, nose + 2, nose + MOUTH_DASH)
         # the mouth: a notch MOUTH_W wide, MOUTH_H tall, cut in under the nose face
         for c in range(nose, nose + MOUTH_W):
             rows = np.arange(cov.shape[0])
@@ -422,11 +425,6 @@ class Raster:
             # no foot reaches out under the head: the chest drops clean to the forelegs
             chest = self.head[2]
             cov[:, :chest] &= self.top[:, :chest]
-            # and stops at the feet: nothing under the chin hangs below the lowest hoof
-            legs_only = cov & ~self.top
-            if legs_only.any():
-                feet = np.nonzero(legs_only.sum(1) >= 3)[0].max()  # not a stray toe pixel
-                cov[feet + 1:, :] = False
         lab, n = nd.label(cov)
         if n > 1:  # loose specks (a toe tip, a whisker) go
             sz = nd.sum(cov, lab, range(1, n + 1))
@@ -445,7 +443,10 @@ class Raster:
         # five tones): the photo's light, ranked around the coat's middle band
         band = 4.0 + LIGHT * np.clip(z, -1.0, 1.0)
         top = np.where(body.any(0), np.argmax(body, 0), 0)
-        dpx = np.arange(body.shape[0])[:, None] - top[None, :]
+        # measured from the topline smoothed along the back, so the ridge is an even band
+        # and not a stair of dark blocks under each step of the outline
+        top_s = nd.uniform_filter1d(top.astype(float), RIDGE_SMOOTH)
+        dpx = np.arange(body.shape[0])[:, None] - top_s[None, :]
         bot = body.shape[0] - 1 - np.argmax(body[::-1], 0)
         bot = nd.maximum_filter1d(bot, 9)  # a steady line, not each column's stair
         dbot = bot[None, :] - np.arange(body.shape[0])[:, None]
@@ -462,7 +463,7 @@ class Raster:
         if hasattr(self, "mouth"):  # the mouth line: a dark dash along the nose's lower edge
             mr, mc0, mc1 = self.mouth
             ml = body & (rr >= mr - 2) & (rr <= mr) & (cc >= mc0) & (cc < mc1)
-            band = np.where(ml, 0.0, band)
+            band = np.where(ml, 1.0, band)
         # the throat: a darker crease from under the ear down to the jaw's back corner
         mid = te + THROAT * (jb - te)
         crease = body & (abs(cc - (chest - 1 - (rr - mid) * 0.15)) < 1.6) & (rr > mid) & (rr <= jb + 2)
@@ -471,21 +472,66 @@ class Raster:
         raw = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
         lz = (raw - np.median(lit[body])) / max(1e-6, (hi - lo) / 4)
         band = np.where(legs, 0.0, band)  # the legs are the darkest of the coat
-        # below the barrel's belly line everything is leg, the chest's foot of coat too
-        pb = pale & body & (band >= 6)
-        if pb.any():
-            low = pb.shape[0] - 1 - np.argmax(pb[::-1], 0)  # each column's lowest pale row
-            belly_r = int(np.median(low[pb.any(0)]))
+        # below the barrel's belly line everything is leg: the chest's foot of coat too
+        if pale.any():
+            low = pale.shape[0] - 1 - np.argmax(pale[::-1], 0)  # each column's lowest pale row
+            belly_r = int(np.percentile(low[pale.any(0)], 25))  # the barrel's, not the chest's
             band = np.where(cov & (rr > belly_r + LEG_GAP), 0.0, band)
         # the hind thigh: a darker oval in the rump that the hind shin comes out of
         tu, tv = to_tpl(np.float64(THIGH[0]), np.float64(THIGH[1]))
         vv, uu = np.mgrid[0:band.shape[0], 0:band.shape[1]]
         oval = ((uu + self.u0 - tu) / THIGH_R[0]) ** 2 + ((vv + self.v0 - tv) / THIGH_R[1]) ** 2 <= 1
-        band = np.where(body & oval, np.minimum(band, THIGH_BAND), band)
+        band = np.where(body & oval, np.minimum(band, 1.0), band)
         # the pale belly stops in front of the thigh
         band = np.where(body & (uu + self.u0 > tu - THIGH_R[0]) & (band >= 6), 4.0, band)
         band = np.clip(np.round(band), 0, 9).astype(int)
+        if hasattr(self, "head"):
+            # the barrel's belly line: the pale belly's lowest row, mid-barrel
+            pr = np.nonzero(((band >= 6) & cov & self.top).any(1))[0]
+            if len(pr):
+                self.forelegs(cov, band, int(pr.max()))
         return cov, band
+
+    def forelegs(self, cov, band, belly_r):
+        """The forelegs drawn clean: whatever the photo left under the chest (a striding
+        leg seen at a slant, the chest's fur run down it) goes, and in its place the chest
+        ends at the belly line in a rounded corner and a straight dark leg drops from under
+        the shoulder to the ground, a short foot pointing forward; the far leg, when the
+        walk swings it apart from the near one, shows behind it."""
+        nose, ec, chest, te, jb = self.head
+        ground = int(np.nonzero(cov.any(1))[0].max())
+        c0, c1 = chest - 4, chest + FORE_CLEAR
+        rows = np.arange(cov.shape[0])[:, None]
+        cols = np.arange(cov.shape[1])[None, :]
+        zone = (cols >= c0) & (cols < c1) & (rows > belly_r)
+        cov &= ~zone
+        # the chest's lower front rounds off into the elbow
+        for r in range(belly_r - FORE_ROUND + 1, belly_r + 1):
+            q = (r - (belly_r - FORE_ROUND)) / FORE_ROUND
+            inset = int(round(FORE_ROUND * (1 - math.sqrt(max(0.0, 1 - q * q)))))
+            have = np.nonzero(cov[r])[0]
+            if len(have) and inset:
+                cov[r, have.min():have.min() + inset] = False
+        ang = getattr(self, "fore_ang", {"nf": (0.0, 0.0), "ff": (0.0, 0.0)})
+        px = chest + FORE_AT
+        piv = (px, belly_r - FORE_PIVOT)
+        for name in ("ff", "nf"):
+            a, lift = ang[name]
+            a = math.radians(a)
+            off = FORE_FAR if name == "ff" else 0
+            for r in range(belly_r + 1, ground + 1):
+                # the leg's half widths (toward the nose, toward the rump) at this row
+                t = (r - belly_r) / max(1, ground - belly_r)
+                back = FORE_W[0] / 2 + (FORE_W[1] - FORE_W[0]) / 2 * t
+                front = back + (FORE_TOE if r >= ground - FORE_FOOT else 0)
+                for c in range(c0 - 4, c1 + 4):
+                    # rotate the cell back into the upright leg's frame
+                    dx, dy = c + 0.5 - piv[0] - off, r + 0.5 - piv[1] + lift
+                    ux = math.cos(a) * dx + math.sin(a) * dy
+                    uy = -math.sin(a) * dx + math.cos(a) * dy
+                    if -front <= ux <= back and uy <= ground + 0.5 - piv[1]:
+                        cov[r, c] = True
+                        band[r, c] = 0
 
 
 BLUR = 2.6  # template px: the wet fur's streaks are noise at this size
@@ -493,16 +539,17 @@ TONE_BAND = (0, 2, 4, 7, 9)
 HIP_AT = 0.2
 THIGH, THIGH_R = (392.0, 520.0), (10.0, 13.0)  # photo centre, template radii
 THROAT = 0.35  # the throat crease starts this far down the head
-NOSE_TALL = 0.75  # the nose face's share of the head's height
-HEAD_DEEP = 0.6  # head height over barrel depth
+NOSE_TALL = 0.72  # the nose face's share of the head's height
+HEAD_DEEP = 0.45  # head height over barrel depth
 CHEST_AT = 1  # the chest's front, columns behind the ear
 JAW_CURVE = 0.2  # the jaw's underside: under 1 drops fast behind the chin
-HEAD_UP = 4  # template px the crown is raised over the photo's
+HEAD_UP = 8  # template px the crown is raised over the photo's
 LIP_R = 5.0  # template px: the nose's lower front corner, rounded
-MOUTH_W, MOUTH_H = 15, 30  # template px: the mouth notch under the nose
-CHIN_SLOPE = 0.8  # the chin's front, rows per column, back from the nose
-NOTCH = 18  # template px the chin sits behind the nose
-BRICK_R = 6  # template px: the rounded corner between crown and nose
+MOUTH_W, MOUTH_H = 8, 30  # template px: the mouth notch under the nose
+MOUTH_DASH = 8  # template px: the dark mouth line along the nose's lower edge
+CHIN_SLOPE = 10.0  # the chin's front, rows per column, back from the nose
+NOTCH = 8  # template px the chin sits behind the nose
+BRICK_R = 4  # template px: the rounded corner between crown and nose
 CROWN_SLOPE = 0.0  # rows per column the crown falls toward the nose
 EAR_HALF = 3
 EAR_UP = 4  # rows the ear stands above the crown
@@ -515,6 +562,7 @@ HEAD_U = 66  # template columns of head and chin, which keep the coat tone
 LIGHT = 0.35  # bands the photo's light moves the coat
 RIDGE_BAND = 2.0  # the ridge: solid tone 1, partial cells resolve without dithering
 RIDGE = 10  # template px: the dark ridge along the back, fading out over as much again
+RIDGE_SMOOTH = 15  # template px the topline is averaged over for the ridge
 
 
 def tone_ends(lum, body):
@@ -563,9 +611,10 @@ def build(a, m, lum, frame=None, graze=0.0):
     yy, xx = np.mgrid[0:h, 0:w]
     lo, hi = tone_ends(lum, m & (yy < BELLY))
     r = Raster()
-    body = m & ((yy < BELLY) | ((xx > 790) & (yy < BELLY + CHEST_LOW)))
+    body = m & ((yy < BELLY) | (xx > 790))
     # legs first (far ones darker), then the body over them
     order = [("fh", "fh", "h"), ("ff", "nf", "f"), ("nh", "nh", "h"), ("nf", "nf", "f")]
+    fore = {}
     for name, src, kind in order:
         L = LEGS[src]
         pm = nd.binary_dilation(poly_mask(L["poly"], m.shape) & m, iterations=1)
@@ -587,19 +636,22 @@ def build(a, m, lum, frame=None, graze=0.0):
         # clip to the ground row
         l2 = lum[ys_, xs_] * (0.6 if name in ("fh", "ff") else 0.8)
         x2 = x2 + L.get("dx", 0.0)
+        if kind == "f":  # the forelegs are drawn afresh (Raster.forelegs) at this swing
+            fore[name] = (0.0 if frame is None else ang + L["photo"], lift)
         keep = y2 <= GROUND_Y
         y2 = y2 - LEG_UP_T / PS  # shorter legs: the feet drawn up (the template is let down after)
         r.splat(x2[keep], y2[keep], l2[keep], over=False)
     bob = 0.0
     if frame is not None:
         # the body rides highest when one foot of a pair is under it, twice a cycle
-        bob = BOB * (0.5 - 0.5 * math.cos(4 * math.pi * (frame / 8.0)))  # highest on 2 and 6
+        bob = BOB * (0.5 + 0.5 * math.cos(4 * math.pi * (frame / 8.0)))
     ys_, xs_ = np.nonzero(body)
     x2, y2 = xs_.astype(float), ys_.astype(float) - bob
     x2, y2 = grow_head(x2, y2)
     if graze > 0:
         x2, y2 = bend_head(x2, y2, graze)
     r.splat(x2, y2, lum[ys_, xs_], over=True)
+    r.fore_ang = {k: (v[0] * FORE_SWING, v[1] * PS) for k, v in fore.items()}
     cov, band = r.bands(lo, hi)
     build.last = r
     return pack(r, cov, band), bob
@@ -668,9 +720,8 @@ def splice(text, key, head, rows, u0, v0):
 # keep the old in-betweens' steps, moved by the change in the standing body
 MORPH_BLEND = (0,)
 OLD_REV = "f590208^"  # the last frames capy_walk.py wrote
-HEAD_EASE = 1.0  # the seated head's way down, against the body's
-SIT_F = [0, 0.2, 0.42, 0.68, 1]
-LIE_F = [0, 0.32, 0.52, 0.745, 1]
+SIT_F = [0, 0.25, 0.5, 0.75, 1]
+LIE_F = [0, 0.3, 0.55, 0.8, 1]
 
 
 def stand_weight(key):
@@ -750,8 +801,6 @@ def derive(text, new_rows, nu0, nv0, new_hd, head_mask_new):
     tn = np.where(gn >= 0, gn, -1)
     ni = nd.distance_transform_edt(tn < 0, return_distances=False, return_indices=True)
     tone_new = tn[ni[0], ni[1]]  # the standing tone nearest each canvas pixel
-    noise = nd.gaussian_filter(np.random.default_rng(7).random((CH, CW)), 4)
-    FADE = (np.argsort(np.argsort(noise.ravel())) / noise.size).reshape(CH, CW)
     for key, (hd, u0, v0, rows) in old.items():
         w = stand_weight(key)
         if w is None:
@@ -781,14 +830,9 @@ def derive(text, new_rows, nu0, nv0, new_hd, head_mask_new):
         # tones: the standing ones, fading to the old template's by how far it has gone
         idx = nd.distance_transform_edt(g < 0, return_distances=False, return_indices=True)
         tone_old = g[idx[0], idx[1]]
-        # each patch of coat switches to the standing tone at its own point of the way, so
-        # one step of the in-between changes only a share of the coat, not all of it at once
-        out = np.where(nb, np.where(FADE < w, tone_new, tone_old), -1)
+        out = np.where(nb, np.round(w * tone_new + (1 - w) * tone_old).astype(int), -1)
         # the head: this standing head under the old transform moved by w of the change
         h2 = tuple(x + w * (n - o) for x, n, o in zip(hd, new_hd, o_hd))
-        if o == 0:  # from the seated head straight to this standing one, in step with the body
-            wh = w ** HEAD_EASE
-            h2 = tuple((1 - wh) * x + wh * n for x, n in zip(t_hd, new_hd))
         qu, qv = head_inv(h2, U, V)
         su, sv = head_fwd(new_hd, qu, qv)
         si, sj = np.floor(sv).astype(int) - CV0, np.floor(su).astype(int) - CU0
@@ -857,6 +901,242 @@ def bend(text, key, gn, n_head, new_hd, da, low):
     return splice(text, key, h2, rows, int(u_0 + CU0), int(v_0 + CV0))
 
 
+# lying and soaking are this standing capybara too, so every pose shows one animal: lying
+# down lets the body down onto its belly rump first (the legs fold away under it, the
+# chin comes to rest on the ground), and soaking is the standing body sunk in the water
+# to just under the eye and nostril
+LIE_LAG = 3.0  # the rump goes down this much ahead of the nose
+LIE_CHIN = 1.0  # the head goes on down until the chin is on the ground (share of the gap)
+LIE_NECK = 18  # template columns behind the head the extra drop of the head fades over
+LIE_PAW = (12, 8)  # the forepaw showing under the chest: px long, rows tall
+LIE_HIND = (20, 6)  # the hind foot along the ground under the rump
+SOAK_EYE = (24, 6)  # the eye and nostril (as capybara_art.rs's STAND_EYE/STAND_NOSTRIL)
+SOAK_NOSTRIL = (6, 7)
+SOAK_ABOVE = 2  # template px of fur under the lower of the eye and nostril above the water
+SOAK_BACK = 5  # template px of the back above the water (the body is tipped nose up to it)
+SOAK_HEAD_TILT = 0.1  # and its head
+SOAK_EAR = (5, 3)  # the ear: a nub on the crown, px wide and tall
+SOAK_EAR_BACK = 3  # px in from the back of the head
+SOAK_SMOOTH = 21  # template px the back's top is averaged over
+SOAK_SLOPE = 20  # template px behind the head over which the neck runs down to the back
+SOAK_BACK_LEN = 400  # template px behind the head that the back shows for
+SOAK_EAR_DARK = 0  # px of the ear's dark patch
+SOAK_NOSE = (0, 0)  # the nose block's px width and the px it stands above the crown
+SOAK_EAR_TONE = -1  # the ear's tone band (-1: the crown's)
+SOAK_SPECK = 60  # template px: smaller pieces above the water are left under it
+SOAK_NECK = 20  # template columns behind the head the raised head bends the back up over
+
+
+def tpl_rows(out):
+    vs, us = np.nonzero(out >= 0)
+    v_0, v_1, u_0, u_1 = vs.min(), vs.max(), us.min(), us.max()
+    rows = ["".join(str(out[v, u]) if out[v, u] >= 0 else "." for u in range(u_0, u_1 + 1))
+            for v in range(v_0, v_1 + 1)]
+    return rows, int(u_0 + CU0), int(v_0 + CV0)
+
+
+def lowered(gn, n_head, new_hd, f):
+    """The standing canvas `f` of the way down to lying (rump first): (canvas, head mask,
+    head tuple)."""
+    g_rows = GROUND - CV0
+    body = (gn >= 0) & ~n_head
+    cols = np.nonzero(body.any(0))[0]
+    umin, umax = np.nonzero((gn >= 0).any(0))[0][[0, -1]]
+    hu = np.nonzero(n_head.any(0))[0]
+    chest = hu.max() + 1
+    # the drop: from the belly (the barrel's lowest row over its middle) to the ground
+    mid = cols[(cols > chest + 0.3 * (umax - chest)) & (cols < chest + 0.7 * (umax - chest))]
+    legs = (gn == 0)
+    barrel = body & ~legs
+    bot = np.array([np.nonzero(barrel[:, c])[0].max() for c in mid if barrel[:, c].any()])
+    D = g_rows - int(np.median(bot))
+    jaw = np.nonzero(n_head.any(1))[0].max()
+    extra = max(0.0, (g_rows - (jaw + D)) * LIE_CHIN)
+
+    def fw(u):
+        s_ = (umax - u) / (umax - umin)
+        return float(np.clip(f * (1 + LIE_LAG) - LIE_LAG * s_, 0.0, 1.0))
+
+    out = np.full(gn.shape, -1, int)
+    hm = np.zeros(gn.shape, bool)
+    fh = fw(chest)
+    for c in range(gn.shape[1]):
+        col = np.nonzero(gn[:, c] >= 0)[0]
+        if not len(col):
+            continue
+        k = np.clip(1 - (c - chest) / LIE_NECK, 0, 1) if c >= chest else 0.0
+        for v in col:
+            if n_head[v, c]:
+                sh = D * fh + extra * fh
+            else:
+                sh = D * fw(c) + extra * fh * k
+            nv = v + int(round(sh))
+            if nv <= g_rows:
+                out[nv, c] = gn[v, c]
+                hm[nv, c] = n_head[v, c]
+    a, sx, sy, au, av = new_hd
+    hd = (a, sx, sy, au, round(av + int(round((D + extra) * fh)), 3))
+    if f >= 1.0:
+        # the folded legs: a forepaw under the chest, a hind foot under the rump
+        bodyc = np.nonzero((out >= 0).any(0))[0]
+        pw, ph = LIE_PAW
+        out[g_rows - ph + 1:g_rows + 1, chest + 2:chest + 2 + pw] = 0
+        hw, hh = LIE_HIND
+        r_end = bodyc.max()
+        out[g_rows - hh + 1:g_rows + 1, r_end - 10 - hw:r_end - 10] = 0
+    return out, hm, hd
+
+
+def lie_soak(text, new_rows, nu0, nv0, new_hd, head_mask_new):
+    gn = canvas(new_rows, nu0, nv0)
+    n_head = head_mask_new & (gn >= 0)
+    lie, lie_head, lie_hd = lowered(gn, n_head, new_hd, 1.0)
+    rows, u0, v0 = tpl_rows(lie)
+    text = splice(text, (2, 2, 0, -1, 0, False, False, False), tuple(round(x, 3) for x in lie_hd), rows, u0, v0)
+    for q in (1, 2, 3):
+        out, _, hd = lowered(gn, n_head, new_hd, LIE_F[q])
+        rows, u0, v0 = tpl_rows(out)
+        hd = tuple(round(x, 3) for x in hd)
+        text = splice(text, (1, 2, q, -1, 0, False, False, False), hd, rows, u0, v0)
+        out, _, hd = lowered(gn, n_head, new_hd, LIE_F[4 - q])
+        rows, u0, v0 = tpl_rows(out)
+        text = splice(text, (2, 1, q, -1, 0, False, False, False), tuple(round(x, 3) for x in hd), rows, u0, v0)
+    # sitting down from lying and back: the seated outline blended into the lying one
+    art = open(os.path.join(ROOT, "src", "capybara_art.rs")).read()
+    blk = art[art.index("const SEATED: [&str; 93] = ["):]
+    trows = re.findall(r'"([.0-9]+)"', blk[: blk.index("];")])
+    gs = canvas(trows, 0, 0)
+    vv, uu = np.mgrid[0:CH, 0:CW]
+    U, V = uu + CU0 + 0.5, vv + CV0 + 0.5
+    s_hd = (0.0, 1.0, 1.0, float(HEAD_PIVOT[0]), float(HEAD_PIVOT[1]))
+    qu, qv = head_inv(s_hd, U, V)
+    s_head = (gs >= 0) & (qu >= -2) & (qu <= 43) & (qv >= -2) & (qv <= 29)
+    s_body, l_body = (gs >= 0) & ~s_head, (lie >= 0) & ~lie_head
+    sd_s, sd_l = sdf(s_body), sdf(l_body)
+    ts = np.where(gs >= 0, gs, -1)
+    i_s = nd.distance_transform_edt(ts < 0, return_distances=False, return_indices=True)
+    tl = np.where(lie >= 0, lie, -1)
+    i_l = nd.distance_transform_edt(tl < 0, return_distances=False, return_indices=True)
+    tone_s, tone_l = ts[i_s[0], i_s[1]], tl[i_l[0], i_l[1]]
+    for q in (1, 2, 3):
+        for key, t in (((0, 2, q), SIT_F[q]), ((2, 0, q), 1 - SIT_F[q])):
+            nb = ((1 - t) * sd_s + t * sd_l) < 0
+            out = np.where(nb, np.round(t * tone_l + (1 - t) * tone_s).astype(int), -1)
+            h2 = tuple(x + t * (n - o) for x, n, o in zip(s_hd, lie_hd, s_hd))
+            qu, qv = head_inv(h2, U, V)
+            su, sv = head_fwd(new_hd, qu, qv)
+            si, sj = np.floor(sv).astype(int) - CV0, np.floor(su).astype(int) - CU0
+            ok = (si >= 0) & (si < CH) & (sj >= 0) & (sj < CW)
+            si, sj = np.clip(si, 0, CH - 1), np.clip(sj, 0, CW - 1)
+            hm = ok & n_head[si, sj]
+            out = np.where(hm, gn[si, sj], out)
+            near = nd.binary_dilation(hm, iterations=6)
+            fill = nd.binary_closing(out >= 0, structure=np.ones((5, 5)), iterations=2) & near & (out < 0)
+            out = np.where(fill, tone_l, out)
+            rows, u0, v0 = tpl_rows(out)
+            text = splice(text, key + (-1, 0, False, False, False), tuple(round(x, 3) for x in h2), rows, u0, v0)
+    # soaking: the standing body tipped nose up (it floats with its head up and its rump
+    # low) and sunk until the water is just under the eye; the back behind the head runs
+    # down into the water
+    hv, hu_ = np.nonzero(n_head)
+    P = (hu_.max() + 1.0, float(hv.max()))  # canvas px: the chest at the jaw's row
+    vv, uu = np.mgrid[0:CH, 0:CW]
+
+    def turned(src, t):
+        ct, st = math.cos(t), math.sin(t)
+        du, dv = uu + 0.5 - P[0], vv + 0.5 - P[1]
+        # inverse of u' = P + R(t)(u - P), R(t) = [[c, -s], [s, c]]
+        su = P[0] + ct * du + st * dv
+        sv = P[1] - st * du + ct * dv
+        si, sj = np.floor(sv).astype(int), np.floor(su).astype(int)
+        ok = (si >= 0) & (si < CH) & (sj >= 0) & (sj < CW)
+        return np.where(ok, src[np.clip(si, 0, CH - 1), np.clip(sj, 0, CW - 1)], -1)
+
+    # the body tips further than the head, which stays nearer level
+    th = turned(np.where(n_head, gn, -1), SOAK_HEAD_TILT)
+    # the ear: a low round nub on the crown, not a post standing up out of the water
+    tops = np.array([np.nonzero(th[:, c] >= 0)[0].min() for c in range(CW) if (th[:, c] >= 0).any()])
+    crown = int(np.percentile(tops, 30))
+    th[: max(0, crown)] = -1
+    hc = [c for c in range(CW) if (th[:, c] >= 0).any()]
+    ew, eh = SOAK_EAR
+    for k, c in enumerate(range(hc[-1] - SOAK_EAR_BACK - ew, hc[-1] - SOAK_EAR_BACK)):
+        top = np.nonzero(th[:, c] >= 0)[0].min()
+        # a round bump: full height in the middle, lower at its sides
+        x = (k + 0.5) / ew * 2 - 1
+        e = eh
+        th[top - e:top, c] = th[top, c] if SOAK_EAR_TONE < 0 else SOAK_EAR_TONE
+        # the ear is a dark patch on the crown's top row, not a post standing above it
+        th[top:top + SOAK_EAR_DARK, c] = 0
+    # the nose: a tall blunt block at the front standing a step above the crown
+    for c in hc[:SOAK_NOSE[0]]:
+        top = np.nonzero(th[:, c] >= 0)[0].min()
+        th[top - SOAK_NOSE[1]:top, c] = th[top, c]
+    t = SOAK_HEAD_TILT
+    ct, st = math.cos(t), math.sin(t)
+    ha, hsx, hsy, hau, hav = new_hd
+    pu, pv = hau - CU0 - P[0], hav - CV0 - P[1]
+    t_hd = (ha - t, hsx, hsy, P[0] + ct * pu - st * pv + CU0, P[1] + st * pu + ct * pv + CV0)
+    ev = max(head_fwd(t_hd, SOAK_EYE[0] + 0.5, SOAK_EYE[1] + 1.0)[1],
+             head_fwd(t_hd, SOAK_NOSTRIL[0] + 0.5, SOAK_NOSTRIL[1] + 1.0)[1])
+    cut = int(math.ceil(ev)) + SOAK_ABOVE  # the water line (template row)
+    # the body tipped until the top of its back is SOAK_BACK above the water
+    best = None
+    for tt in np.linspace(0.0, 0.6, 61):
+        tb = turned(np.where(n_head, -1, gn), tt)
+        rows_b = np.nonzero((tb[:, int(P[0]) + SOAK_NECK:] >= 0).any(1))[0]
+        above = cut - (rows_b.min() + CV0)
+        if best is None or abs(above - SOAK_BACK) < best[0]:
+            best = (abs(above - SOAK_BACK), tb)
+    tb = best[1].copy()
+    # the back's top smoothed along its length, so the strip breaking the water is one
+    # even curve and not cell-sized teeth
+    cols = [c for c in range(CW) if (tb[:, c] >= 0).any()]
+    tops = np.array([np.nonzero(tb[:, c] >= 0)[0].min() for c in cols], float)
+    sm = nd.uniform_filter1d(tops, SOAK_SMOOTH, mode="nearest")
+    for c, t0, t1 in zip(cols, tops, sm):
+        t0, t1 = int(t0), int(round(t1))
+        if t1 < t0:
+            tb[t1:t0, c] = tb[t0, c]
+        else:
+            tb[t0:t1, c] = -1
+    tilted = np.where(th >= 0, th, tb)
+    dvv = GROUND - cut
+    keep = tilted.copy()
+    keep[cut + 2 - CV0 + 1:, :] = -1
+    # what breaks the surface: the head and the back, not slivers cut off the neck
+    lab, n = nd.label(keep[: cut - CV0 + 1] >= 0)
+    for i in range(1, n + 1):
+        if (lab == i).sum() < SOAK_SPECK:
+            keep[: cut - CV0 + 1][lab == i] = -1
+    # no water between the head and the back: from the back of the head the line of the
+    # neck runs straight down to where the back breaks the surface, as in the photo
+    wl = cut - CV0  # canvas row of the water line
+    above = keep[: wl + 1] >= 0
+    hr = max(c for c in range(CW) if (th[: wl + 1, c] >= 0).any())
+    back = [c for c in range(hr + 1, CW) if above[:, c].any()]
+    b0 = next((c for c in back if c > hr + SOAK_SLOPE), back[0] if back else hr + 1)
+    # the head's top at its back, below the ear
+    h_top = np.nonzero(th[:, hr - SOAK_EAR_BACK - SOAK_EAR[0] - 1] >= 0)[0].min() + SOAK_EAR[1]
+    b_top = np.nonzero(keep[:, b0] >= 0)[0].min() if (keep[:, b0] >= 0).any() else wl
+    for c in range(hr + 1, b0):
+        f = (c - hr) / max(1, b0 - hr)
+        top = int(round(h_top + (b_top - h_top) * f))
+        tone = next((keep[r, c] for r in range(wl, CH) if keep[r, c] >= 0), 2)
+        keep[:top, c] = -1
+        keep[top: wl + 3, c] = np.where(keep[top: wl + 3, c] >= 0, keep[top: wl + 3, c], tone)
+    # only a short low hump of the back breaks the surface: past it, the back is under
+    keep[: wl + 1, hr + SOAK_BACK_LEN:] = -1
+    out = np.full(gn.shape, -1, int)
+    src = np.nonzero(keep >= 0)
+    out[src[0] + dvv, src[1]] = keep[src]
+    rows, u0, v0 = tpl_rows(out)
+    a, sx, sy, au, av = t_hd
+    text = splice(text, (3, 3, 0, -1, 0, False, False, False),
+                  tuple(round(x, 3) for x in (a, sx, sy, au, av + dvv)), rows, u0, v0)
+    return text
+
+
 def main():
     a = load()
     m = segment(a)
@@ -874,6 +1154,7 @@ def main():
     vv, uu = np.mgrid[0:CH, 0:CW]
     head_mask = (uu + CU0 < chest_u) & (vv + CV0 <= r.head[4] + r.v0 + sh + 2)
     text = derive(text, rows, u0, v0 + sh, fit_head(sh), head_mask)
+    text = lie_soak(text, rows, u0, v0 + sh, fit_head(sh), head_mask)
     for f in range(8):
         (rows, u0, v0), bob = build(a, m, lum, frame=f)
         sh = GROUND - (v0 + len(rows) - 1)

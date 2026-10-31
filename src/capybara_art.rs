@@ -607,12 +607,10 @@ const SEATED: [&str; 93] = [
 const SEATED_EYE: (i32, i32) = (22, 12);
 const SEATED_NOSTRIL: (i32, i32) = (1, 17);
 /// The standing head's nostril: at the top front of its traced, blunter nose.
-const STAND_NOSTRIL: (i32, i32) = (8, 13);
+const STAND_NOSTRIL: (i32, i32) = (6, 7);
 const SEATED_EAR: (i32, i32) = (33, 3);
 /// The standing head's eye: high and back, just in front of and below the ear.
-/// How far the legs' tone (off the seat) goes from the shadow tone to near black.
-const LEG_DARK: f32 = 0.45;
-const STAND_EYE: (i32, i32) = (26, 12);
+const STAND_EYE: (i32, i32) = (24, 6);
 
 /// Where the eye cell is sampled: EYE_DROP below the traced centre when seated.
 fn eye_at(sp: &Sprite) -> (i32, i32) {
@@ -1315,6 +1313,10 @@ fn tone_at(m: f32, x: i32, y: i32, k: f32) -> usize {
     (lo as usize + up as usize).min(4)
 }
 
+/// The legs' tone index (past the five coat tones), for fur under `LEG_BAND`.
+const LEG_TONE: usize = 5;
+const LEG_BAND: f32 = 0.6;
+
 /// Paint the sprite for `body` on scratch canvas `sc`.
 fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     let v = variant(body.breed);
@@ -1327,7 +1329,9 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     let back_c = tone[1];
     let belly_c = tone[3];
     let dark_c = shade(lerp(back_c, v.dark, 0.7), -0.4);
-    let leg_c = lerp(tone[0], (0x2A, 0x18, 0x10), LEG_DARK);
+    // a capybara's legs are its darkest fur, darker than the ridge: off the seated
+    // sprite, fur of band 0 (the legs, the mouth line) takes this sixth tone
+    let leg_c = lerp(tone[0], lerp(v.dark, night, 0.5), 0.65);
     let speck = v.speck.map(|sp| {
         if sc.ascii || is_block(sp) {
             sp
@@ -1360,7 +1364,12 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
             // the standing sprite's cells take their nearest tone: a checkerboard along the
             // ridge's edge reads as stripes across the back
             let k = if sp.rig.is_some() { 1e3 } else { sp.tone_k() };
-            grid[(y - ya) as usize * gw + (x - xa) as usize] = Some(tone_at(m, x, y, k));
+            let ti = if sp.rig.is_some() && m < LEG_BAND {
+                LEG_TONE
+            } else {
+                tone_at(m, x, y, k)
+            };
+            grid[(y - ya) as usize * gw + (x - xa) as usize] = Some(ti);
         }
     }
     // a capybara taller than TONE_ROWS: a lone cell whose tone none of its four
@@ -1393,12 +1402,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
                 continue;
             };
             let bits = sp.sample(x, y).0;
-            // off the seat the darkest fur is the legs': near black, as on a real capybara
-            let col = if sp.rig.is_some() && ti == 0 {
-                leg_c
-            } else {
-                tone[ti]
-            };
+            let col = if ti == LEG_TONE { leg_c } else { tone[ti] };
             let full = bits == 63;
             let ch = if sc.ascii {
                 if full { fill } else { '\u{2593}' }
@@ -1441,10 +1445,15 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     };
     let (nx, ny) = sp.head_xy(nu, nv + if wig { 3 } else { 0 });
     let in_pane = nx >= 0 && ny >= 0 && nx < sc.w as i32 && ny < sc.h as i32;
-    if sp.rig.is_some() && p.sink <= 0.0 && !sc.ascii && blocks() == Blocks::Sextant && in_pane {
+    if sp.rig.is_some() && !sc.ascii && blocks() == Blocks::Sextant && in_pane {
         // standing, the nostril is a small notch of night in the fur: the cell's top
         // sextant row, not a whole dark cell that reads as an eye
-        let hole = 1 | 2;
+        // soaking, only its front corner: a whole top row would read as a second eye
+        let hole = if p.sink > 0.5 {
+            if sp.f < 0 { 1 } else { 2 }
+        } else {
+            1 | 2
+        };
         let i = ny as usize * sc.w + nx as usize;
         if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
             let left = fur & !hole;
@@ -1467,7 +1476,11 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
             && (0..sc.h as i32).contains(&y)
             && sc.cells[y as usize * sc.w + ex as usize].fg.is_some()
     });
-    if let Some(ey) = fold {
+    if let Some(ey) = fold
+        && !(sp.rig.is_some() && p.sink > 0.5)
+    {
+        // (soaking, the ear is the nub on the crown: a dark cell beside the eye's would
+        // read as a second bar)
         put_feature(sc, ex, ey, '\u{2588}', dark_c);
     }
     // the eye: one tall dark cell (wider on a huge capybara, with a light glint); shut (a dark lid
@@ -1541,6 +1554,17 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
                 };
             } else {
                 sc.cells[i].ch = sextant(left);
+            }
+        }
+    } else if closed && sp.rig.is_some() && !sc.ascii && blocks() == Blocks::Sextant {
+        // standing, lying or soaking, a shut eye is a thin lid line across the cell (its
+        // middle sextant row), not a tall dark cell that reads as a bar
+        let in_pane = ex >= 0 && ey >= 0 && ex < sc.w as i32 && ey < sc.h as i32;
+        if in_pane {
+            let i = ey as usize * sc.w + ex as usize;
+            if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
+                let left = fur & !(4 | 8);
+                sc.cells[i].ch = if left == 0 { ' ' } else { sextant(left) };
             }
         }
     } else {
@@ -1775,6 +1799,15 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
         None
     };
     let in_pool = sink > 0.3;
+    // the nostril and the eye are notches in their fur cells: left as they are
+    let marks = if sp.rig.is_some() {
+        [
+            sp.head_xy(STAND_NOSTRIL.0, STAND_NOSTRIL.1),
+            sp.head_xy(STAND_EYE.0, STAND_EYE.1),
+        ]
+    } else {
+        [(-1, -1); 2]
+    };
     // wading: the standing body tips down the pool's side as one straight line, front
     // first: the front end goes down as soon as it is over the water, the rear once the
     // body is half in, so only its back stays above the water line
@@ -1854,6 +1887,26 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                     fg: Some(WATER),
                 };
                 continue;
+            }
+            let mut c = c;
+            if in_pool
+                && clip.is_some()
+                && pool.is_some_and(|pl| pl.contains(nx, y as i32))
+                && !marks.contains(&(nx, y as i32))
+                && let Some(bits) = sextant_bits(c.ch)
+                && bits != 63
+            {
+                // a cell has one colour and the terminal's night behind it: over the water
+                // a part-filled cell would show a black edge, so it is fur or water whole
+                if bits.count_ones() >= 3 {
+                    c.ch = '\u{2588}';
+                } else {
+                    cv.cells[i] = Cell {
+                        ch: g(cv, '\u{2588}', ' '),
+                        fg: Some(WATER),
+                    };
+                    continue;
+                }
             }
             cv.cells[i] = c;
             cv.owner[i] = id;

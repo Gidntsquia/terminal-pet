@@ -4,3 +4,4 @@ plans/
 
 # GitHub wiki clone (its own repo)
 /wiki/
+__pycache__/
