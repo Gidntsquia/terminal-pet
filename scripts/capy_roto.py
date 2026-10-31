@@ -49,7 +49,7 @@ def segment(a):
     lum = 0.3 * r + 0.59 * g + 0.11 * bl
     m = (lum < 112) & (r > g + 4) & (r > bl + 12)
     m |= (lum < 70) & (g < r + 10)
-    m = nd.binary_closing(m, iterations=3)
+    m = nd.binary_closing(m, iterations=1)
     m = nd.binary_fill_holes(m)
     m = nd.binary_opening(m, iterations=2)
     lab, n = nd.label(m)
@@ -136,9 +136,29 @@ def leg_angle(phase, amp):
 
 
 # ------------------------------------------------------------------ splatting
+# A capybara's barrel hangs deep and its legs show only about a quarter of its height
+# (photo 028 is mid-stride, legs stretched); the photo's rows from the flank down are
+# remapped so the belly drops to DEEP_BELLY and the legs below it shorten to match.
+FLANK, DEEP_BELLY = 450.0, 598.0
+
+
+def deepen(x, y):
+    """Remapped photo row; the head and the throat below it (x past the shoulder) keep
+    theirs, fading in over the shoulder."""
+    y = np.asarray(y, dtype=float)
+    t = np.clip((690.0 - np.asarray(x, dtype=float)) / 110.0, 0, 1)
+    return y + t * (deep_rows(y) - y)
+
+
+def deep_rows(y):
+    up = FLANK + (y - FLANK) * (DEEP_BELLY - FLANK) / (BELLY - FLANK)
+    dn = DEEP_BELLY + (y - BELLY) * (GROUND_Y - DEEP_BELLY) / (GROUND_Y - BELLY)
+    return np.where(y <= FLANK, y, np.where(y <= BELLY, up, dn))
+
+
 def to_tpl(x, y):
     """Template (u, v) of photo point (x, y): mirrored so the nose is on the left."""
-    return (NOSE_X - x) * PS, GROUND + 1 - (GROUND_Y - y) * PS
+    return (NOSE_X - x) * PS, GROUND + 1 - (GROUND_Y - deepen(x, y)) * PS
 
 
 class Raster:
@@ -195,27 +215,23 @@ class Raster:
         wt = nd.gaussian_filter(body.astype(float), BLUR)
         lit = np.where(body, sm / np.maximum(wt, 1e-6), 0)
         z = (lit - np.median(lit[body])) / max(1e-6, (hi - lo) / 4)
-        # tones 0-4 (shadow, back, coat, belly, highlight); each written as the band
-        # the renderer shows as that tone with no dither (TONE_BAND)
-        tone = 2.0 + LIGHT * np.clip(z, -1.5, 0.8)  # shade, no sheen
-        # depth below the back line and height above the belly line, per column
+        # bands 0-9 as the seated template has them (the renderer dithers between its
+        # five tones): the photo's light, ranked around the coat's middle band
+        band = 4.5 + LIGHT * np.clip(z, -1.6, 1.4)
         top = np.where(body.any(0), np.argmax(body, 0), 0)
-        bot = np.where(body.any(0), body.shape[0] - 1 - np.argmax(body[::-1], 0), 0)
-        vv = np.arange(body.shape[0])[:, None]
-        depth = (vv - top[None, :]) / np.maximum(1, bot - top)[None, :]
-        dpx = vv - top[None, :]
-        tone = np.minimum(tone, 1.0 + np.clip((dpx - RIDGE) / RIDGE, 0, 1) * 9)
+        dpx = np.arange(body.shape[0])[:, None] - top[None, :]
+        band = np.minimum(band, 3.0 + np.clip((dpx - RIDGE) / RIDGE, 0, 1) * 9)
         legs = cov & ~self.top
-        dark = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
-        tone = np.where(legs, np.where(dark < lo + 0.25 * (hi - lo), 0.0, 1.0), tone)
-        tone = np.clip(np.round(tone), 0, 4).astype(int)
-        band = np.array(TONE_BAND)[tone]
+        raw = np.where(self.n > 0, self.s / np.maximum(self.n, 1), 0)
+        lz = (raw - np.median(lit[body])) / max(1e-6, (hi - lo) / 4)
+        band = np.where(legs, np.clip(2.0 + 1.2 * lz, 0.0, 3.0), band)
+        band = np.clip(np.round(band), 0, 9).astype(int)
         return cov, band
 
 
-BLUR = 3.0  # template px: the wet fur's streaks are noise at this size
+BLUR = 2.6  # template px: the wet fur's streaks are noise at this size
 TONE_BAND = (0, 2, 4, 7, 9)
-LIGHT = 0.6  # tones the photo's light moves the coat
+LIGHT = 1.3  # bands the photo's light moves the coat
 RIDGE = 4  # template px: the dark ridge along the back, fading out over as much again
 
 
@@ -245,7 +261,8 @@ def fit_head(dv=0.0):
     photo's: frame = at + k R(-a) (p - pivot), solved as a complex least squares."""
     zs = [complex(p[0] - HEAD_PIVOT[0], p[1] - HEAD_PIVOT[1])
           for p in (HEAD_EYE, HEAD_EAR, HEAD_NOSTRIL)]
-    ws = [complex(*to_tpl(*p)) for p in (PHOTO_EYE, PHOTO_EAR, PHOTO_NOSTRIL)]
+    ws = [complex(*to_tpl(*grow_head(np.float64(p[0]), np.float64(p[1]))))
+          for p in (PHOTO_EYE, PHOTO_EAR, PHOTO_NOSTRIL)]
     ws = [w + complex(0, dv) for w in ws]
     n = len(zs)
     mz, mw = sum(zs) / n, sum(ws) / n
@@ -269,7 +286,7 @@ def build(a, m, lum, frame=None, graze=0.0):
     order = [("fh", "fh", "h"), ("ff", "nf", "f"), ("nh", "nh", "h"), ("nf", "nf", "f")]
     for name, src, kind in order:
         L = LEGS[src]
-        pm = poly_mask(L["poly"], m.shape) & m
+        pm = nd.binary_dilation(poly_mask(L["poly"], m.shape) & m, iterations=1)
         ys_, xs_ = np.nonzero(pm)
         if frame is None:
             ang, lift = 0.0, 0.0
@@ -293,11 +310,24 @@ def build(a, m, lum, frame=None, graze=0.0):
         bob = 3.0 * (0.5 + 0.5 * math.cos(4 * math.pi * (frame / 8.0)))
     ys_, xs_ = np.nonzero(body)
     x2, y2 = xs_.astype(float), ys_.astype(float) - bob
+    x2, y2 = grow_head(x2, y2)
     if graze > 0:
         x2, y2 = bend_head(x2, y2, graze)
     r.splat(x2, y2, lum[ys_, xs_], over=True)
     cov, band = r.bands(lo, hi)
     return pack(r, cov, band), bob
+
+
+# At a cell's size the eye, ear and nostril crowd onto a head a dozen pixels long; like
+# any small sprite the head is drawn a little big (HEAD_GROW), grown from the neck.
+HEAD_GROW = 1.18
+GROW_AT = (650.0, 480.0)
+
+
+def grow_head(xs, ys):
+    t = np.clip((np.asarray(xs) - GROW_AT[0]) / 70.0, 0, 1)
+    k = 1 + (HEAD_GROW - 1) * t
+    return GROW_AT[0] + (xs - GROW_AT[0]) * k, GROW_AT[1] + (ys - GROW_AT[1]) * k
 
 
 NECK = (705.0, 470.0)  # the neck bends about here when it grazes
