@@ -121,7 +121,7 @@ MOUTH = [(NOSE_X - 6, 500), (NOSE_X + 2, 492), (NOSE_X + 2, 600), (790, 600), (7
 CHEST = [(600, 470), (700, 470), (742, 530), (738, 556), (600, 556)]
 LEGS = {
     # near hind: the shin out of the thigh, reaching back at the end of its stance
-    "nh": {"poly": [(250, 530), (350, 530), (350, 600), (318, 680), (245, 680)],
+    "nh": {"poly": [(262, 562), (350, 562), (350, 600), (318, 680), (245, 680)],
            "pivot": (305, 545), "photo": -16.0, "far": False},
     # far hind: the dark leg under the flank
     "fh": {"poly": [(362, 530), (445, 530), (450, 680), (360, 680)],
@@ -175,6 +175,7 @@ def deep_rows(y):
 # fading to nothing at the belly line so the legs stay put.
 HIP_X, DROP = 330.0, 34.0
 FLAT = 0.15
+HIP_LIFT = 0.15
 HEAD_DROP = 14.0
 
 
@@ -190,6 +191,9 @@ def slope(x, y):
     f = FLAT - (FLAT - HEAD_DROP / (BELLY - 420.0)) * np.clip((x - 560.0) / 130.0, 0, 1)
     y = np.where(y < BELLY, BELLY - (BELLY - y) * (1 - f * (1 - head)), y)
     y = y + head * HEAD_DROP  # the head drops with the neck's top
+    # and the hips stand highest: the back over them is raised by HIP_LIFT of its height
+    lift = HIP_LIFT * np.clip((560.0 - x) / (560.0 - HIP_X), 0, 1)
+    y = np.where(y < BELLY, BELLY - (BELLY - y) * (1 + lift), y)
     return y + d * (w + head * (1 - w))
 
 
@@ -396,6 +400,8 @@ def build(a, m, lum, frame=None, graze=0.0):
             ang, lift = 0.0, 0.0
         else:
             ang, lift = leg_angle(PHASE[name] + frame / 8.0, SWING[kind])
+            if kind == "h":  # a hind foot is not pushed out past the rump
+                ang = max(ang, -0.4 * SWING["h"])
             ang = ang - (L["photo"] if src == name else L["photo"])
         if frame is None and name != src:  # standing: the far fore just behind the near
             ang = 0.0
