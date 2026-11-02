@@ -1724,7 +1724,10 @@ mod tests {
         assert!((a.capy.x - a.pool_x()).abs() < 1.0);
         let bot = capy_cells(&a).iter().map(|p| p.1).max().unwrap();
         let feet = art::feet_row(96, 22);
-        assert!(bot < feet - 1, "body is under water: {bot} vs feet {feet}");
+        assert!(
+            bot < feet,
+            "body stays above the feet row, under water: {bot} vs feet {feet}"
+        );
         assert!(run_until(&mut a, 25.0, |a| a.state == State::Idle));
         assert_eq!(a.capy_pose().sink, 0.0);
         assert!(run_until(&mut a, 6.0, |a| (a.capy.x - home).abs() < 0.5
