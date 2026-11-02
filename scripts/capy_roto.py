@@ -956,8 +956,8 @@ SOAK_EAR_AT = (0.86, 0.0, 0.065, 0.05)  # the ear: a small round lobe on the cro
 SOAK_EYE_AT = (0.66, 0.155)  # the eye and the nostril (head lengths)
 SOAK_NOSE_AT = (0.04, 0.22)
 SOAK_VA = 1.4  # template rows per template column of the same length on screen
-SOAK_RIDGE_FROM = 0.3  # head lengths behind the nose the darker ridge starts
-SOAK_RIDGE = 3  # template rows of darker ridge along the top
+SOAK_RIDGE_FROM = 0.5  # head lengths behind the nose the darker ridge starts
+SOAK_RIDGE = 2  # template rows of darker ridge along the top
 
 
 def soak_profile(keep, wl, n0, L, hd):
