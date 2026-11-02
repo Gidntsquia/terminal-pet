@@ -947,7 +947,7 @@ SOAK_TOP = [(0.1, 0.225), (0.25, 0.215), (0.45, 0.245), (0.8, 0.275), (0.9, 0.25
             (2.25, 0.0)]
 SOAK_SCALE = 1.25  # the head drawn this much bigger than the standing one: the
 # features it is known by need cells to show in
-SOAK_SNOUT = (0.12, 0.13, 0.12, 0.155)  # the nose: a round bulge (centre, radii) over the
+SOAK_SNOUT = (0.12, 0.12, 0.12, 0.10)  # the nose: a round bulge (centre, radii) over the
 # set-back chin, in front of the skull, which starts SOAK_TOP[0][0] behind the nose tip
 SOAK_SNOUT_P = 3.5
 SOAK_MOUTH = (0.06, 0.045)  # the mouth: a notch under the nose at the water (head lengths)
