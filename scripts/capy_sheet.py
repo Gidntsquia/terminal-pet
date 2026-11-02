@@ -56,8 +56,7 @@ flip = False
 if pose == "standing" and pick + 1 < len(info):
     flip = info[pick + 1][2] < cx  # walking left: the photo faces right
 if pose == "soaking":  # keep the water around the head in the picture
-    flip = True  # the soaking sprite faces left, the photo right
-    bb = (max(0, bb[0] - 10), max(0, bb[1] - 14), min(s.width, bb[2] + 10), min(s.height - 60, bb[3] + 40))
+    bb = (max(0, bb[0] - 40), max(0, bb[1] - 40), min(s.width, bb[2] + 40), min(s.height - 60, bb[3] + 40))
 else:  # a dark margin, so a sprite's edge is not taken for the picture's
     bb = (max(0, bb[0] - 12), max(0, bb[1] - 12), min(s.width, bb[2] + 12), min(s.height - 60, bb[3] + 12))
 s = s.crop(bb)
