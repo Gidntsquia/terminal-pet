@@ -722,17 +722,19 @@ def seated():
     return p
 
 
-SOAK_BACK = 18.0  # pixels of back above the water line: about three rows, so its dome shows
-SOAK_HEAD = 3.0  # the head's drop from the neck (pixels, + down): the whole head out, jaw on the water
+SOAK_TILT = 0.05  # the chest up by this much (radians): the rump stays a blunt round end at the water
+SOAK_BACK = 26.0  # pixels of back above the water line: about half the barrel, so it shows as a barrel with its steep rump
+SOAK_HEAD = -6.0  # the head's drop from the neck (pixels, + down): the whole head out, jaw on the water
 
 
 def soak():
     """Floating, chest a little up: only the top of the back and the head above the water
     line (row TH); the legs paddle under it."""
     p = Pose("soak", K(3, 3))
-    # the chest tipped up until the back is level, so its top shows as one strip from the
-    # shoulders to the hips (a level body showed only the hips, apart from the head)
-    p.knots = [(0.0, 0.25), (BARREL_LEN, 0.25)]
+    # the chest tipped up a little: the back shows from the shoulders to the hips and the
+    # rump drops steeply into the water as a blunt round end (tipped further, the back met
+    # the water in a long taper that read as a tail)
+    p.knots = [(0.0, SOAK_TILT), (BARREL_LEN, SOAK_TILT)]
     p.anchor = (BARREL_U0, 0.0)
     p.below = True
     _, v, _, _ = barrel_points(p)
