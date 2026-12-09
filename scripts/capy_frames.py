@@ -11,7 +11,9 @@
       frames
 
 The input is what `tmux capture-pane -e -p` prints (or the capybara dump test writes):
-truecolor SGR, block and sextant glyphs, 96 x 22 cells.
+truecolor SGR, block and sextant glyphs, 96 x 22 cells. An input ending in .png is a
+picture already cropped to the animal (the round-9 GIF frames scripts/capy_r9cut.py cuts):
+it is used as it is, centred on the terminal background when the frames differ in size.
 """
 import os
 import re
@@ -138,10 +140,22 @@ def code_mark(img, code):
     return img
 
 
+def is_picture(src):
+    return src.lower().endswith((".png", ".gif", ".jpg"))
+
+
+def load(src):
+    """A frame as a picture: a terminal dump is drawn, a picture file is read."""
+    if is_picture(src):
+        return Image.open(src).convert("RGB")
+    return render(open(src, encoding="utf-8").read())
+
+
 def frame(src, out, code=None, label=None):
-    img = render(open(src, encoding="utf-8").read())
-    box = bbox(img) or (0, 0, img.width, img.height)
-    img = img.crop(pad(box, img, 3 * CW))
+    img = load(src)
+    if not is_picture(src):
+        box = bbox(img) or (0, 0, img.width, img.height)
+        img = img.crop(pad(box, img, 3 * CW))
     big = Image.new("RGB", (img.width, img.height + 44 + (44 if label else 0)), BG)
     big.paste(img, (0, 44))
     if label:
@@ -152,8 +166,17 @@ def frame(src, out, code=None, label=None):
 
 
 def strip(out, title, srcs, code=None, cols=None, prefix=""):
-    imgs = [render(open(s, encoding="utf-8").read()) for s in srcs]
-    boxes = [bbox(i) for i in imgs]
+    imgs = [load(s) for s in srcs]
+    if any(is_picture(s) for s in srcs):
+        # pictures are already cropped: centre each on one canvas of the largest size
+        W, H = max(i.width for i in imgs), max(i.height for i in imgs)
+        canv = []
+        for i in imgs:
+            c = Image.new("RGB", (W, H), BG)
+            c.paste(i, ((W - i.width) // 2, H - i.height))
+            canv.append(c)
+        imgs = canv
+    boxes = [bbox(i) for i in imgs] if not any(is_picture(s) for s in srcs) else []
     boxes = [b for b in boxes if b]
     W = max(i.width for i in imgs)
     H = max(i.height for i in imgs)

@@ -1,27 +1,55 @@
 === INTRO
-You are one of three judges looking at pictures cut from a terminal animation. Each picture shows an animal drawn with coloured block characters on a dark terminal background, enlarged so each block is easy to see. You get the pictures in three steps and answer after each step, before you see the next pictures, because the test is whether the animal can be recognised from one frame as well as from all of them.
+You are one of three reviewers checking the drawings of a terminal pet, a program that draws an animal in a text terminal.
+Each drawing is built from terminal character cells, each cell a 2 x 3 grid of square blocks, so outlines are stepped and nothing smaller than one block can be shown.
+Each drawing carries a 4-letter code in its top-left corner, which tells the script reading your replies which drawing you looked at.
+A script reads your replies, so give each reply line on a line of its own, in the format the step shows; notes you add after those lines are fine, and the script skips them.
 
-How to answer, at every step:
+=== BLIND
+1. Look at the drawing below, which shows one animal.
+2. Decide which animal it is from the drawing alone, because nothing else in this step tells you.
+3. Reply with these two lines:
 
-1. Read the 4-letter code printed in white on black in the top-left corner of each picture in this message and copy those codes in the order the pictures were given, because the codes show that you looked at each picture. Copy only this message's codes, since the codes of earlier steps were already checked.
-2. Name the real animal you think is drawn, as one lower-case word (its common species name), judging by body shape, head, ears, legs, feet and colour.
-3. List the frames that are not that animal, or that look like a different animal from the other frames, by their labels (for example P3), or write none when every frame fits. Only those two findings count: a frame that is a different animal, or a frame that is not that animal. Taste in drawing style, colour choice or detail is not a finding.
-4. Write one sentence naming the single change that would most help the listed frames read as the same real animal, or write none when you listed no frames.
+CODES=<the drawing's code>
+ANIMAL=<the animal's common English name, one word, lower case>
 
-Reply with exactly these four lines, in this order, because a script reads them:
+=== REJECTED
+The owner of the program rejected this drawing as unlike the real animal.
+From here on your job is to find every place where the drawing differs from the real animal, so the next version can fix those parts.
+You will see the pet's animations one at a time, each next to uncaptioned photos of the animal the drawing is meant to be.
 
-CODES=<this message's codes, comma-separated, in order>
-ANIMAL=<one word>
-WRONG=<frame labels, comma-separated, or none>
-FIX=<one sentence, or none>
+For each animation:
+1. Look at the animation's frames in the first picture and at the photos in the pictures after it.
+2. Compare the drawing with the photos part by part: back, neck, head, face, legs, feet and coat.
+3. For each part, note where its outline, size, angle, position or colour differs from the same part in the photos.
+4. Rate each difference major when you see it at a glance, without comparing closely, and minor when you see it only by comparing part by part.
+5. List the three worst differences at least, worst first, and every other major one as well.
 
-=== STEP 1
-Step 1 of 3. Here is a single frame, labelled F1. Answer in the reply format.
+What counts as a difference, so that the list helps the next version:
+- A difference is a part of the drawing that looks unlike the same part of the animal in the photos, because the owner wants the drawing to look like the real animal at a glance.
+- Drawing style is not a difference: the blocks, the stepped outlines, detail smaller than one block, the dark background and the lighting of the photos come from the medium, so leave them out of the list.
+- Colour does count, both the coat's colours and where darker and lighter areas fall, because blocks can show both.
+- Where an animation shows a pose that no photo shows, judge each part by how the animal in the photos would look in that pose, because its build stays the same in every pose.
+- When you are unsure whether a difference is major or minor, rate it major, because the owner prefers to hear about it.
 
-=== STEP 2
-Step 2 of 3. Here is one picture with seven more frames of the same animation, labelled P1 to P7 under each frame. Answer in the reply format, judging all eight frames you have seen so far.
+The parts, so that every difference names one of them:
+- back: the outline of the body from the neck to the rump, the belly and rump included.
+- neck: the neck's thickness and length and where it joins the head and body.
+- head: the head's outline, size, angle and place on the body, the ears included.
+- face: the eye, nose, nostrils, mouth, cheek and muzzle.
+- legs: their thickness, length, angle and joints.
+- feet: their size, shape and where they stand.
+- coat: the fur's colours and where they change.
 
-=== STEP 3
-Step 3 of 3. Here is the full set: one picture per animation, given in the order {LETTERS}. Each picture shows one animation's frames in order (left to right, then the next row), labelled with the picture's letter and the frame number, for example B4. Answer in the reply format, judging every frame in these pictures. After the four lines, add one line per picture saying in a few plain words what the animal does across that picture's frames, for example "turns its head left and back":
+=== ANIMATION
+Animation {I} of {K}: {WHAT}.
+The first picture shows its {N} frames, numbered 1 to {N} under each frame; the pictures after it are photos of the real animal.
+Reply with these lines:
 
-DOING <letter>=<a few words>
+CODES=<the code in the first picture>
+FAULT=<part> | <major or minor> | <what the drawing shows> ; <what the photos show>
+
+Give one FAULT line per difference, three at least, worst first, with part being one of back, neck, head, face, legs, feet or coat.
+
+=== RETRY
+The script could not read your last reply ({WHY}).
+Please give it again with each reply line on a line of its own, in the format shown above.
