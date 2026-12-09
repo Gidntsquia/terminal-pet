@@ -307,6 +307,10 @@ def parse_anim(reply, code):
     return {"faults": out}
 
 
+class UsageLimit(RuntimeError):
+    """The account's usage limit stopped a judge: launching it again cannot help."""
+
+
 def converse(j, turns, texts, jd, attempt):
     """One judge launch, one conversation: each turn is sent after the last is answered,
     and a reply that cannot be read is asked for once more. Returns (records, cost)."""
@@ -337,7 +341,12 @@ def converse(j, turns, texts, jd, attempt):
                 timer.cancel()
                 cost = ev.get("total_cost_usd") or cost
                 if ev.get("is_error"):
-                    raise RuntimeError(f"judge {j} error at {tag}: {ev.get('subtype')}")
+                    # the reason is in terminal_reason and the result text (subtype stays
+                    # "success" even then), e.g. "You've hit your 5-hour limit"
+                    why = f"{ev.get('terminal_reason')}: {(ev.get('result') or '').strip()[:120]}"
+                    if re.search(r"hit your .*limit", ev.get("result") or "", re.I):
+                        raise UsageLimit(f"judge {j} stopped at {tag}: {why}")
+                    raise RuntimeError(f"judge {j} error at {tag}: {why}")
                 reply = ev.get("result") or ""
                 with open(os.path.join(jd, f"reply-{attempt}-{tag}.txt"), "w") as f:
                     f.write(reply)
@@ -393,6 +402,9 @@ def judge(j, pics, photos, texts, jd, frames):
         rec["launches"] += 1
         try:
             recs, cost = converse(j, turns, texts, jd, attempt)
+        except UsageLimit as e:
+            rec["error"] = f"attempt {attempt}: usage limit: {e}"
+            return rec
         except Exception as e:  # noqa: BLE001 - a dead judge is logged and launched again
             rec["error"] = f"attempt {attempt}: {e}"
             continue
