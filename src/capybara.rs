@@ -121,24 +121,27 @@ pub enum Sil {
     Back,
 }
 
-/// The roll-over flipbook at the mud patch, one pose per `ROLL_STEP` seconds: standing,
-/// tipping over, on its back, kicking, rolling back and up again.
+/// The belly-up flop at the mud patch, one pose per `ROLL_STEP` seconds once it is lying
+/// down: on its belly, tipping, on its side, on its back with the legs loose, a hold with
+/// one leg twitching, tipping back, and on its belly again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RollPose {
-    Crouch,
+    Belly,
     Tip,
+    Side,
     Back,
-    Kick,
-    Right,
-    Up,
+    Twitch,
+    TipBack,
+    Settle,
 }
-pub const ROLL_POSES: [RollPose; 6] = [
-    RollPose::Crouch,
+pub const ROLL_POSES: [RollPose; 7] = [
+    RollPose::Belly,
     RollPose::Tip,
+    RollPose::Side,
     RollPose::Back,
-    RollPose::Kick,
-    RollPose::Right,
-    RollPose::Up,
+    RollPose::Twitch,
+    RollPose::TipBack,
+    RollPose::Settle,
 ];
 pub const ROLL_STEP: f32 = 0.55;
 /// Seconds of mud flecks on the coat after a roll or a splash.
@@ -151,8 +154,6 @@ pub const CHEW_T: f32 = 1.5;
 const BLINK: f32 = 0.35;
 /// Columns per second the capybara walks.
 const WALK: f32 = 4.0;
-/// Seconds per walk frame (four frames a stride).
-const STEP_T: f32 = 0.1;
 /// Columns per second while grazing.
 const GRAZE_WALK: f32 = 0.8;
 /// Lean (columns per row) toward a scratching hand.
@@ -507,6 +508,12 @@ impl App {
         art::soak_x(self.w, self.h, self.capy_size())
     }
 
+    /// Walk frames for `cols` columns walked: the 8 frames carry the body one stride, so
+    /// the planted feet stay put on the ground instead of sliding.
+    fn capy_steps(&self, cols: f32) -> f32 {
+        8.0 * cols / art::stride_cols(self.w, self.h, self.capy_size()).max(1.0)
+    }
+
     fn soaking(&self) -> bool {
         self.capy_idle() == Some(Idle::Soak)
     }
@@ -518,7 +525,13 @@ impl App {
         let home = self.capy_home();
         if c.to_mud || c.roll_t.is_some() {
             let x = art::mud_x(self.w, self.h, self.capy_size()).max(self.capy_walk_range().0);
-            return (x, WALK, Sil::Stand);
+            // it walks there standing, lies down, and flops over from lying
+            let want = if c.roll_t.is_some() {
+                Sil::Lie
+            } else {
+                Sil::Stand
+            };
+            return (x, WALK, want);
         }
         // a melon, a pet or a chin scratch (which end the running idle) are taken where it
         // is, in the rest silhouette it is in or going to: lying, standing or seated
@@ -650,7 +663,7 @@ impl App {
             self.capy.x += s * d.signum();
             // turning round is a mirror of the sprite
             self.capy.face = d.signum();
-            self.capy.step += dt / STEP_T * speed / WALK;
+            self.capy.step += self.capy_steps(s);
         }
         // the walk turns at either end until its time is up, then heads home
         if idle == Some(Idle::Walk) && standing && !moving {
@@ -680,7 +693,7 @@ impl App {
             if self.capy.sink > 0.0 {
                 self.capy.x = edge + (self.pool_x() - edge) * self.capy.sink;
                 if self.capy.sink < 1.0 {
-                    self.capy.step += dt / STEP_T;
+                    self.capy.step += self.capy_steps(WALK * dt);
                 }
             }
             if self.capy.sink >= 1.0 {
@@ -702,7 +715,7 @@ impl App {
             self.capy.sink = (self.capy.sink - dt * WALK / dist).max(0.0);
             self.capy.face = 1.0;
             self.capy.x = edge + (self.pool_x() - edge) * self.capy.sink;
-            self.capy.step += dt / STEP_T;
+            self.capy.step += self.capy_steps(WALK * dt);
             if self.capy.sink == 0.0 {
                 self.capy.drip = art::DRIP_SECS;
             }
@@ -728,7 +741,11 @@ impl App {
             self.capy.to_mud = false;
             self.capy.roll_t = Some(0.0);
         }
-        if let Some(r) = &mut self.capy.roll_t {
+        let lying_flat = self.capy.sil == (Sil::Lie, Sil::Lie, 0.0);
+        if let Some(r) = &mut self.capy.roll_t
+            && (lying_flat || *r > 0.0)
+        {
+            // the flop's clock starts once it is lying down
             *r += dt;
             let total = ROLL_POSES.len() as f32 * ROLL_STEP;
             if *r >= total {
@@ -825,7 +842,10 @@ impl App {
             drip: c.drip,
             flop: ease(c.flop),
             asleep: c.flop > 0.9,
-            roll: c.roll_t.map_or(0.0, |r| 1.0 + r / ROLL_STEP),
+            roll: match c.roll_t {
+                Some(r) if r > 0.0 => 1.0 + r / ROLL_STEP,
+                _ => 0.0,
+            },
             chin: ease(c.chin),
             bliss: self.pet.on,
             yawn,
@@ -1283,7 +1303,15 @@ mod tests {
     fn eye_holes(cv: &Canvas, c: &[(i32, i32)]) -> Vec<(i32, i32)> {
         let set: std::collections::HashSet<_> = c.iter().copied().collect();
         let mut holes = std::collections::HashSet::new();
+        // the head is in the top 45% of the body's rows: a gap lower down (between a
+        // foreleg and the chest) is not the eye
+        let top = c.iter().map(|p| p.1).min().unwrap_or(0);
+        let bot = c.iter().map(|p| p.1).max().unwrap_or(0);
+        let head_bot = top + ((bot - top + 1) as f32 * 0.45).ceil() as i32;
         for &(x, y) in c {
+            if y > head_bot {
+                continue;
+            }
             if ![(1, 0), (-1, 0), (0, 1), (0, -1)]
                 .iter()
                 .all(|&(a, b)| set.contains(&(x + a, y + b)))
@@ -1317,7 +1345,10 @@ mod tests {
                     }
                 }
             }
-            if part.len() > best.len() {
+            // the biggest gap; between two as big, the higher one (the eye sits above the
+            // notch under the chin)
+            let top = |v: &[(i32, i32)]| v.iter().map(|p| p.1).min().unwrap_or(i32::MAX);
+            if part.len() > best.len() || part.len() == best.len() && top(&part) < top(&best) {
                 best = part;
             }
         }
@@ -1456,8 +1487,8 @@ mod tests {
             let c = capy_cells(&a);
             let fg = |x: i32, y: i32| cv.cells[y as usize * cv.w + x as usize].fg;
             let set: std::collections::HashSet<_> = c.iter().copied().collect();
-            // the open eye is a slit of sextant pixels left out of the fur, 4 x 2 pixels
-            // per size step (as big as one tall cell turned on its side)
+            // the open eye is a small dot of sextant pixels left out of the fur, 2 x 2
+            // pixels (the head is a block, the eye a dark dot in it)
             let holes = eye_holes(&cv, &c);
             assert!(!holes.is_empty(), "{w}x{h}: no eye");
             let (x0, x1) = (
@@ -1468,10 +1499,9 @@ mod tests {
                 holes.iter().map(|p| p.1).min().unwrap(),
                 holes.iter().map(|p| p.1).max().unwrap(),
             );
-            let n = 1; // the slit stays 4 x 2 pixels on a big capybara
             assert_eq!(
                 (x1 - x0 + 1, y1 - y0 + 1, holes.len() as i32),
-                (4 * n, 2 * n, 8 * n * n),
+                (2, 2, 4),
                 "{w}x{h}: eye pixels {holes:?}"
             );
             // fur above it: the eye is not a notch in the crown
@@ -1498,7 +1528,7 @@ mod tests {
     }
 
     #[test]
-    fn seated_head_is_rounded_with_the_nose_in_front_and_dark_features() {
+    fn seated_head_is_boxy_with_the_nose_in_front_and_dark_features() {
         for (w, h) in [(96, 22), (86, 22), (60, 20), (120, 40)] {
             let mut a = capy(w, h, 2);
             run(&mut a, 0.3);
@@ -1509,20 +1539,17 @@ mod tests {
             // leftmost body cell of each row (the capybara faces left at rest)
             let front = |y: i32| c.iter().filter(|p| p.1 == y).map(|p| p.0).min();
             let fg = |x: i32, y: i32| cv.cells[y as usize * cv.w + x as usize].fg;
-            let find = |col: Rgb| -> Vec<(i32, i32)> {
-                c.iter()
-                    .copied()
-                    .filter(|&(x, y)| fg(x, y) == Some(col))
-                    .collect()
-            };
-            let nose = find(art::NOSE);
             let holes = eye_holes(&cv, &c);
             let mut eye: Vec<(i32, i32)> = holes.iter().map(|p| (p.0 / 2, p.1 / 3)).collect();
             eye.sort();
             eye.dedup();
-            assert!(!nose.is_empty(), "{w}x{h}: no nostril cell");
-            assert!(holes.len() >= 8, "{w}x{h}: no dark eye: {holes:?}");
-            let (nx, ny) = nose[0];
+            assert!(holes.len() >= 4, "{w}x{h}: no dark eye: {holes:?}");
+            // the nose: the front-most column of the head (the top 40% of the rows), at
+            // the first row that reaches it
+            let bot = c.iter().map(|p| p.1).max().unwrap();
+            let head_bot = top + (bot - top) * 2 / 5;
+            let nx = (top..=head_bot).filter_map(front).min().unwrap();
+            let ny = (top..=head_bot).find(|&y| front(y) == Some(nx)).unwrap();
             let head_rows = (top..ny + (ny - top)).collect::<Vec<_>>();
             let tip = head_rows.iter().filter_map(|&y| front(y)).min().unwrap();
             let profile: Vec<_> = head_rows.iter().map(|&y| front(y)).collect();
@@ -1534,9 +1561,10 @@ mod tests {
             for y in ny..ny + (ny - top) {
                 assert!(front(y).unwrap() >= tip, "{w}x{h}: chin ahead of the nose");
             }
-            // no 90-degree corner: the forehead slopes back from the nose to the crown
+            // round 11 R4: a box head with a blunt nose, but the crown (the ear's row) still
+            // sits behind the nose, never a sheer wall above it
             let crown = front(top).unwrap();
-            assert!(crown - tip >= 3, "{w}x{h}: square head {profile:?}");
+            assert!(crown - tip >= 1, "{w}x{h}: sheer forehead {profile:?}");
             for y in top + 1..=ny {
                 assert!(
                     front(y).unwrap() <= front(y - 1).unwrap(),
@@ -1722,11 +1750,13 @@ mod tests {
         start(&mut a, Idle::Soak);
         assert!(run_until(&mut a, 16.0, |a| a.capy_pose().sink >= 1.0));
         assert!((a.capy.x - a.pool_x()).abs() < 1.0);
+        // round 11: the soaking legs reach down into the pool (seen through the water), but
+        // never past its floor
         let bot = capy_cells(&a).iter().map(|p| p.1).max().unwrap();
-        let feet = art::feet_row(96, 22);
+        let floor = art::pool(96, 22).bot;
         assert!(
-            bot < feet,
-            "body stays above the feet row, under water: {bot} vs feet {feet}"
+            bot <= floor,
+            "body stays inside the pool's water: {bot} vs floor {floor}"
         );
         assert!(run_until(&mut a, 25.0, |a| a.state == State::Idle));
         assert_eq!(a.capy_pose().sink, 0.0);
@@ -1905,12 +1935,13 @@ mod tests {
         assert_eq!(
             art::roll_sils(),
             [
-                (Sil::Stand, Sil::Stand, 0.0),
-                (Sil::Stand, Sil::Back, 0.5),
+                (Sil::Lie, Sil::Lie, 0.0),
+                (Sil::Lie, Sil::Back, 0.25),
+                (Sil::Lie, Sil::Back, 0.5),
                 (Sil::Back, Sil::Back, 0.0),
                 (Sil::Back, Sil::Back, 0.0),
-                (Sil::Stand, Sil::Back, 0.5),
-                (Sil::Stand, Sil::Stand, 0.0)
+                (Sil::Back, Sil::Lie, 0.5),
+                (Sil::Lie, Sil::Lie, 0.0)
             ]
         );
     }
@@ -2339,7 +2370,13 @@ mod tests {
                 (2.8..=4.3).contains(&(len / depth)),
                 "{w}x{h}: length {len} cols vs depth {depth} (half-rows)"
             );
-            assert!(legs >= 0.25, "{w}x{h}: legs {legs} of the height");
+            // round 11 R4: legs (belly to feet) about 0.3 of the shoulder height; the back
+            // peak over the hips and the ear rise above the shoulder, so that is about a
+            // quarter of the whole height, less a row lost to rounding on a small pane
+            assert!(
+                (0.2..=0.4).contains(&legs),
+                "{w}x{h}: legs {legs} of the height"
+            );
         }
         let a = capy(96, 22, 5);
         let (lo, hi) = a.capy_walk_range();
@@ -2517,12 +2554,13 @@ mod tests {
                         a.capy_pose().sil
                     );
                     // a pane too small for the standing body beside a 45% pool: the snout
-                    // may hang over the pool's rim by up to a quarter of its body
+                    // may hang over the pool's rim by up to half its body
                     let over = art::walk_overhang(w, h, a.capy_size());
                     assert!(
                         l > pl.x1 - over,
-                        "{w}x{h}: into the pool at {l}..{r} (pool ends {}, may reach {over})",
-                        pl.x1
+                        "{w}x{h}: into the pool at {l}..{r} (pool ends {}, may reach {over}), pose {:?}",
+                        pl.x1,
+                        a.capy_pose().sil
                     );
                     xs.push(a.capy.x.round() as i32);
                 }
@@ -2604,6 +2642,159 @@ mod tests {
             }
         }
         std::fs::write(path, out).unwrap();
+    }
+
+    /// The judge panel's frames (`scripts/capy_panel.sh`): `CAPY_PANEL=dir cargo test --lib
+    /// capybara::tests::dump_panel` writes `<animation>-<i>.ans`, one 96x22 capture per frame
+    /// with only the capybara drawn (snout left), for seated, walk, roll, getting up, lying
+    /// down, graze, stretch and wading into the pool.
+    #[test]
+    fn dump_panel() {
+        let Ok(dir) = std::env::var("CAPY_PANEL") else {
+            return;
+        };
+        let (w, h) = (96u16, 22u16);
+        let mut a = capy(w, h, 5);
+        run(&mut a, 0.3);
+        art::hush(&mut a);
+        let stand = (Sil::Stand, Sil::Stand, 0.0);
+        let lie = (Sil::Lie, Sil::Lie, 0.0);
+        type Anim = (&'static str, Vec<Set>);
+        let mut anims: Vec<Anim> = vec![("seated", vec![Box::new(|_| {})])];
+        anims.push((
+            "walk",
+            (0..8)
+                .map(|q| {
+                    Box::new(move |p: &mut CapyPose| {
+                        p.sil = stand;
+                        p.walking = true;
+                        p.step = q as f32;
+                    }) as Set
+                })
+                .collect(),
+        ));
+        anims.push((
+            "roll",
+            (0..ROLL_POSES.len())
+                .map(|i| Box::new(move |p: &mut CapyPose| p.roll = 1.0 + i as f32 + 0.5) as Set)
+                .collect(),
+        ));
+        let change = |from: Sil, to: Sil| -> Vec<Set> {
+            let mut v: Vec<Set> = vec![Box::new(move |p: &mut CapyPose| p.sil = (from, from, 0.0))];
+            for k in [0.25f32, 0.5, 0.75] {
+                v.push(Box::new(move |p: &mut CapyPose| p.sil = (from, to, k)));
+            }
+            v.push(Box::new(move |p: &mut CapyPose| p.sil = (to, to, 0.0)));
+            v
+        };
+        anims.push(("getup", change(Sil::Sit, Sil::Stand)));
+        anims.push(("liedown", change(Sil::Stand, Sil::Lie)));
+        anims.push(("situp", change(Sil::Lie, Sil::Sit)));
+        anims.push((
+            "graze",
+            vec![
+                Box::new(move |p: &mut CapyPose| p.sil = stand),
+                Box::new(move |p: &mut CapyPose| {
+                    p.sil = stand;
+                    p.head_down = 1.0;
+                }),
+            ],
+        ));
+        anims.push((
+            "stretch",
+            [0.0f32, 0.5, 1.0]
+                .into_iter()
+                .map(|k| {
+                    Box::new(move |p: &mut CapyPose| {
+                        p.sil = stand;
+                        p.stretch = k;
+                    }) as Set
+                })
+                .collect(),
+        ));
+        anims.push((
+            "nap",
+            vec![Box::new(move |p: &mut CapyPose| {
+                p.sil = lie;
+                p.asleep = true;
+            })],
+        ));
+        for (name, sets) in &anims {
+            for (i, set) in sets.iter().enumerate() {
+                let mut body = a.capy_host_body();
+                set(&mut body.cpose);
+                body.cpose.face = -1.0;
+                let mut cv = crate::art::Canvas::new(w, h, false);
+                art::draw_capy_into(&mut cv, &body, 1, w, h, Some(art::pool(w, h)));
+                std::fs::write(
+                    format!("{dir}/{name}-{i}.ans"),
+                    panel_rows(&cv, |i| cv.owner[i] == 1).join("\n") + "\n",
+                )
+                .unwrap();
+            }
+        }
+        // wading in: the real soak idle, caught as it goes in, only the capybara kept
+        let mut a = capy(w, h, 5);
+        run(&mut a, 0.3);
+        art::hush(&mut a);
+        start(&mut a, Idle::Soak);
+        let mut k = 0;
+        for _ in 0..2000 {
+            a.update(0.02);
+            let sink = a.capy_pose().sink;
+            if k < 4 && sink >= [0.01, 0.4, 0.75, 1.0][k] {
+                let cv = crate::art::frame(&a, false);
+                // the capybara and the water it stands in, across its own columns
+                let pool = art::pool(w, h);
+                let xs = (0..cv.cells.len())
+                    .filter(|&i| cv.owner[i] == 0)
+                    .map(|i| i % cv.w);
+                let (bx0, bx1) = xs.fold((usize::MAX, 0), |(a, b), x| (a.min(x), b.max(x)));
+                let wet = |i: usize| {
+                    let (x, y) = ((i % cv.w) as i32, (i / cv.w) as i32);
+                    let blue = |c: Option<(u8, u8, u8)>| c.is_some_and(|(r, _, b)| b > r);
+                    (blue(cv.cells[i].fg) || blue(cv.cells[i].bg))
+                        && !"()_".contains(cv.cells[i].ch)
+                        && (pool.x0..=pool.x1).contains(&x)
+                        && (pool.top..=pool.bot).contains(&y)
+                        && (bx0 as i32 - 2..=bx1 as i32 + 2).contains(&x)
+                };
+                std::fs::write(
+                    format!("{dir}/wade-{k}.ans"),
+                    panel_rows(&cv, |i| cv.owner[i] == 0 || wet(i)).join("\n") + "\n",
+                )
+                .unwrap();
+                k += 1;
+            }
+        }
+        assert_eq!(k, 4, "the soak never went all the way in");
+    }
+
+    /// ANSI rows of the cells `keep` picks (foreground and background colours).
+    fn panel_rows(cv: &crate::art::Canvas, keep: impl Fn(usize) -> bool) -> Vec<String> {
+        (0..cv.h)
+            .map(|y| {
+                let mut out = String::new();
+                for x in 0..cv.w {
+                    let i = y * cv.w + x;
+                    let c = cv.cells[i];
+                    if !keep(i) {
+                        out.push(' ');
+                        continue;
+                    }
+                    if let Some((r, g, b)) = c.bg {
+                        out.push_str(&format!("\x1b[48;2;{r};{g};{b}m"));
+                    }
+                    match c.fg {
+                        Some((r, g, b)) => {
+                            out.push_str(&format!("\x1b[38;2;{r};{g};{b}m{}\x1b[0m", c.ch))
+                        }
+                        None => out.push_str(&format!("{}\x1b[0m", c.ch)),
+                    }
+                }
+                out
+            })
+            .collect()
     }
 
     /// Frames for the docs: `DUMP=dir cargo test --lib capybara::tests::dump_frames`

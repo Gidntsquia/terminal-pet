@@ -1,6 +1,7 @@
 //! Capybara and riverbank drawing (step 4 of the wiki's Adding-a-pet.md: `src/<pet>_art.rs`).
-//! The capybara is a seated side view traced from a photo (`SEATED`, a pixel template made
-//! by `scripts/trace_capy.py`) drawn with sextants at 2 x 3 pixels per cell.
+//! The capybara is one side-view animal built from parts by `scripts/capy_parts.py` (the
+//! seated `SEATED` grid and every other frame in `capybara_frames.rs`), drawn with sextants
+//! at 2 x 3 pixels per cell.
 use crate::app::{App, Kind};
 use crate::art::{Body, Canvas, Cell, Geo, Rgb, lerp};
 use crate::capybara::{CapyPose, Extra, ROLL_POSES, RollPose, Sil, VARIANTS, Variant};
@@ -195,13 +196,14 @@ pub fn walk_range(w: u16, h: u16, scale: f32) -> (f32, f32) {
 }
 
 /// Columns the walking snout may reach out over the pool's rim (see `walk_range`): on a
-/// pane whose bank is shorter than the standing body plus 8 columns (60x20, 120x40, and a
-/// couple of columns at 96x22) it wades in that far with its forefeet.
+/// pane whose bank is shorter than the standing body plus 8 columns it wades in that far
+/// with its forefeet, up to half its body.
 pub fn walk_overhang(w: u16, h: u16, scale: f32) -> i32 {
     let half = sil_half(Sil::Stand, capy_h(w, h, scale));
     let room = (w as f32 - 1.0 - half) - (pool(w, h).x1 as f32 + 1.0 + half);
-    // 8 columns to walk (2 s between turns); never more than a quarter of the body over
-    (8.0 - room).clamp(0.0, half / 2.0).ceil() as i32
+    // 8 columns to walk (2 s between turns); never more than half the body over (the
+    // standing body is the seated one's own size, so on a 60x20 pane its front half wades)
+    (8.0 - room).clamp(0.0, half).ceil() as i32
 }
 
 /// Template pixels the standing or walking capybara reaches out on its longer side of
@@ -506,152 +508,34 @@ fn draw_rim(cv: &mut Canvas, pl: &Pool, ring: f32) {
 
 // ------------------------------------------------------------ the sprite
 
-// SOURCES (one photo per template, traced by `python3 -I scripts/trace_capy.py <name> PHOTO`):
-// SEATED: https://commons.wikimedia.org/wiki/File:Capybara_Sitting_Sideways_(18114724916).jpg
-//         (Eric Kilby, CC BY-SA 2.0)
-// STAND:  https://commons.wikimedia.org/wiki/File:028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg
-//         (Giles Laurent, CC BY-SA 4.0)
-// LIE:    https://commons.wikimedia.org/wiki/File:Capybara_Resting_(21995770022).jpg
-//         (Eric Kilby, CC BY-SA 2.0)
-// SOAK:   https://commons.wikimedia.org/wiki/File:055_Capybara_swimming_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg
-//         (Giles Laurent, CC BY-SA 4.0)
-// BACK:   the STAND photo's torso turned belly up and relit (`trace_capy.py back`); no
-//         photo of a capybara on its back allows derivatives (pose reference only:
-//         https://www.flickr.com/photos/8070463@N03/7555141102, CC BY-ND 2.0)
+// SOURCES: every frame, the seated one included, is drawn by `scripts/capy_parts.py` from
+// one capybara defined once as parts (box head, barrel, four legs with feet) and one band
+// map, posed per frame. References it was measured against (in `plans/r8/ref/`):
+// side view: https://commons.wikimedia.org/wiki/File:028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg
+//            (Giles Laurent, CC BY-SA 4.0)
+// walk:      Eadweard Muybridge, Animal Locomotion Plate 746 (public domain)
+// seated:    https://commons.wikimedia.org/wiki/File:Capybara_Sitting_Sideways_(18114724916).jpg
+//            (Eric Kilby, CC BY-SA 2.0)
+// lying:     the three lying photos listed in plans/r8/README.md
 
-/// The seated capybara traced from a photo, facing left (snout in column 0): square
-/// "pixels", `TH` of them from the ear tip to the feet, each one fur tone band `0`-`9` (dark
-/// to light) or `.` for none. The renderer samples it at 2 x 3 pixels per terminal cell and
-/// draws each cell as a Unicode sextant (or a half block / ASCII fallback) in one of the
-/// look's five fur tones, dithering between them.
-const SEATED: [&str; 93] = [
-    ".................................77777.............................................................",
-    "................................7777777............................................................",
-    "................................77777777...........................................................",
-    "................................77777777...........................................................",
-    "................................77777777...........................................................",
-    ".........................222234777777777...........................................................",
-    "....................22222222334555665777...........................................................",
-    "...................222222222334455555433...........................................................",
-    "...............222222222222233444554433221.........................................................",
-    "...........43333332222222222334444443322111........................................................",
-    ".......766554444433222222223334444433222111........................................................",
-    ".....887766655554433222222233334444332211111.......................................................",
-    "...888888877665555432222223333334443322111111......................................................",
-    "..88889888887766655433223333333333333222111111.....................................................",
-    ".7788899999888776654433333333333333332221111111....................................................",
-    "66677899999988777655544444433333333333222111111....................................................",
-    "555667889998877776666555544332223333332222111111...................................................",
-    "5555667888887776666666665443222233333332222111111..................................................",
-    "44555677888776666667666554332222233333322222111111.................................................",
-    "445556677777666666666665543322222333333222222211112................................................",
-    "5555566777766666667666655433222223333332222222222222...............................................",
-    "55556667776666667777666554332222333333332222222222222..............................................",
-    ".66667777776666777776665543332233334443332222222222222.............................................",
-    ".7777777777777777777666554433333334444433322222222222222...........................................",
-    ".88887777777677777766665554433334445544433322222222222222..........................................",
-    ".8888877766666666666666655544444445555544332222222222222222........................................",
-    "..88877766665555555566666655444455555555443322222222222222222222...................................",
-    "...87766655554444445556666555555555665555443322222222233333333333333...............................",
-    "........555443333334556666655555556666555444333222233333333333333333344............................",
-    ".........44332222233456666655555566666655544433333333333333333333334444444.........................",
-    ".............2222223456666665555666666655554444444444444444444444444444444444......................",
-    "..............22222345667666655666666666655555555555555555554444444444444444444....................",
-    "................22234567766666666666666666655555555555555555555555554444444444444..................",
-    ".................23456677666666667666666666666666666666665555555555555544444444444.................",
-    "..................34567777666677777766777777777777776666666666665555555555544444444................",
-    "..................456777777777777777777777778888888777766666666666655555555555444444...............",
-    "..................6677787777777777767777888888888888777777666666666665555555555544444..............",
-    "..................67788887778887776667788888888888888877777777776666665555555555444443.............",
-    "...................788888888888776667778888899999988888877777777766666555555555554444333...........",
-    "..................7888888888887776667788889999999998888888888877777666655555555554444333...........",
-    "..................77888888888877666677888999999999998888888888887777666555555555544443333..........",
-    "..................778888888888777677778889999999999998888888888888776665555555555444433332.........",
-    "..................7778888888887777777888899999999999999988888888887776655555444444444333222........",
-    "...................7777888888887777778888899899999999999999998888887766555554444444433332222.......",
-    "...................77777788888888877788888888899999999999999999888877665555544444443333222222......",
-    "...................67777778888888887778888888889999999999999999988887665555544444333332222221......",
-    "....................66777778888888777788888888899999999999999999888876655555444433333322222111.....",
-    "....................66677778888888777777778888899999999999999999888776665555444433333222222111.....",
-    "....................666677788888877777777778888999999999999999998887766655554443333332222211111....",
-    "....................6666777788888777677777778889999999999999999988877766655544433333322222111111...",
-    ".....................666677777877766667777778889999999999999999988877766655544433333322221111111...",
-    ".....................6666777777776666666777788899999999999999998888877766655444443333222211111111..",
-    "......................666676666666666666677788899999999999999988888887776655544444333222211111111..",
-    "......................6666666666555556666677888999999999999998888888887766555544443332221111111111.",
-    ".......................766666555555555666677888999999999999888888888887766655554443322221111111100.",
-    "........................666555544444555566677888999999899888888888988887766655554433222111111000000",
-    "........................66655444434444555667788899999888888888888998888776666555443322211111000000.",
-    ".........................6555443333334455566788889999999888888889998888777666555433222111110000000.",
-    ".........................65544333333334455667788899999999988889998888877776665554332221111100000000",
-    "..........................5544333223334455566788999999999999999998888877776665544322211111000000000",
-    "..........................5544333223333445566788999999999999999998888777776665543322211111000000000",
-    "...........................544333323333444556789999999999999999998888777776655433222111110000000000",
-    "...........................544333333333444556789999999999999999998887777766554432222111110000000000",
-    "............................44333333333444556799999999999999999988877776665544322221111100000000000",
-    ".............................443333333444455689999999999999999998887766655544322221111110000000000.",
-    ".............................444333334444455789999999999999999988776665555433222221111100000000000.",
-    "..............................44444444444456789999999999999999887766555544332222111111100000000000.",
-    "...............................4444444444456789999999999999998877665554433322221111111000000000000.",
-    "...............................3344444444556789999999999999998776555444333222211111111000000000000.",
-    "................................333444444556789999999999999988766554443322222111111110000000000000.",
-    ".................................3334444455678999999999999998776554433322222111111111000000000000..",
-    "................................33333444455668999999999999988766554433322221111111110000000000000..",
-    ".................................333333444556789999999999998876655433322222111111110000000000000...",
-    ".................................333333344456788999988888888776554433222221111111100000000000000...",
-    "..................................33333344455678888888888877766554332222221111111100000000000000...",
-    "..................................3333334445.677777776666666655543322222211111111000000000000000...",
-    "..................................333333444...6666665555555555443322222221111111100000000000000....",
-    "..................................333444444...6655555544454444333222222211111111000000000000000....",
-    "..................................33444444....5555444333333333322222222211111111000000000000000....",
-    "...................................4444444.....544333333333222222222222211111111000000000000000....",
-    "...................................4444555.....433322222222222222222222211111111000000000000000....",
-    "...................................3444555.....332222222222222222222222111111111000000000000000....",
-    "...................................3444555.....222222111111111111122222111111111000000000000000....",
-    "...................................334445......22211111111111111112222111111111000000000000000.....",
-    "...................................333445.......1111111111111111112221111111111000000000000000.....",
-    "...................................333445.......1111100011111111112221111111111000000000000000.....",
-    "...................................333445........00000000111111111111111111111000000000000000......",
-    "...................................334455........00000000011111111111111111111000000000000000......",
-    "..................................333445.........0000000000111111111111111111000000000000000.......",
-    "..................................334455.........0000000000111111111111111111000000000000000.......",
-    "................................33344555..........0000000001111111111111111100000000000000.........",
-    "................................3344455................0001111111111111111110000000000000..........",
-    "..................................................................1111111111000000000..............",
-];
-const SEATED_EYE: (i32, i32) = (22, 12);
-const SEATED_NOSTRIL: (i32, i32) = (1, 17);
-/// The standing head's nostril: at the top front of its traced, blunter nose.
-const STAND_NOSTRIL: (i32, i32) = (6, 7);
-const SEATED_EAR: (i32, i32) = (33, 3);
-/// The standing head's eye: high and back, just in front of and below the ear.
-const STAND_EYE: (i32, i32) = (24, 6);
-/// The soaking head's eye: up under the crown and back toward the ear, as a swimming
-/// capybara's sits on top of its head (`capy_roto.py`'s SOAK_EYE).
-const SOAK_EYE: (i32, i32) = (28, -3);
-/// The soaking head's nostril: on the top front corner of the nose.
-const SOAK_NOSTRIL: (i32, i32) = (0, -3);
+use crate::capybara_frames::{
+    BREATH_U, BREATH_V, CHEEK_AT, EAR_AT, EYE as EYE_PX, HEAD_LEN, HEAD_PIVOT, JAW, LEG_A, LEG_B,
+    LEG_ROW, MOUTH_AT, MUZZLE, NOSTRIL, RUMP_AT, SEATED, SOAK_WATER, STAND_GROUND, STRIDE,
+};
 
-/// Where the nostril cell is sampled.
-fn nostril_at(sp: &Sprite) -> (i32, i32) {
-    if sp.soak {
-        SOAK_NOSTRIL
-    } else if sp.rig.is_some() {
-        STAND_NOSTRIL
-    } else {
-        NOSTRIL_AT
-    }
+/// Where the nostril cell is sampled: the one head every frame shares.
+fn nostril_at(_sp: &Sprite) -> (i32, i32) {
+    NOSTRIL
 }
 
-/// Where the eye cell is sampled: EYE_DROP below the traced centre when seated.
-fn eye_at(sp: &Sprite) -> (i32, i32) {
-    if sp.soak {
-        SOAK_EYE
-    } else if sp.rig.is_some() {
-        STAND_EYE
-    } else {
-        (EYE_AT.0, EYE_AT.1 + EYE_DROP)
-    }
+/// Where the eye cell is sampled: the one head every frame shares.
+fn eye_at(_sp: &Sprite) -> (i32, i32) {
+    EYE_PX
+}
+
+/// Columns the body moves over the 8 walk frames on a `w` x `h` pane at size `scale`.
+pub fn stride_cols(w: u16, h: u16, scale: f32) -> f32 {
+    STRIDE * 2.0 * capy_h(w, h, scale).max(4.0) / TH as f32
 }
 
 /// Rows tall (about the 96x22 capybara) above which the tones stop gaining detail.
@@ -659,12 +543,7 @@ const TONE_ROWS: f32 = 16.0;
 /// Template width and height (pixels).
 pub const TW: i32 = SEATED[0].len() as i32;
 pub const TH: i32 = SEATED.len() as i32;
-/// The head: template columns `0..HEAD_LEN`, rows down to `JAW`.
-pub const HEAD_LEN: i32 = 40;
-pub const JAW: i32 = 30;
-/// Face features (template pixels, from the photo): eye, nostril, the dark inside of the
-/// ear, the cheek and the mouth corner.
-const EYE_AT: (i32, i32) = SEATED_EYE;
+const EYE_AT: (i32, i32) = EYE_PX;
 /// The open eye's sextant pixels at size 1: (toward the tail, down) from the top-left
 /// pixel of the eye cell; a 4 x 2 slit in the upper two thirds of the cell (dropped one
 /// step on a capybara twice as big or more).
@@ -678,23 +557,6 @@ const EYE_SLIT: [(i32, i32); 8] = [
     (1, 1),
     (2, 1),
 ];
-/// How far (template pixels) the eye cell is drawn below the traced eye centre.
-const EYE_DROP: i32 = 2;
-/// Template columns from the snout that count as the muzzle.
-const MUZZLE: i32 = 14;
-const NOSTRIL_AT: (i32, i32) = SEATED_NOSTRIL;
-const EAR_AT: (i32, i32) = SEATED_EAR;
-const CHEEK_AT: (i32, i32) = (12, 22);
-const MOUTH_AT: (i32, i32) = (4, 27);
-/// Template columns of the back that rise when it breathes in.
-const BREATH_U: (i32, i32) = (48, 90);
-/// Top of the rump, where the bird perches.
-const RUMP_AT: (i32, i32) = (75, 30);
-/// The front leg and the hind foot (template columns) and the row they start on.
-const LEG_A: (i32, i32) = (31, 42);
-const LEG_B: (i32, i32) = (46, 62);
-const LEG_ROW: i32 = 75;
-
 /// Template pixel at column `u`, row `v`: `b'.'` or a tone band `b'0'..=b'9'`.
 fn tmpl(u: i32, v: i32) -> u8 {
     if !(0..TW).contains(&u) || !(0..TH).contains(&v) {
@@ -753,9 +615,11 @@ pub fn sextant(bits: u8) -> char {
 pub fn sil(p: &CapyPose) -> (Sil, Sil, f32) {
     if let Some((r, _)) = p.roll_pose() {
         return match r {
-            RollPose::Crouch | RollPose::Up => (Sil::Stand, Sil::Stand, 0.0),
-            RollPose::Tip | RollPose::Right => (Sil::Stand, Sil::Back, 0.5),
-            RollPose::Back | RollPose::Kick => (Sil::Back, Sil::Back, 0.0),
+            RollPose::Belly | RollPose::Settle => (Sil::Lie, Sil::Lie, 0.0),
+            RollPose::Tip => (Sil::Lie, Sil::Back, 0.25),
+            RollPose::Side => (Sil::Lie, Sil::Back, 0.5),
+            RollPose::Back | RollPose::Twitch => (Sil::Back, Sil::Back, 0.0),
+            RollPose::TipBack => (Sil::Back, Sil::Lie, 0.5),
         };
     }
     let (a, b, k) = p.sil;
@@ -781,9 +645,6 @@ pub fn variant(i: usize) -> &'static Variant {
 // shows it. Each template carries where the seated head went, so the eye, ear and nostril
 // land on the head the template was drawn with.
 
-/// The head's pivot (seated template pixels): the back of the skull where it meets the
-/// neck.
-const HEAD_PIVOT: (i32, i32) = (38, 18);
 /// The frame window (pixels): columns `RU0..RU0 + RW`, rows `RV0..RV0 + RH`.
 const RU0: i32 = -64;
 const RW: i32 = 256;
@@ -857,7 +718,7 @@ impl Frame {
                 -1
             },
             (p.stretch * 2.0).round() as u8,
-            matches!(p.roll_pose(), Some((RollPose::Kick, _))),
+            matches!(p.roll_pose(), Some((RollPose::Twitch, _))),
             p.head_down > 0.5,
             p.chin > 0.5,
         )
@@ -943,10 +804,6 @@ pub fn sil_span(s: Sil) -> (i32, i32) {
     (f.ext.0, f.ext.1)
 }
 
-/// Ground row of the standing template and the soaking one's water line (template rows).
-const STAND_GROUND: i32 = 92;
-const SOAK_WATER: i32 = 18;
-
 /// The sprite placed on screen for one body: where its snout and ground row are, its
 /// scale, and the pose's edits (head shift, stepping legs, open mouth), or the rig's frame
 /// for any silhouette but the plain seated one.
@@ -973,8 +830,6 @@ pub struct Sprite {
     turn: f32,
     /// The put-together silhouette, for every pose but the plain seated one.
     rig: Option<std::rc::Rc<Frame>>,
-    /// Soaking: the eye sits higher on the head, just under the crown.
-    soak: bool,
 }
 
 /// How much of a seated head shift template pixel (u, v) takes: all of it on the head (in
@@ -1079,7 +934,6 @@ impl Sprite {
                 0.0
             },
             rig,
-            soak: sa == Sil::Soak && sb == Sil::Soak,
         }
     }
 
@@ -1125,7 +979,7 @@ impl Sprite {
             }
         }
         // breathing in: the back's top edge rises, most in the middle of the back
-        if self.lift > 0 && (BREATH_U.0..=BREATH_U.1).contains(&u) && v < 53 {
+        if self.lift > 0 && (BREATH_U.0..=BREATH_U.1).contains(&u) && v < BREATH_V {
             let k = (u - BREATH_U.0) as f32 / (BREATH_U.1 - BREATH_U.0) as f32;
             let d = (self.lift as f32 * 1.6 * (std::f32::consts::PI * k).sin()).round() as i32;
             return tmpl(u, v + d.min(self.lift));
@@ -1400,13 +1254,13 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
             if u < MUZZLE && w < JAW {
                 m = m.min(6.75);
             }
-            // the standing sprite's cells take their nearest tone: a checkerboard along the
-            // ridge's edge reads as stripes across the back
-            let k = if sp.rig.is_some() { 1e3 } else { sp.tone_k() };
-            let ti = if sp.rig.is_some() && m < LEG_BAND {
+            // every frame's cells take their nearest tone (a checkerboard along the ridge's
+            // edge reads as stripes across the back), and the legs their own dark tone, so
+            // seated, walking and rolling show the same coat
+            let ti = if m < LEG_BAND {
                 LEG_TONE
             } else {
-                tone_at(m, x, y, k)
+                tone_at(m, x, y, 1e3)
             };
             grid[(y - ya) as usize * gw + (x - xa) as usize] = Some(ti);
         }
@@ -1480,7 +1334,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     let (nu, nv) = nostril_at(&sp);
     let (nx, ny) = sp.head_xy(nu, nv + if wig { 3 } else { 0 });
     let in_pane = nx >= 0 && ny >= 0 && nx < sc.w as i32 && ny < sc.h as i32;
-    if sp.rig.is_some() && !sc.ascii && blocks() == Blocks::Sextant && in_pane {
+    if !sc.ascii && blocks() == Blocks::Sextant && in_pane {
         // standing, the nostril is a small notch of night in the fur: the cell's top
         // sextant row, not a whole dark cell that reads as an eye
         // soaking, only its front corner: a whole top row would read as a second eye
@@ -1527,8 +1381,6 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         || p.bliss
         || p.yawn > 0.3
         || p.sink > 0.5;
-    // EYE_DROP pixels below the traced eye centre, so even a small capybara has fur all
-    // round the eye cell and the eye does not read as a notch in the crown
     let (ex, ey) = sp.head_xy(eye_at(&sp).0, eye_at(&sp).1);
     // the open eye is a sideways slit, 4 sextant pixels wide by 2 high on a 16-row
     // capybara (as big as one tall cell, turned on its side) and scaled up with it: the
@@ -1548,10 +1400,8 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         };
         let (ox, oy) = (2 * ex, 3 * (ey - (size - 1)));
         let mut cells: Vec<((i32, i32), u8)> = Vec::new();
-        // standing, the eye is a small 2 x 2 dot: the head is a block, not a face
-        let slit = EYE_SLIT
-            .iter()
-            .filter(|p| sp.rig.is_none() || (0..2).contains(&p.0));
+        // the eye is a small 2 x 2 dot in every frame: the head is a block, not a face
+        let slit = EYE_SLIT.iter().filter(|p| (0..2).contains(&p.0));
         for &(u, v) in slit {
             for a in 0..slit_k {
                 for b in 0..slit_k {
@@ -1592,7 +1442,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
                 sc.cells[i].ch = sextant(left);
             }
         }
-    } else if closed && sp.rig.is_some() && !sc.ascii && blocks() == Blocks::Sextant {
+    } else if closed && !sc.ascii && blocks() == Blocks::Sextant {
         // standing, lying or soaking, a shut eye is a thin lid line across the cell (its
         // middle sextant row), not a tall dark cell that reads as a bar
         let in_pane = ex >= 0 && ey >= 0 && ex < sc.w as i32 && ey < sc.h as i32;
