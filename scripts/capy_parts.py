@@ -261,13 +261,37 @@ def from_world(p, s, w):
     return float(d @ t), float(d @ n)
 
 
+_BONES = {}
+
+
+def stand_bones(hind):
+    """The standing near leg's bone lengths (body frame), shoulder or hip down to the toe."""
+    if hind not in _BONES:
+        leg = next(g for g in stand().legs if g.hind == hind and g.near)
+        _BONES[hind] = [math.dist(a, b) for a, b in zip(leg.pts, leg.pts[1:])]
+    return _BONES[hind]
+
+
+def true_bones(hind, pts):
+    """The same joints redrawn from the shoulder or hip with the standing leg's bone
+    lengths, each bone keeping its direction, so a folded or raised leg is the same size."""
+    out = [pts[0]]
+    for a, b, n in zip(pts, pts[1:], stand_bones(hind)):
+        d = [y - x for x, y in zip(a, b)]
+        k = n / max(math.hypot(*d), 1e-6)
+        out.append(tuple(o + k * e for o, e in zip(out[-1], d)))
+    return out
+
+
 def leg_rest(hind, near, pts, dls=None):
     """A leg given as world points of the standing body (it rides along however the body
-    moves); `dls` sets each joint's offset toward the viewer."""
+    moves); `dls` sets each joint's offset toward the viewer. Its bones keep the standing
+    leg's lengths whatever the points say."""
     s = HIND_S if hind else FORE_S
     side = 1 if near else -1
     dls = dls or [LEG_DL] * len(pts)
-    return Leg(hind, near, [(*from_world(REST, s, q), side * d) for q, d in zip(pts, dls)])
+    pts = [(*from_world(REST, s, q), side * d) for q, d in zip(pts, dls)]
+    return Leg(hind, near, true_bones(hind, pts))
 
 
 def leg_world(p, hind, near, pts):
@@ -356,8 +380,9 @@ def barrel_points(p):
     nn = np.hypot(nh, nl)
     up = (nh * c + nl * si) / nn * np.cos(a[S])
     band = np.where(up < -0.6, mat - 3, mat)
-    # the belly is barely paler than the flank: it shows only when it faces up (rolled)
-    band = np.where((d > 2.3) & (up > 0.4), 6, band)
+    # the belly is the flank's colour (the standing frame's tones only): rolled up, it
+    # takes the flank band
+    band = np.where((d > 2.3) & (up > 0.4), 5, band)
     band = np.clip(band, 1, 9)
     return u.ravel(), v.ravel(), z.ravel(), band.ravel()
 
@@ -697,17 +722,23 @@ def seated():
     return p
 
 
+SOAK_BACK = 18.0  # pixels of back above the water line: about three rows, so its dome shows
+SOAK_HEAD = 3.0  # the head's drop from the neck (pixels, + down): the whole head out, jaw on the water
+
+
 def soak():
     """Floating, chest a little up: only the top of the back and the head above the water
     line (row TH); the legs paddle under it."""
     p = Pose("soak", K(3, 3))
-    p.knots = [(0.0, 0.10), (BARREL_LEN, 0.10)]
+    # the chest tipped up until the back is level, so its top shows as one strip from the
+    # shoulders to the hips (a level body showed only the hips, apart from the head)
+    p.knots = [(0.0, 0.25), (BARREL_LEN, 0.25)]
     p.anchor = (BARREL_U0, 0.0)
     p.below = True
     _, v, _, _ = barrel_points(p)
-    p.anchor = (BARREL_U0, TH - 3.0 - v.min())
+    p.anchor = (BARREL_U0, TH - SOAK_BACK - v.min())
     p.head_a = -0.12
-    p.head_off = (-2.0, -4.0)
+    p.head_off = (-2.0, SOAK_HEAD)
     p.legs = [
         leg_rest(False, False, [(49, 52), (50, 68), (44, 82), (39, 84)]),
         leg_rest(True, False, [(116, 49), (112, 66), (126, 76), (131, 80), (136, 82)]),
@@ -1005,7 +1036,67 @@ pub static TEMPLATES: &[Tpl] = &[
     print(f"wrote {FRAMES}: {len(out)} templates + SEATED", file=sys.stderr)
 
 
+# ------------------------------------------------------------------ measure (R3)
+
+CELL_U, CELL_V = 34 / 96, 16 / 93  # cells across / rows down per template pixel at 96x22
+
+
+def part_sizes(p):
+    """Each part drawn alone: {part: (cells across, rows down)}, and the frame's bands."""
+    p, hp = resolve(p)
+    out = {}
+
+    def box(cv):
+        px = cv.pixels()
+        jj, ii = np.nonzero(px >= 0)
+        return ((ii.max() - ii.min() + 1) * CELL_U, (jj.max() - jj.min() + 1) * CELL_V)
+
+    cv = Canvas()
+    cv.splat(*head_points(hp)[:2], np.zeros(len(head_points(hp)[0])), head_points(hp)[2])
+    out["head"] = box(cv)
+    cv = Canvas()
+    cv.splat(*barrel_points(p))
+    out["barrel"] = box(cv)
+    for leg in p.legs:
+        # the leg's own length, bone by bone in 3D (a raised or folded leg seen end on is
+        # foreshortened, not smaller), in rows as a standing leg is measured
+        n = sum(math.dist(a, b) for a, b in zip(leg.pts, leg.pts[1:]))
+        name = ("hind" if leg.hind else "fore") + ("-near" if leg.near else "-far")
+        out[name] = (n * CELL_V, None)
+    px, _ = render(p)
+    return out, set(np.unique(px[px >= 0]).tolist())
+
+
+def measure():
+    """R3: every walk and roll frame's head, barrel and legs against the standing frame's,
+    in cells at 96x22; the frame's band set against the standing frame's."""
+    ref, ref_b = part_sizes(stand())
+    frames = [(f"walk{i + 1}", walk(i)) for i in range(8)]
+    frames += [(f"roll{k + 1}", q) for k, q in enumerate(roll_strip())]
+    print("part sizes in cells (across x rows); legs: bone length in rows; * = more than 1 off")
+    print(f"{'stand':8} " + "  ".join(f"{k} {a:.1f}" + (f"x{b:.1f}" if b else "") for k, (a, b) in ref.items()))
+    worst = 0.0
+    for name, q in frames:
+        got, bands = part_sizes(q)
+        cells = []
+        for k, (a, b) in got.items():
+            ra, rb = ref[k]
+            if k == "barrel" and name.startswith("roll"):
+                # rolled over, the barrel shows its length and its own width or depth
+                d = abs(a - ra)
+            else:
+                d = max(abs(a - ra), abs(b - rb) if b else 0.0)
+            worst = max(worst, d)
+            cells.append(f"{k} {a:.1f}" + (f"x{b:.1f}" if b else "") + ("*" if d > 1.0 else ""))
+        extra = sorted(bands - ref_b)
+        print(f"{name:8} " + "  ".join(cells) + (f"  bands not in stand: {extra}" if extra else ""))
+    print(f"largest difference {worst:.2f} cells")
+    return worst
+
+
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "measure":
+        sys.exit(0 if measure() <= 1.0 else 1)
     if len(sys.argv) >= 3 and sys.argv[1] == "preview":
         out = sys.argv[2]
         os.makedirs(out, exist_ok=True)

@@ -3,14 +3,14 @@ You are one of three judges looking at pictures cut from a terminal animation. E
 
 How to answer, at every step:
 
-1. Read the 4-letter code printed in white on black in the top-left corner of each picture and copy the codes in the order the pictures were given, because the codes show that you looked at each picture.
+1. Read the 4-letter code printed in white on black in the top-left corner of each picture in this message and copy those codes in the order the pictures were given, because the codes show that you looked at each picture. Copy only this message's codes, since the codes of earlier steps were already checked.
 2. Name the real animal you think is drawn, as one lower-case word (its common species name), judging by body shape, head, ears, legs, feet and colour.
 3. List the frames that are not that animal, or that look like a different animal from the other frames, by their labels (for example P3), or write none when every frame fits. Only those two findings count: a frame that is a different animal, or a frame that is not that animal. Taste in drawing style, colour choice or detail is not a finding.
 4. Write one sentence naming the single change that would most help the listed frames read as the same real animal, or write none when you listed no frames.
 
-Reply with exactly these lines and nothing else, because a script reads them:
+Reply with exactly these four lines, in this order, because a script reads them:
 
-CODES=<the codes, comma-separated, in order>
+CODES=<this message's codes, comma-separated, in order>
 ANIMAL=<one word>
 WRONG=<frame labels, comma-separated, or none>
 FIX=<one sentence, or none>

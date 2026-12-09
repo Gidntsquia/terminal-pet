@@ -2744,12 +2744,9 @@ mod tests {
             let sink = a.capy_pose().sink;
             if k < 4 && sink >= [0.01, 0.4, 0.75, 1.0][k] {
                 let cv = crate::art::frame(&a, false);
-                // the capybara and the water it stands in, across its own columns
+                // the capybara and the whole pool it walks into (the same water in every
+                // frame, so a piece of it never floats beside the animal)
                 let pool = art::pool(w, h);
-                let xs = (0..cv.cells.len())
-                    .filter(|&i| cv.owner[i] == 0)
-                    .map(|i| i % cv.w);
-                let (bx0, bx1) = xs.fold((usize::MAX, 0), |(a, b), x| (a.min(x), b.max(x)));
                 let wet = |i: usize| {
                     let (x, y) = ((i % cv.w) as i32, (i / cv.w) as i32);
                     let blue = |c: Option<(u8, u8, u8)>| c.is_some_and(|(r, _, b)| b > r);
@@ -2757,7 +2754,6 @@ mod tests {
                         && !"()_".contains(cv.cells[i].ch)
                         && (pool.x0..=pool.x1).contains(&x)
                         && (pool.top..=pool.bot).contains(&y)
-                        && (bx0 as i32 - 2..=bx1 as i32 + 2).contains(&x)
                 };
                 std::fs::write(
                     format!("{dir}/wade-{k}.ans"),

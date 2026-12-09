@@ -61,7 +61,8 @@ SUITE = [("A", "seated", 5), ("B", "walk", 4), ("C", "roll", 4), ("D", "getup", 
 WALK, ROLL = "B", "C"
 SOURCES = ["src/capybara.rs", "src/capybara_art.rs", "src/capybara_frames.rs",
            "scripts/capy_parts.py", "scripts/capy_frames.py", "scripts/capy_panel.sh",
-           "scripts/capy_panel.py", "scripts/capy_panel_prompt.txt", "AGENTS.md"]
+           "scripts/capy_panel.py", "scripts/capy_panel_prompt.txt", "scripts/capy_refsheet.py",
+           "AGENTS.md"]
 CLAUDE = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json",
           "--verbose", "--model", "opus", "--effort", "medium", "--max-budget-usd", "3",
           "--max-turns", "6", "--tools", "", "--strict-mcp-config",
@@ -215,8 +216,9 @@ def ask(j, steps, texts, jd, attempt):
     return replies, cost
 
 
-def parse(reply, codes, letters=None):
-    """The reply's fields, or a string saying what is wrong with it."""
+def parse(reply, codes, letters=None, earlier=()):
+    """The reply's fields, or a string saying what is wrong with it. A reply that also
+    repeats the codes of earlier steps before this step's still echoes them."""
     kv = {}
     for line in reply.splitlines():
         line = line.strip().strip("`*").strip()
@@ -229,7 +231,7 @@ def parse(reply, codes, letters=None):
     if missing:
         return f"missing {', '.join(missing)}"
     got = [c.upper() for c in re.findall(r"[A-Za-z]{4}", kv["CODES"])]
-    if got != codes:
+    if got != codes and got != list(earlier) + codes:
         return f"codes {got} != {codes}"
     wrong = kv["WRONG"]
     frames = [] if re.fullmatch(r"(?i)none\.?|-|", wrong) else re.findall(r"[A-Z]\d+", wrong.upper())
@@ -252,7 +254,8 @@ def judge(j, steps, texts, jd):
             rec["error"] = f"attempt {attempt}: {e}"
             continue
         rec["cost"] += cost
-        parsed = [parse(r, codes[k], letters if k == 2 else None) for k, r in enumerate(replies)]
+        parsed = [parse(r, codes[k], letters if k == 2 else None, sum(codes[:k], []))
+                  for k, r in enumerate(replies)]
         bad = [f"step {k + 1}: {p}" for k, p in enumerate(parsed) if isinstance(p, str)]
         if not bad:
             rec["steps"], rec["error"] = parsed, None

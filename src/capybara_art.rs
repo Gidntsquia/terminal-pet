@@ -1694,9 +1694,9 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     } else {
         [(-1, -1); 2]
     };
-    // wading: the standing body tips down the pool's side as one straight line, front
-    // first: the front end goes down as soon as it is over the water, the rear once the
-    // body is half in, so only its back stays above the water line
+    // wading: the standing body goes down the pool's side level, keeping its outline (a
+    // column-by-column tilt bent the back into a hump), as deep as the share of it over
+    // the water; the legs left on the bank go down the bank out of sight
     if let Some(pl) = pool
         && sink > 0.0
         && sink < 1.0
@@ -1709,12 +1709,9 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
         if let (Some(&x0), Some(&x1)) = (cols.first(), cols.last()) {
             let len = (x1 - x0).max(1) as f32;
             let past = ((pl.x1 + 1 - x0 as i32) as f32 / len).clamp(0.0, 1.0);
-            let front = depth * (past * 2.0).min(1.0);
-            let rear = depth * (past * 2.0 - 1.0).max(0.0);
-            let drop = |x: usize| front + (rear - front) * (x - x0) as f32 / len;
+            let drop = |_: usize| depth * past;
             // never so deep that a column's top (the head's, at the front) goes under: it
-            // keeps three rows above the water line, as the soaking head does; the whole
-            // line is scaled back together so it stays straight
+            // keeps three rows above the water line, as the soaking head does
             let mut scale = 1.0f32;
             for &x in &cols {
                 let room = (soak_line(&pl) - 3 - tops[x].unwrap_or(0) as i32).max(0) as f32;
@@ -1758,6 +1755,11 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                 && y as i32 > soak_line(&pl)
                 && !pl.contains(nx, y as i32)
             {
+                continue;
+            }
+            // soaking: what is under the water line past the pool's end (a hind foot) is
+            // under the bank
+            if sink >= 1.0 && !over && clip.is_some_and(|cl| y as i32 >= cl) {
                 continue;
             }
             if let Some(cl) = clip
