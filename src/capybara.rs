@@ -43,9 +43,11 @@ pub struct Variant {
     pub extra: Extra,
 }
 
-const BROWN: Rgb = (0x9A, 0x66, 0x3C);
-const LIGHT: Rgb = (0xC8, 0x98, 0x68);
-const DARK: Rgb = (0x5A, 0x3A, 0x22);
+// sampled from the reference photo: a red-brown flank, a grey-tan muzzle and cheek (the
+// light tone the belly band lerps to), near-black legs
+const BROWN: Rgb = (0x8A, 0x4E, 0x34);
+const LIGHT: Rgb = (0xB6, 0x97, 0x7F);
+const DARK: Rgb = (0x2E, 0x25, 0x1C);
 
 const fn v(name: &'static str, extra: Extra) -> Variant {
     Variant {
@@ -1345,10 +1347,18 @@ mod tests {
                     }
                 }
             }
-            // the biggest gap; between two as big, the higher one (the eye sits above the
-            // notch under the chin)
+            // of the gaps of 3 pixels or more (the eye slit is 3 wide), the highest: the eye
+            // sits high on the head, above the notch under the chin; failing that, the
+            // biggest gap
             let top = |v: &[(i32, i32)]| v.iter().map(|p| p.1).min().unwrap_or(i32::MAX);
-            if part.len() > best.len() || part.len() == best.len() && top(&part) < top(&best) {
+            let slit = |v: &[(i32, i32)]| v.len() >= 3;
+            let better = match (slit(&part), slit(&best)) {
+                (true, true) => top(&part) < top(&best),
+                (true, false) => true,
+                (false, true) => false,
+                (false, false) => part.len() > best.len(),
+            };
+            if better {
                 best = part;
             }
         }
@@ -1487,8 +1497,9 @@ mod tests {
             let c = capy_cells(&a);
             let fg = |x: i32, y: i32| cv.cells[y as usize * cv.w + x as usize].fg;
             let set: std::collections::HashSet<_> = c.iter().copied().collect();
-            // the open eye is a small dot of sextant pixels left out of the fur, 2 x 2
-            // pixels (the head is a block, the eye a dark dot in it)
+            // the open eye is a sideways slit of sextant pixels left out of the fur, 3 pixels
+            // wide by 1 high (6 by 2 on a capybara twice as big): a small eye set high in
+            // the box of the head, as in the photos
             let holes = eye_holes(&cv, &c);
             assert!(!holes.is_empty(), "{w}x{h}: no eye");
             let (x0, x1) = (
@@ -1499,9 +1510,9 @@ mod tests {
                 holes.iter().map(|p| p.1).min().unwrap(),
                 holes.iter().map(|p| p.1).max().unwrap(),
             );
-            assert_eq!(
-                (x1 - x0 + 1, y1 - y0 + 1, holes.len() as i32),
-                (2, 2, 4),
+            let (ew, eh) = (x1 - x0 + 1, y1 - y0 + 1);
+            assert!(
+                ew == 3 * eh && eh <= 2 && holes.len() as i32 == ew * eh,
                 "{w}x{h}: eye pixels {holes:?}"
             );
             // fur above it: the eye is not a notch in the crown
@@ -1543,7 +1554,7 @@ mod tests {
             let mut eye: Vec<(i32, i32)> = holes.iter().map(|p| (p.0 / 2, p.1 / 3)).collect();
             eye.sort();
             eye.dedup();
-            assert!(holes.len() >= 4, "{w}x{h}: no dark eye: {holes:?}");
+            assert!(holes.len() >= 3, "{w}x{h}: no dark eye: {holes:?}");
             // the nose: the front-most column of the head (the top 40% of the rows), at
             // the first row that reaches it
             let bot = c.iter().map(|p| p.1).max().unwrap();

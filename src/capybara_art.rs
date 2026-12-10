@@ -524,8 +524,14 @@ use crate::capybara_frames::{
 };
 
 /// Where the nostril cell is sampled: the one head every frame shares.
-fn nostril_at(_sp: &Sprite) -> (i32, i32) {
-    NOSTRIL
+fn nostril_at(sp: &Sprite) -> (i32, i32) {
+    // a head hanging nose down (grazing) shows the nostril on the front of the snout a step
+    // up from the tip, where the cell has fur under it (at the tip itself the corner cell is
+    // a sliver the notch would cut away)
+    match &sp.rig {
+        Some(fr) if fr.head.a > 0.9 => (NOSTRIL.0 + 5, NOSTRIL.1 - 3),
+        _ => NOSTRIL,
+    }
 }
 
 /// Where the eye cell is sampled: the one head every frame shares.
@@ -544,19 +550,6 @@ const TONE_ROWS: f32 = 16.0;
 pub const TW: i32 = SEATED[0].len() as i32;
 pub const TH: i32 = SEATED.len() as i32;
 const EYE_AT: (i32, i32) = EYE_PX;
-/// The open eye's sextant pixels at size 1: (toward the tail, down) from the top-left
-/// pixel of the eye cell; a 4 x 2 slit in the upper two thirds of the cell (dropped one
-/// step on a capybara twice as big or more).
-const EYE_SLIT: [(i32, i32); 8] = [
-    (-1, 0),
-    (0, 0),
-    (1, 0),
-    (2, 0),
-    (-1, 1),
-    (0, 1),
-    (1, 1),
-    (2, 1),
-];
 /// Template pixel at column `u`, row `v`: `b'.'` or a tone band `b'0'..=b'9'`.
 fn tmpl(u: i32, v: i32) -> u8 {
     if !(0..TW).contains(&u) || !(0..TH).contains(&v) {
@@ -1020,6 +1013,20 @@ impl Sprite {
         self.xy(u - self.hf, v + self.hd)
     }
 
+    /// Screen point (continuous, cells) of the middle of head pixel (u, v).
+    fn head_xyf(&self, u: i32, v: i32) -> (f32, f32) {
+        let (fu, fv) = match &self.rig {
+            Some(fr) => fr.head.map(u as f32 + 0.5, v as f32 + 0.5),
+            None if self.turn > 0.0 => {
+                let (x, y) = self.head_xy(u, v);
+                return (x as f32 + 0.5, y as f32 + 0.5);
+            }
+            None => ((u - self.hf) as f32 + 0.5, (v + self.hd) as f32 + 0.5),
+        };
+        let y = self.gy as f32 + 1.0 - (TH as f32 - fv) * self.rpp();
+        (self.x0 - self.f as f32 * fu * self.s, y)
+    }
+
     /// The head is upside down (on its back).
     fn flipped(&self) -> bool {
         self.rig.as_ref().is_some_and(|fr| fr.head.sy < 0.0)
@@ -1345,8 +1352,12 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         };
         let i = ny as usize * sc.w + nx as usize;
         if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
+            // a sliver of fur the notch would cut away entirely stays as it is: a blank cell
+            // in the snout reads as a hole, not a nostril
             let left = fur & !hole;
-            sc.cells[i].ch = if left == 0 { ' ' } else { sextant(left) };
+            if left != 0 {
+                sc.cells[i].ch = sextant(left);
+            }
         }
     } else {
         put_feature(sc, nx, ny, g(sc, '\u{2584}', '.'), NOSE);
@@ -1382,40 +1393,45 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
         || p.yawn > 0.3
         || p.sink > 0.5;
     let (ex, ey) = sp.head_xy(eye_at(&sp).0, eye_at(&sp).1);
-    // the open eye is a sideways slit, 4 sextant pixels wide by 2 high on a 16-row
-    // capybara (as big as one tall cell, turned on its side) and scaled up with it: the
-    // eye pixels are left out of the fur cells, so they show the dark night behind. The
-    // half-block and ASCII fallbacks, and a shut eye, use whole cells: one tall dark cell
-    // per size step (with a light glint once 3 cells wide), or one lid row.
+    // the open eye's pixels are left out of the fur cells, so they show the dark night
+    // behind. The half-block and ASCII fallbacks, and a shut eye, use whole cells: one tall
+    // dark cell per size step (with a light glint once 3 cells wide), or one lid row.
     let size = sp.tone_k().round().max(1.0) as i32;
     let wide = size;
-    let slit_k = if size >= 2 { size - 1 } else { size };
     let rows = if closed { 1 } else { size };
     let lid = lerp(back_c, EYE, 0.55);
     if !closed && !sc.ascii && blocks() == Blocks::Sextant {
-        let front = if sp.head_xy(MOUTH_AT.0, MOUTH_AT.1).0 < ex {
-            -1
-        } else {
-            1
+        // the open eye is a slit 3 sextant pixels wide by 1 high (3s by s on a capybara s
+        // times as big), centred where the eye pixel falls at sextant resolution so it rides
+        // with the head between cells; it moves down (2 pixels at most) until fur shows
+        // above it all along, so a brow stays over it and it never cuts the crown's edge
+        let (fx, fy) = sp.head_xyf(eye_at(&sp).0, eye_at(&sp).1);
+        let (sw, sh) = (3 * size, size);
+        let px0 = (fx * 2.0 - sw as f32 / 2.0).round() as i32;
+        let mut py0 = (fy * 3.0 - sh as f32 / 2.0).round() as i32;
+        let fur_px = |sc: &Canvas, px: i32, py: i32| {
+            let (x, y) = (px.div_euclid(2), py.div_euclid(3));
+            if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
+                return false;
+            }
+            let c = &sc.cells[y as usize * sc.w + x as usize];
+            let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
+            c.fg.is_some() && sextant_bits(c.ch).is_some_and(|b| b & bit != 0)
         };
-        let (ox, oy) = (2 * ex, 3 * (ey - (size - 1)));
+        for _ in 0..2 {
+            if (px0..px0 + sw).all(|px| fur_px(sc, px, py0 - 1)) {
+                break;
+            }
+            py0 += 1;
+        }
         let mut cells: Vec<((i32, i32), u8)> = Vec::new();
-        // the eye is a small 2 x 2 dot in every frame: the head is a block, not a face
-        let slit = EYE_SLIT.iter().filter(|p| (0..2).contains(&p.0));
-        for &(u, v) in slit {
-            for a in 0..slit_k {
-                for b in 0..slit_k {
-                    let uu = u * slit_k + a;
-                    let px = if front < 0 { ox + uu } else { ox + 1 - uu };
-                    // the small slit sits high in the fur; from 2x up it sits one
-                    // slit-step lower, which reads better on the bigger head
-                    let py = oy + (v + (size >= 2) as i32) * slit_k + b + (size - slit_k);
-                    let key = (px.div_euclid(2), py.div_euclid(3));
-                    let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
-                    match cells.iter_mut().find(|c| c.0 == key) {
-                        Some(c) => c.1 |= bit,
-                        None => cells.push((key, bit)),
-                    }
+        for px in px0..px0 + sw {
+            for py in py0..py0 + sh {
+                let key = (px.div_euclid(2), py.div_euclid(3));
+                let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
+                match cells.iter_mut().find(|c| c.0 == key) {
+                    Some(c) => c.1 |= bit,
+                    None => cells.push((key, bit)),
                 }
             }
         }
