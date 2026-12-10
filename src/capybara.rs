@@ -47,8 +47,9 @@ pub struct Variant {
 // light tone a grey-pink tan (the greyer muzzle and the cheeks), its dark a red-brown
 // black (the back, the neck and the shoulders, the crown), the legs near-black; round 6
 // (the round-5 judges, all three: one flat light orange-tan): darker and redder, less
-// orange (028's lit flank), the light tone greyer
-const BROWN: Rgb = (0x80, 0x46, 0x32);
+// orange (028's lit flank), the light tone greyer; round 8 (the round-7 judges, all three:
+// an even rusty orange): a deeper red-brown
+const BROWN: Rgb = (0x76, 0x40, 0x2F);
 const LIGHT: Rgb = (0xA4, 0x8E, 0x80);
 const DARK: Rgb = (0x2A, 0x18, 0x12);
 

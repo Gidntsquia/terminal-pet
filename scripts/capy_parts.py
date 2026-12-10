@@ -121,10 +121,12 @@ HEAD_TOP = sorted(_k(q) for q in HEAD_028[:9])
 # tall, low at the back of the crown, barely above the outline
 # round 7 (the round-6 judges: a tiny point lying down, a spike seated): a rounded cup
 # about as tall as it is wide above the crown, as in the photos
-EAR_STAND = (*_k((28.8, 30.9)), 3.3, 3.0)
+EAR_STAND = (*_k((28.8, 30.9)), 3.9, 3.0)  # round 8 (the round-7 judges: a pointed peak or
+# a tall block): wider than it is tall, a rounded cup
 # round 7 (the round-6 judges: low and forward, close behind the nose): just under the top
 # line, about two thirds of the way back to the ear
-EYE_STAND = _k((19.5, 37.3))
+EYE_STAND = _k((17.8, 37.8))  # round 8 (the round-7 judges: close to the ear, on the flat
+# top): about 0.6 of the way from the nose to the ear, under the brow
 NOSTRIL_STAND = _k((1.4, 43.6))  # at the top front corner of the blunt muzzle (round 6)
 EAR_AT_STAND = _k((28.6, 30.0))  # the shadow inside the ear
 CHEEK_STAND = _k((16.0, 49.0))
@@ -136,6 +138,10 @@ EAR_N = 2.0  # the ear's superellipse power: a round leaf
 # Every pose's head_a is relative to it (HEAD_STAND_A + the turn from the traced head).
 HEAD_STAND_A = -0.20
 HEAD_STAND_AT = _k(PIVOT_028)  # the pivot (back of the skull at mid-depth), world, standing
+# standing and walking, the head turned this much further nose-down than traced (round 8:
+# the round-7 judges, all three: the nose straight forward; they want the muzzle below the
+# eye line, as in 028 and Plate 746)
+HEAD_WALK_A = HEAD_STAND_A + 0.10
 
 
 def _home(pt):
@@ -212,10 +218,12 @@ BARREL_TOP = [
 # diagonal to the brisket in front of the forelegs; the belly sagging lowest mid-body.
 BARREL_BOT = [
     (28, 44), (28.6, 50), (29.6, 55.2), (31.5, 59.6), (34.5, 60.4), (37.5, 61.4),
-    (40.5, 63.0), (43.0, 65.4), (46.0, 67.4), (50.0, 68.7), (56, 70.2), (64, 72.0),
-    (72, 73.2), (80, 73.4), (88, 72.4), (95, 70.6), (101, 68.4), (106, 66.3), (110.5, 64.3),
+    (40.5, 63.0), (43.0, 65.4), (46.0, 67.4), (50.0, 68.7), (56, 69.0), (64, 70.4),
+    (72, 71.3), (80, 71.6), (88, 71.2), (95, 70.0), (101, 68.4), (106, 66.3), (110.5, 64.3),
     (115, 62.1), (119.5, 59.3), (123.5, 56.3), (126.5, 54.0), (127.6, 52.6),
-]  # round 6: the belly sags 3-4 px lower mid-body (the round-5 judges: a flat, high belly)
+]  # round 6: the belly sags 3-4 px lower mid-body (the round-5 judges: a flat, high belly);
+# round 8 (the round-7 judges: the legs a quarter of the height, the belly rising toward
+# the hind legs): the middle 2 px higher, hanging level and low back to the hind leg
 WIDE = 0.9  # half-width over half-depth of a cross-section
 
 
@@ -314,7 +322,8 @@ def head_raster():
     # a narrow shadow along the jaw's lower edge so the jaw reads against the throat
     band = head_shade(X, Y)
     band = np.where(m, band, -1.0)
-    band[e] = 3.4  # the ear, a dark brown cup (the pet darkens the fold inside it)
+    band[e] = 2.6  # the ear, a dark brown cup (the pet darkens the fold inside it; round 8:
+    # the round-7 judges want it darker than the head)
     return band, x0, y0
 
 
@@ -416,25 +425,32 @@ def head_half_width(u, v):
 # thigh a big mass that is part of the rump down to the knee, the shank about 12 px at the
 # knee and 8 at the hock; round 6 (the round-5 judges: thin even sticks, tiny nub feet):
 # the forearm wider at the elbow, the feet long and broad.
-FORE_R = [7.6, 5.8, 3.2, 2.9]
-HIND_R = [12.5, 6.8, 3.4, 3.1, 2.8]
+# round 8 (the round-7 judges, all three: thin sticks with narrow tops, feet long pointed
+# paddles or slivers): the upper arm and the elbow thick where they leave the chest, the
+# forearm and the shank thick down to the wrist and the hock, the feet short, broad and
+# blunt (the toe as wide as the wrist, the foot wider than the leg over it)
+FORE_R = [9.0, 6.8, 4.0, 4.2]
+HIND_R = [13.0, 7.8, 4.4, 4.0, 4.2]
 FORE_LEN = (19.0, 18.0)  # upper arm, forearm
 HIND_LEN = (18.5, 20.0)  # thigh, shank
-SHOULDER = (54.0, 54.0)  # standing, world: in the chest, behind the throat
+SHOULDER = (46.0, 55.0)  # standing, world: in the chest, behind the throat (round 8: the
+# round-7 judges, two of three: the forelegs a third of the way back; 028 and Plate 746 put
+# them just behind the head, under the chest)
 HIP = (113.5, 51.5)  # in front of the rump's round end, which bulges behind the hind legs (028)
 FORE_S = SHOULDER[0] - BARREL_U0  # the stations they hang from
 HIND_S = HIP[0] - BARREL_U0
-HIND_META = 9.5  # hock to the ball (round 4: the round-3 judges saw long flat slabs; round
+HIND_META = 6.5  # hock to the ball (round 8: short, the round-7 judges) (round 4: the round-3 judges saw long flat slabs; round
 # 6: the round-5 judges saw nubs and want the long plantigrade hind foot)
-HIND_TOE = 4.5  # the ball to the toes' middle
-HOCK_UP = 7.5  # the standing hock's height over the ground
+HIND_TOE = 3.0  # the ball to the toes' middle
+HOCK_UP = 6.8  # the standing hock's height over the ground
 LEG_DL = 7.5  # how far the near legs sit toward the viewer (the far ones away)
 THIGH_DL = 19.0  # the near thigh's hip, out at the body's side so it shows on the flank
 # standing, the head hangs this much lower than traced and the neck's top slopes down to it
 # from the shoulders (028, Plate 746: a thick neck sloping down, the head below the back;
 # the round-2 judges: no neck, the head stuck straight out at the back's height); the slope
 # runs from just behind the head to NECK_SLOPE_TO along the spine
-HEAD_DROP = 0.0  # round 6: the head is drawn where it hangs
+HEAD_DROP = 2.0  # round 8 (the round-7 judges, all three: the head held high, level with
+# the shoulders): 2 px lower, the neck's top sloping down to it; round 6: 0
 NECK_SLOPE_TO = 30.0
 
 
@@ -480,13 +496,16 @@ class Leg:
         # forearm darkening fast to black wrists and feet
         # round 7 (the round-6 judges, all three: still no sharp change): the forearm dark
         # from the elbow, the shank from the knee
+        # round 8 (the round-7 judges, all three: the legs nearly the body's red-brown, dark
+        # only at the bottom): near-black from the belly line (the elbow, the knee) down to
+        # the feet; the far pair a shade lighter than the near so all four read apart
         if self.near and self.hind:
-            return [(4.8, 4.4), (0.8, 0.3)] + [(0.3, 0.3)] * (n - 2)
+            return [(4.8, 4.4), (0.2, 0.0)] + [(0.0, 0.0)] * (n - 2)
         if self.near:
-            return [(4.6, 4.2), (1.4, 0.3)] + [(0.4, 0.3)] * (n - 2)
+            return [(4.6, 2.4), (0.4, 0.0)] + [(0.0, 0.0)] * (n - 2)
         if self.hind:
-            return [(3.0, 2.6), (0.6, 0.0)] + [(0.0, 0.0)] * (n - 2)
-        return [(3.0, 2.6), (1.8, 0.0)] + [(0.0, 0.0)] * (n - 2)
+            return [(3.0, 2.6), (0.9, 0.6)] + [(0.6, 0.6)] * (n - 2)
+        return [(3.0, 2.0), (1.0, 0.6)] + [(0.6, 0.6)] * (n - 2)
 
 
 class Pose:
@@ -504,7 +523,7 @@ class Pose:
         self.tuck_s = None  # the tuck per station (a blend of two poses' tucks), if given
         self.anchor = (BARREL_U0, SPINE_V)  # world point of station 0
         self.roll = 0.0
-        self.head_a = HEAD_STAND_A
+        self.head_a = HEAD_WALK_A
         self.head_sy = 1.0
         self.head_roll = 0.0  # the head rolled about its long axis (radians, as the body rolls)
         self.head_at = None  # world pivot; None: ride on the chest at `neck`
@@ -711,7 +730,9 @@ DITHER = np.random.default_rng(12).random((RH, RW))
 # round 6 (the round-5 judges, all three: one flat orange-tan): 028's dark greyish back
 # over the top quarter of the side, the red-brown flank, the lower flank a little darker
 # (no darker: a dark belly on the dark pane read as a high belly, round 3)
-BARREL_FUR = [(0.0, 1.6), (0.5, 1.9), (0.85, 2.5), (1.1, 3.3), (1.35, 4.2), (1.6, 4.8),
+# round 8 (the round-7 judges, all three: one even rusty orange with a thin darker band on
+# the back): the duller saddle (`BACK_DULL`) a little darker and reaching further down
+BARREL_FUR = [(0.0, 1.4), (0.5, 1.7), (0.85, 2.3), (1.1, 3.0), (1.35, 3.9), (1.6, 4.6),
               (1.95, 5.0), (2.3, 4.6), (2.7, 4.1), (math.pi, 3.9)]
 
 
@@ -899,7 +920,10 @@ def render(p, grey=False):
 # the same lightness (templates write its bands as letters `a`-`j`)
 # round 7 (the round-6 judges, all three: a pale grey patch on the muzzle; the head's colour
 # there, at most a little greyer at the lips): none
-MUZZLE_GREY = (-2.0, -1.0)
+# round 8 (the round-7 judges, all three, minor: the muzzle the head's colour; they want it
+# a little greyer and lighter): fully grey 3 px from the nose, gone by 13, mixed half as
+# strongly as round 6 (`MUZZLE_MIX`)
+MUZZLE_GREY = (3.0, 13.0)
 
 
 def muzzle_grey(hp):
@@ -966,7 +990,7 @@ def fore_on_ground(p, near, x, lift=0.0, reach=0.0):
     # the shoulder joint swings a little with the foot (the shoulder blade turns), so a
     # foot far behind or ahead of its rest spot stays within the leg's reach
     sh = (sh[0] + FORE_SCAP * (x - (FORE_X + (0.0 if near else FAR_DX))), sh[1])
-    wrist = (x, GROUND - 3.2 - lift)
+    wrist = (x, GROUND - FORE_R[2] - lift)
     heel = 0.0
     full = sum(FORE_LEN) - 0.05
     d = math.dist(sh, wrist)
@@ -980,14 +1004,16 @@ def fore_on_ground(p, near, x, lift=0.0, reach=0.0):
     if lift > 0.5:
         # lifted, the wrist flexes and the paw curls back under it (Muybridge's lifted
         # forefoot; the round-4 judges: a lifted leg folds, the forefoot curled back)
+        # round 8 (the round-7 judges: a foreleg looped round a hole): the paw hangs
+        # down under the wrist, a little back, with no gap between it and the forearm
         k = min(1.0, lift / 6.0)
-        toe = (wrist[0] - 3.0 + 5.5 * k, wrist[1] + 1.2 + 2.8 * k)
+        toe = (wrist[0] - 1.5 + 2.5 * k, wrist[1] + 2.0 + 1.5 * k)
     elif heel > 0.3:
-        dy = min(GROUND - 2.8 - wrist[1], FORE_TOE)
+        dy = min(GROUND - FORE_R[3] - wrist[1], FORE_TOE)
         toe = (wrist[0] - math.sqrt(max(FORE_TOE ** 2 - dy * dy, 0.0)), wrist[1] + dy)
     else:
         # a short blunt forefoot flat on the ground
-        toe = (wrist[0] - 3.0 - reach, GROUND - 2.8)
+        toe = (wrist[0] - 3.0 - reach, GROUND - FORE_R[3])
     if reach == 0.0:
         # the forefoot keeps the standing foot's length
         dx, dy = toe[0] - wrist[0], toe[1] - wrist[1]
@@ -1006,8 +1032,9 @@ def hind_on_ground(p, near, x, lift=0.0):
         # the long hind foot (028's far hind leg): the heel raised in a clear hock, the foot
         # sloping down forward to the ball, the short blunt toes flat on the ground
         hock = (x + 0.5, GROUND - HOCK_UP)
-        ball = (hock[0] - math.sqrt(HIND_META ** 2 - (HOCK_UP - 3.4) ** 2), GROUND - 3.4)
-        toe = (ball[0] - HIND_TOE, GROUND - 2.8)
+        ball = (hock[0] - math.sqrt(HIND_META ** 2 - (HOCK_UP - HIND_R[3]) ** 2),
+                GROUND - HIND_R[3])
+        toe = (ball[0] - HIND_TOE, GROUND - HIND_R[4])
     else:
         # lifted, the foot hangs down forward from the hock, the toes down
         hock = (x + 1.0, GROUND - HOCK_UP - lift)
@@ -1033,14 +1060,16 @@ def four(p, fore_x, hind_x, fore_lift=(0, 0), hind_lift=(0, 0), reach=(0, 0)):
     return out
 
 
-FORE_X = SHOULDER[0] + 8.0  # the forefoot's heel at rest: under the elbow, the forearm upright
-HIND_X = HIP[0] - 2.0  # the hock under the hip, the shank nearly upright (round 6: the
+FORE_X = SHOULDER[0] + 7.0  # the forefoot's heel at rest: under the elbow, the forearm upright
+HIND_X = HIP[0] - 6.0  # round 8 (the round-7 judges: the hind feet trail behind the rump,
+# the shin slants back): the hock under the knee, the shin upright under the rump;
+# before: the hock under the hip, the shank nearly upright (round 6: the
 # round-5 judges saw the hind feet swing out behind the rump; the back-most foot now stops at
 # the rump's end, as 028's far hind foot); round 5 had it under the back of the hip
 THIGH_RIM = 1.3  # bands darker at the near thigh's edge
 FAR_DX = 3.0  # the far feet sit a little behind the near ones, so both read
 FORE_SCAP = 0.4  # how much of a forefoot's swing the shoulder joint follows
-FORE_TOE = 6.4  # the standing forefoot, wrist to toe (round 6: long, broad feet)
+FORE_TOE = 3.5  # the standing forefoot, wrist to toe (round 8: short and blunt; round 6: long)
 
 
 # ------------------------------------------------------------------ the poses
@@ -1061,6 +1090,8 @@ WALK_DUTY = 0.75
 WALK_PHASE = {"LH": 0.0, "LF": 0.25, "RH": 0.5, "RF": 0.75}
 STRIDE = 2 * WALK_A / WALK_DUTY  # pixels the body moves per 8 frames
 WALK_LIFT = (8.0, 9.0)  # a swinging forefoot's and hind foot's lift (the elbow and the hock fold)
+WALK_AH = 13.0  # the hind feet's swing either side (round 8: the round-7 judges saw the hind
+# feet reach behind the rump)
 
 
 def foot_at(ph):
@@ -1078,7 +1109,7 @@ def walk(i):
     f = {k: foot_at(ph - v) for k, v in WALK_PHASE.items()}
     # forward is -u (the capybara faces left)
     reach = max(f["LF"][0] * (f["LF"][1] == 0), f["RF"][0] * (f["RF"][1] == 0))
-    p.head_a = HEAD_STAND_A + 0.04 * (reach > WALK_A * 0.6)
+    p.head_a = HEAD_WALK_A + 0.04 * (reach > WALK_A * 0.6)
     under = min(abs(f["LH"][0]) if f["LH"][1] == 0 else 99,
                 abs(f["RH"][0]) if f["RH"][1] == 0 else 99)
     # the back rises a little while a hind foot is under the hip (mid-stance)
@@ -1086,7 +1117,7 @@ def walk(i):
     p.legs = four(
         p,
         (FORE_X - f["LF"][0], FORE_X + FAR_DX - f["RF"][0]),
-        (HIND_X - f["LH"][0], HIND_X + FAR_DX - f["RH"][0]),
+        (HIND_X - f["LH"][0] * WALK_AH / WALK_A, HIND_X + FAR_DX - f["RH"][0] * WALK_AH / WALK_A),
         (WALK_LIFT[0] * f["LF"][1], WALK_LIFT[0] * f["RF"][1]),
         (WALK_LIFT[1] * f["LH"][1], WALK_LIFT[1] * f["RH"][1]),
     )
@@ -1581,7 +1612,7 @@ def roll_strip():
 
 # ------------------------------------------------------------------ preview (as the pet draws it)
 
-BROWN, LIGHT, DARK = (0x80, 0x46, 0x32), (0xA4, 0x8E, 0x80), (0x2A, 0x18, 0x12)
+BROWN, LIGHT, DARK = (0x76, 0x40, 0x2F), (0xA4, 0x8E, 0x80), (0x2A, 0x18, 0x12)
 NIGHT = (0x10, 0x10, 0x18)
 BG = (0x10, 0x12, 0x18)
 
@@ -1594,10 +1625,21 @@ def shade(c, k):
     return tuple(max(0, min(255, round(x * (1 + k)))) for x in c)
 
 
+def dull(c, k):
+    """`c` moved `k` of the way to a warm grey of its own lightness (as the pet draws it)."""
+    lum = 0.30 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+    return lerp(c, tuple(max(0, min(255, round(lum + d))) for d in (6, 0, -8)), k)
+
+
+BACK_DULL = 0.3  # the back's tones this much greyer than the flank (round 8)
+LEG_DARK = 0.7  # the legs' near-black: this far from the shadow tone to the dark (round 8)
+
+
 def tones(coat=BROWN, light=LIGHT, dark=DARK):
-    t = [rshade(lerp(coat, dark, 0.6), -0.25), lerp(coat, dark, 0.42), coat,
+    t = [rshade(dull(lerp(coat, dark, 0.6), BACK_DULL), -0.25),
+         dull(lerp(coat, dark, 0.42), BACK_DULL), coat,
          lerp(coat, light, 0.55), lerp(light, (0xFF, 0xF6, 0xE8), 0.3)]
-    leg = lerp(t[0], lerp(dark, NIGHT, 0.5), 0.4)
+    leg = lerp(t[0], lerp(dark, NIGHT, 0.5), LEG_DARK)
     return t + [leg]
 
 
@@ -1614,7 +1656,7 @@ def grey_of(c):
 
 
 MUZZLE_TINT = (10, -1, -6)  # the muzzle's grey a little pink (028, the sleeping photos)
-MUZZLE_MIX = 0.65
+MUZZLE_MIX = 0.35
 
 
 def ramp(m, tone):
