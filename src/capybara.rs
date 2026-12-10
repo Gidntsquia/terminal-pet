@@ -43,13 +43,12 @@ pub struct Variant {
     pub extra: Extra,
 }
 
-// between the three photos (028 wet and red, the lying and swimming ones dry and grizzled):
-// a grey-brown coat, its light tone a grey-pink tan (the cheeks and the muzzle), its dark
-// a greyish brown-black (the band along the back, the crown, the shadowed belly), the legs
-// near-black
-const BROWN: Rgb = (0x7C, 0x56, 0x3B);
+// round 5 (the round-4 judges: an even dull brown): a reddish chestnut coat (028), its
+// light tone a grey-pink tan (the greyer muzzle and the cheeks), its dark a red-brown
+// black (the back, the neck and the shoulders, the crown), the legs near-black
+const BROWN: Rgb = (0x84, 0x4E, 0x30);
 const LIGHT: Rgb = (0xA8, 0x94, 0x80);
-const DARK: Rgb = (0x2C, 0x20, 0x18);
+const DARK: Rgb = (0x30, 0x1C, 0x12);
 
 const fn v(name: &'static str, extra: Extra) -> Variant {
     Variant {
@@ -1641,7 +1640,10 @@ mod tests {
             };
             assert!(!ear.is_empty(), "{w}x{h}: no ear in the top row {top}");
             let (ea, eb) = (*ear.iter().min().unwrap(), *ear.iter().max().unwrap());
-            let skull = front(top + 2).unwrap_or_else(|| {
+            // two rows lower at 96x22, the same share of the height on a bigger capybara
+            // (round 5: the nose-down head's forehead slopes away in front of the ear)
+            let lower = (((bot - top + 1) as f32 * 2.0 / 18.0).round() as i32).max(2);
+            let skull = front(top + lower).unwrap_or_else(|| {
                 panic!(
                     "{w}x{h}: rows {:?}",
                     c.iter()

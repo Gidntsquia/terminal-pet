@@ -424,9 +424,6 @@ pub fn yuzu_spots(app: &App) -> [(i32, i32); 3] {
 
 /// Head pixels behind the skull over which the settling neck stretches down after the body.
 const WADE_NECK: i32 = 16;
-/// Template pixels the settling rump ends deeper than the chest, all the way down: the
-/// walking back's rise to the hips turned into the swimming back's slope into the water.
-const WADE_TILT: f32 = 60.0;
 /// Walking in, the whole body goes this share of the way down to soaking, level: the legs
 /// and the belly under the water line, which crosses the lower flank (with the belly just
 /// at the line it looked to stand on top of the water, the round-2 judges; with the front
@@ -532,7 +529,7 @@ fn draw_rim(cv: &mut Canvas, pl: &Pool, ring: f32) {
 use crate::capybara_frames::{
     BREATH_U, BREATH_V, CHEEK_AT, EAR_AT, EAR_Z, EYE as EYE_PX, HEAD_AXIS_V, HEAD_LEN, HEAD_PIVOT,
     HEAD_SLICE0, HEAD_SLICES, JAW, LEG_A, LEG_B, LEG_ROW, MOUTH_AT, MUZZLE, NOSTRIL, RUMP_AT,
-    SEATED, SOAK_BACK, SOAK_NOSE, STRIDE,
+    SEATED, SOAK_NOSE, STRIDE, WADE_SETTLE,
 };
 
 /// Where the nostril cell is sampled: the one head every frame shares.
@@ -1198,7 +1195,9 @@ impl Sprite {
     /// with nothing beside it or on the row above (where a rotated or settling outline's
     /// stepped edge just reaches a block's middle): left out, as it would show as a pin.
     fn spike(&self, x: f32, y: f32) -> bool {
-        if self.rig.is_none() {
+        // seated: along the back only (round 5: a pin showed at the top of the back's
+        // slope; the ear tip in front of it stays)
+        if self.rig.is_none() && self.uv(x, y).0 < HEAD_LEN {
             return false;
         }
         let (dx, dy) = (0.5, 1.0 / 3.0);
@@ -1305,6 +1304,13 @@ fn put_feature(sc: &mut Canvas, x: i32, y: i32, full: char, col: Rgb) {
     }
 }
 
+/// Wet fur, `k` (0..1) of the way wet: darker and redder, its green and blue going down more
+/// than its red (the round-4 judges: a swimmer's coat is dark and red with water).
+fn wet_fur(c: Rgb, k: f32) -> Rgb {
+    let f = |x: u8, m: f32| (x as f32 * (1.0 - k * m)).round() as u8;
+    (f(c.0, 0.22), f(c.1, 0.42), f(c.2, 0.5))
+}
+
 /// The five fur tones of a look, dark to light: shadow, back, flank, belly, highlight.
 pub fn tones(coat: Rgb, v: &Variant) -> [Rgb; 5] {
     [
@@ -1347,7 +1353,9 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     // napping: the whole capybara dims a little
     let dim = 0.3 * p.flop;
     let night = (0x10, 0x10, 0x18);
-    let tone = tones(coat0, v).map(|c| lerp(c, night, dim));
+    // in the water the fur is wet: darker and redder as the body goes in (round 5)
+    let wet = p.sink.clamp(0.0, 1.0);
+    let tone = tones(coat0, v).map(|c| lerp(wet_fur(c, wet), night, dim));
     let back_c = tone[1];
     let belly_c = tone[3];
     let dark_c = shade(lerp(back_c, v.dark, 0.7), -0.4);
@@ -1506,14 +1514,9 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
         }
     }
     // the eye: one tall dark cell (wider on a huge capybara, with a light glint); shut (a dark lid
-    // line) for a blink, a nap, a scratch, a yawn and in the hot water
-    let closed = body.closed
-        || v.sleepy
-        || body.blink
-        || p.asleep
-        || p.bliss
-        || p.yawn > 0.3
-        || p.sink > 0.5;
+    // line) for a blink, a nap, a scratch and a yawn; open in the water (round 5: the round-4
+    // judges read the shut eye of a swimmer as a dash; the swimming photo's eye is open)
+    let closed = body.closed || v.sleepy || body.blink || p.asleep || p.bliss || p.yawn > 0.3;
     let (ex, ey) = sp.head_xy(eye_at(&sp).0, eye_at(&sp).1);
     // the open eye's pixels are left out of the fur cells, so they show the dark night
     // behind. The half-block and ASCII fallbacks, and a shut eye, use whole cells: one tall
@@ -1883,67 +1886,68 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     };
     // wading: it walks into the pool, going down level as it goes (`WADE_DIP`: the legs and
     // belly under the water line, so it never stands on top of the water), then settles
-    // down where it stands until only a
-    // thin strip of back is above the water, as the swimming one's (`SOAK_BACK`), the rump
-    // going lower than the chest (the swimming back's slope into the water). The head
-    // stops with its nostril a row above the water and the neck stretches down after the
-    // body.
+    // down where it stands, each column of it onto the swimming back line (`WADE_SETTLE`),
+    // so the back comes down from the hump over the hips to the swimming one's low line
+    // curving from the crown into the water, never higher than the head on the way (the
+    // round-4 judges) and landing on the swimming frame. The head stops with its nostril
+    // `SOAK_NOSE` above the water and the neck stretches down after the body.
     if let Some(pl) = pool
         && sink > 0.0
         && sink < 1.0
         && sp.rig.is_some()
+        && sc.cells.iter().any(|c| c.fg.is_some())
     {
-        let tops: Vec<Option<usize>> = (0..sc.w)
-            .map(|x| (0..sc.h).find(|&y| sc.cells[y * sc.w + x].fg.is_some()))
+        let k = ((sink - WADE_IN) / (1.0 - WADE_IN)).clamp(0.0, 1.0);
+        let line = soak_line(&pl) as f32;
+        // the back of the head, the end of the neck (head pixels past the skull) and
+        // the rump's end
+        let mid = HEAD_PIVOT.1;
+        let xa = sp.head_xyf(HEAD_LEN, mid).0;
+        let xb = sp.head_xyf(HEAD_LEN + WADE_NECK, mid).0;
+        let neck = |x: f32| ((x - xa) / (xb - xa)).clamp(0.0, 1.0);
+        // all the way down, the column's top on the swimming back line: the standing
+        // top's height over the swimming one's (template column `u` from the snout),
+        // from the feet row to the water line
+        let n = WADE_SETTLE.len();
+        let u_at = |x: f32| (sp.x0 - x) * sp.f as f32 / sp.s;
+        let full = |x: f32| {
+            let c = u_at(x).clamp(0.0, (n - 1) as f32);
+            let i = c.floor() as usize;
+            let j = (i + 1).min(n - 1);
+            let d = WADE_SETTLE[i] + (WADE_SETTLE[j] - WADE_SETTLE[i]) * (c - i as f32);
+            (line - (sp.gy as f32 + 1.0) + d * sp.rpp()).max(0.0)
+        };
+        let deep = full(xb);
+        // walking in it goes down level as it goes (the legs on the bank go down its
+        // slope out of sight), then each column settles onto the swimming line, easing
+        // in, the hindquarters ahead of the chest (so the settling body never lies out
+        // past the pool's end over the bank)
+        let walk_in = WADE_DIP * deep * (sink / WADE_IN).min(1.0);
+        let u_neck = (HEAD_LEN + WADE_NECK) as f32;
+        let ease = |x: f32| {
+            let rear = ((u_at(x) - u_neck) / (n as f32 - u_neck)).clamp(0.0, 1.0);
+            1.0 - (1.0 - k).powf(2.0 + 3.0 * rear)
+        };
+        let sunk = |x: f32| walk_in.max(ease(x) * full(x));
+        // the head goes no lower than its nostril `SOAK_NOSE` above the water (the
+        // water at the mouth line, as the swimming one's)
+        let nose = sp.head_xyf(nostril_at(&sp).0, nostril_at(&sp).1).1;
+        let lid = (line - (SOAK_NOSE * sp.rpp()).max(1.0) - nose.floor()).max(0.0);
+        // whole rows for the head, so its face marks land in the cells its fur went to
+        let head = sunk(xa).min(lid).round();
+        let drop: Vec<f32> = (0..sc.w)
+            .map(|x| {
+                let x = x as f32 + 0.5;
+                (head + (sunk(x) - head) * neck(x)).max(0.0)
+            })
             .collect();
-        let cols: Vec<usize> = (0..sc.w).filter(|&x| tops[x].is_some()).collect();
-        if let (Some(&x0), Some(&x1)) = (cols.first(), cols.last()) {
-            let k = ((sink - WADE_IN) / (1.0 - WADE_IN)).clamp(0.0, 1.0);
-            let k = 1.0 - (1.0 - k) * (1.0 - k);
-            let line = soak_line(&pl) as f32;
-            // the back of the head, the end of the neck (head pixels past the skull) and
-            // the rump's end
-            let mid = HEAD_PIVOT.1;
-            let xa = sp.head_xyf(HEAD_LEN, mid).0;
-            let xb = sp.head_xyf(HEAD_LEN + WADE_NECK, mid).0;
-            let xr = if xb > xa { x1 as f32 + 1.0 } else { x0 as f32 };
-            let neck = |x: f32| ((x - xa) / (xb - xa)).clamp(0.0, 1.0);
-            let slope = |x: f32| ((x - xb) / (xr - xb)).clamp(0.0, 1.0);
-            let tilt = WADE_TILT * sp.rpp();
-            let back = (SOAK_BACK * sp.rpp()).max(1.0);
-            // all the way down, as deep as leaves the highest point of the back `SOAK_BACK`
-            // above the line
-            let high = cols
-                .iter()
-                .map(|&x| x as f32 + 0.5)
-                .filter(|&x| neck(x) >= 1.0)
-                .map(|x| tops[x as usize].unwrap_or(sc.h) as f32 + tilt * slope(x))
-                .fold(f32::MAX, f32::min);
-            let deep = (line - back - high).max(0.0);
-            // walking in it goes down level as it goes (the legs on the bank go down its
-            // slope out of sight), then the rump settles deeper than the chest
-            let walk_in = WADE_DIP * deep * (sink / WADE_IN).min(1.0);
-            let sunk = |x: f32| walk_in.max(k * (deep + tilt * slope(x)));
-            // the head goes no lower than its nostril `SOAK_NOSE` above the water (the
-            // water at the mouth line, as the swimming one's)
-            let nose = sp.head_xyf(nostril_at(&sp).0, nostril_at(&sp).1).1;
-            let lid = (line - (SOAK_NOSE * sp.rpp()).max(1.0) - nose.floor()).max(0.0);
-            // whole rows for the head, so its face marks land in the cells its fur went to
-            let head = sunk(xa).min(lid).round();
-            let drop: Vec<f32> = (0..sc.w)
-                .map(|x| {
-                    let x = x as f32 + 0.5;
-                    (head + (sunk(x) - head) * neck(x)).max(0.0)
-                })
-                .collect();
-            sc = Canvas::new(w, h, cv.ascii);
-            draw_capy_dropped(&mut sc, body, w, h, &drop);
-            // the face marks go down with the head
-            let dy = head as i32;
-            for m in marks.iter_mut() {
-                if m.0 >= 0 {
-                    m.1 += dy;
-                }
+        sc = Canvas::new(w, h, cv.ascii);
+        draw_capy_dropped(&mut sc, body, w, h, &drop);
+        // the face marks go down with the head
+        let dy = head as i32;
+        for m in marks.iter_mut() {
+            if m.0 >= 0 {
+                m.1 += dy;
             }
         }
     }
@@ -1975,9 +1979,9 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
             {
                 continue;
             }
-            // soaking: what is under the water line past the pool's end (a hind foot) is
-            // under the bank
-            if sink >= 1.0 && !over && clip.is_some_and(|cl| y as i32 >= cl) {
+            // in the pool (walked in, settling or soaking): what is under the water line
+            // past the pool's end (a hind foot) is under the bank
+            if sink >= WADE_IN && !over && clip.is_some_and(|cl| y as i32 >= cl) {
                 continue;
             }
             if let Some(cl) = clip
