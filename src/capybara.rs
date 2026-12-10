@@ -45,10 +45,12 @@ pub struct Variant {
 
 // round 5 (the round-4 judges: an even dull brown): a reddish chestnut coat (028), its
 // light tone a grey-pink tan (the greyer muzzle and the cheeks), its dark a red-brown
-// black (the back, the neck and the shoulders, the crown), the legs near-black
-const BROWN: Rgb = (0x84, 0x4E, 0x30);
-const LIGHT: Rgb = (0xA8, 0x94, 0x80);
-const DARK: Rgb = (0x30, 0x1C, 0x12);
+// black (the back, the neck and the shoulders, the crown), the legs near-black; round 6
+// (the round-5 judges, all three: one flat light orange-tan): darker and redder, less
+// orange (028's lit flank), the light tone greyer
+const BROWN: Rgb = (0x80, 0x46, 0x32);
+const LIGHT: Rgb = (0xA4, 0x8E, 0x80);
+const DARK: Rgb = (0x2A, 0x18, 0x12);
 
 const fn v(name: &'static str, extra: Extra) -> Variant {
     Variant {

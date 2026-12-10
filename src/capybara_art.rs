@@ -63,15 +63,26 @@ pub fn feet_row(w: u16, h: u16) -> i32 {
     crate::dog_art::ground(w, h).0 - 1
 }
 
-/// Seated height in rows (head top to feet) at a size factor: the seated dog's height, so
-/// it is at least as tall as the cat and about 70-81% of the pane.
+/// How much taller than the seated dog the seated capybara is: the round-12 panel's second
+/// grow (A3: the coat, feet and face faults major in rounds 3-5), as far as the pane holds
+/// it (`capy_h`).
+const GROW: f32 = 1.2;
+
+/// Seated height in rows (head top to feet) at a size factor: the seated dog's height grown
+/// by `GROW`, up to every row above the feet but the top one (17 at 96x22, the ear on row
+/// 1), which the head rises into when it lifts its chin to a scratch (a pane-tall sit cut
+/// the lifted ear and crown off), so it is at least as tall as the cat and about 70-81% of
+/// the pane.
 /// On a narrow pane it is capped so the bank right of the smallest pool still holds it.
 pub fn capy_h(w: u16, h: u16, scale: f32) -> f32 {
     // the pool takes 45% of the pane: the seated capybara has to fit on the bank beside it
     // (the standing one, wider, may then stand with its snout over the pool's rim)
     let bank = w as f32 - (w as f32 * 0.45).ceil();
     let fit = (bank - 2.0) * TH as f32 / (2.0 * TW as f32);
-    crate::dog_art::seat_dims(w, h, scale).1.min(fit * scale)
+    let pane = feet_row(w, h) as f32;
+    (crate::dog_art::seat_dims(w, h, scale).1 * GROW)
+        .min(pane)
+        .min(fit * scale)
 }
 
 /// Columns the seated capybara reaches (behind, in front) of its centre at height `hh`.
@@ -1130,9 +1141,9 @@ impl Sprite {
         (self.s * TH as f32 / (2.0 * TONE_ROWS)).max(1.0)
     }
 
-    /// Filled pixels of cell (x, y) as sextant bits, and the mean tone band (0..9) of the
-    /// fur around it (see `tone_k`).
-    fn sample(&self, x: i32, y: i32) -> (u8, Option<f32>) {
+    /// Filled pixels of cell (x, y) as sextant bits, the mean tone band (0..9) of the fur
+    /// around it (see `tone_k`), and how much of that fur is the grey muzzle (0..1).
+    fn sample(&self, x: i32, y: i32) -> (u8, Option<f32>, f32) {
         let mut bits = 0u8;
         for j in 0..3 {
             for i in 0..2 {
@@ -1146,7 +1157,7 @@ impl Sprite {
             }
         }
         if bits == 0 {
-            return (0, None);
+            return (0, None, 0.0);
         }
         // the tone is the mean over a patch of fur as big as one cell of a TONE_ROWS-tall
         // capybara (or the cell, if bigger), centred on the cell: a big capybara then has
@@ -1171,18 +1182,29 @@ impl Sprite {
         };
         let us = runs(ni, &|d| self.uv(cx + d, cy).0);
         let vs = runs(nj, &|d| self.uv(cx, cy + d).1);
-        let (mut sum, mut n) = (0u32, 0u32);
+        let (mut sum, mut n, mut grey) = (0u32, 0u32, 0u32);
         for &(v, nv) in &vs {
             for &(u, nu) in &us {
                 let c = self.cell(u, v);
                 if c != b'.' {
-                    sum += (c - b'0') as u32 * nu * nv;
+                    // the grey muzzle's bands are written as letters
+                    let (b, g) = if c >= b'a' {
+                        (c - b'a', 1)
+                    } else {
+                        (c - b'0', 0)
+                    };
+                    sum += b as u32 * nu * nv;
+                    grey += g * nu * nv;
                     n += nu * nv;
                 }
             }
         }
-        let sum = sum as f32;
-        (bits, (n > 0).then(|| sum / n as f32))
+        let (sum, n) = (sum as f32, n as f32);
+        (
+            bits,
+            (n > 0.0).then(|| sum / n),
+            if n > 0.0 { grey as f32 / n } else { 0.0 },
+        )
     }
 
     /// The sextant block centred on screen point (x, y) is fur.
@@ -1311,11 +1333,21 @@ fn wet_fur(c: Rgb, k: f32) -> Rgb {
     (f(c.0, 0.22), f(c.1, 0.42), f(c.2, 0.5))
 }
 
-/// The five fur tones of a look, dark to light: shadow, back, flank, belly, highlight.
+/// The muzzle's pink-grey of the same lightness as fur colour `c` (round 6: the round-5
+/// judges, all three, wanted the snout greyer and pinker than the red-brown coat, as in 028
+/// and the sleeping photos); the sprite mixes it in by how much of a cell is muzzle.
+fn muzzle_grey(c: Rgb) -> Rgb {
+    let lum = 0.30 * c.0 as f32 + 0.59 * c.1 as f32 + 0.11 * c.2 as f32;
+    let g = |d: f32| (lum + d).round().clamp(0.0, 255.0) as u8;
+    lerp(c, (g(10.0), g(-1.0), g(-6.0)), 0.65)
+}
+
+/// The five fur tones of a look, dark to light: shadow, back, flank, belly, highlight
+/// (round 6: the back's tone darker, so the saddle reads against the flank).
 pub fn tones(coat: Rgb, v: &Variant) -> [Rgb; 5] {
     [
         shade(lerp(coat, v.dark, 0.6), -0.25),
-        lerp(coat, v.dark, 0.3),
+        lerp(coat, v.dark, 0.42),
         coat,
         lerp(coat, v.light, 0.55),
         lerp(v.light, (0xFF, 0xF6, 0xE8), 0.3),
@@ -1360,8 +1392,9 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     let belly_c = tone[3];
     let dark_c = shade(lerp(back_c, v.dark, 0.7), -0.4);
     // a capybara's legs are its darkest fur, darker than the ridge: off the seated
-    // sprite, fur of band 0 (the legs, the mouth line) takes this sixth tone
-    let leg_c = lerp(tone[0], lerp(v.dark, night, 0.5), 0.65);
+    // sprite, fur of band 0 (the legs, the mouth line) takes this sixth tone (round 6: no
+    // darker than this, or a leg sinks into the dark pane and reads as a thin stick)
+    let leg_c = lerp(tone[0], lerp(v.dark, night, 0.5), 0.4);
     let speck = v.speck.map(|sp| {
         if sc.ascii || is_block(sp) {
             sp
@@ -1376,7 +1409,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     let (ya, yb) = (y0.max(0), y1.min(sc.h as i32 - 1));
     for y in ya..=yb {
         for x in xa..=xb {
-            let (bits, m) = sp.sample(x, y);
+            let (bits, m, grey) = sp.sample(x, y);
             if bits == 0 {
                 continue;
             }
@@ -1388,6 +1421,11 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
                 m = m.min(6.75);
             }
             let col = ramp(m, &tone, leg_c);
+            let col = if grey > 0.0 {
+                lerp(col, muzzle_grey(col), grey)
+            } else {
+                col
+            };
             let full = bits == 63;
             let ch = if sc.ascii {
                 if full { fill } else { '\u{2593}' }
@@ -1676,10 +1714,12 @@ fn draw_sprite_extra(sc: &mut Canvas, body: &Body, sp: &Sprite, eye: (i32, i32),
             g(sc, '\u{2584}', a)
         }
     };
-    // the head's top at template column u: (x, first row of fur)
-    let top = |sc: &Canvas, u: i32| {
+    // the head's top at template column u: (x, first row of fur), no higher than `room`
+    // rows below the pane's top: what is worn above the head then sits lower, over the
+    // crown, rather than off the pane
+    let top = |sc: &Canvas, u: i32, room: i32| {
         let (x, y) = sp.head_xy(u, 9);
-        (x, top_in(sc, x, rows.0, y).unwrap_or(y))
+        (x, top_in(sc, x, rows.0, y).unwrap_or(y).max(room))
     };
     let cols = |a: i32, b: i32| {
         let (xa, _) = sp.head_xy(a, 9);
@@ -1701,7 +1741,7 @@ fn draw_sprite_extra(sc: &mut Canvas, body: &Body, sp: &Sprite, eye: (i32, i32),
             }
         }
         Extra::Yuzu => {
-            let (x, y) = top(sc, 20);
+            let (x, y) = top(sc, 20, 2);
             let n = if big { 1 } else { 0 };
             for dx in -n..=n {
                 sc.put(x + dx, y - 1, g(sc, '\u{2588}', '@'), YUZU);
@@ -1710,7 +1750,7 @@ fn draw_sprite_extra(sc: &mut Canvas, body: &Body, sp: &Sprite, eye: (i32, i32),
         }
         Extra::Hat => {
             let straw = (0xE8, 0xC8, 0x70);
-            let (_, y) = top(sc, 22);
+            let (_, y) = top(sc, 22, if big { 3 } else { 2 });
             for x in cols(6, 36) {
                 sc.put(x, y - 1, up(sc, '='), straw);
             }
@@ -1723,13 +1763,13 @@ fn draw_sprite_extra(sc: &mut Canvas, body: &Body, sp: &Sprite, eye: (i32, i32),
         }
         Extra::Bow => {
             let pink = (0xF0, 0x70, 0xA8);
-            let (x, y) = top(sc, 28);
+            let (x, y) = top(sc, 28, 1);
             sc.put(x - 1, y - 1, g(sc, '\u{2588}', '>'), pink);
             sc.put(x, y - 1, up(sc, 'o'), shade(pink, -0.3));
             sc.put(x + 1, y - 1, g(sc, '\u{2588}', '<'), pink);
         }
         Extra::Crown => {
-            let (_, y) = top(sc, 22);
+            let (_, y) = top(sc, 22, 1);
             for (i, x) in cols(8, 34).enumerate() {
                 let (ch, c) = match i % 4 {
                     0 => ('*', (0xF0, 0x70, 0xA8)),
