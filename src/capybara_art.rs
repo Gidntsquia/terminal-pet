@@ -1337,10 +1337,12 @@ fn put_feature(sc: &mut Canvas, x: i32, y: i32, full: char, col: Rgb) {
 
 /// Wet fur, `k` (0..1) of the way wet: darker, a dull dark brown (round 7: the round-6
 /// judges, all three, saw the wet coat too red; the round-4 judges wanted it dark with
-/// water), its red going down a little more than its green and blue.
+/// water), its red going down a little more than its green and blue (round 12: the
+/// round-11 judges, all three, saw it near-black; the swimming photo a grizzled mid-brown
+/// with a reddish tinge: about half as dark).
 fn wet_fur(c: Rgb, k: f32) -> Rgb {
     let f = |x: u8, m: f32| (x as f32 * (1.0 - k * m)).round() as u8;
-    (f(c.0, 0.38), f(c.1, 0.34), f(c.2, 0.28))
+    (f(c.0, 0.2), f(c.1, 0.17), f(c.2, 0.12))
 }
 
 /// The muzzle's grey, a little darker than fur colour `c` (round 6: the round-5 judges,
@@ -1598,17 +1600,29 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
         let px0 = (fx * 2.0 - sw as f32 / 2.0).round() as i32;
         let mut py0 = (fy * 3.0 - sh as f32 / 2.0).round() as i32;
         // (on a small head whose crown edge runs through the eye's cell row, that is the
-        // next row down: the cell over the eye has to be fur too)
+        // next row down: the cell over the eye has to be fur too). Upside down on its back
+        // the crown is the head's lower edge, so the eye moves up off it, with fur under it
+        // (round 12: the bigger head's eye fell off the crown and vanished)
+        let flip = sp.flipped();
         let furry = |px: i32, py: i32| {
-            fur_px(sc, px, py - 1)
-                && fur_px(sc, px, py)
-                && (0..2).any(|k| fur_px(sc, px.div_euclid(2) * 2 + k, py.div_euclid(3) * 3 - 1))
+            if flip {
+                let low = py + sh - 1;
+                fur_px(sc, px, low + 1)
+                    && fur_px(sc, px, low)
+                    && (0..2)
+                        .any(|k| fur_px(sc, px.div_euclid(2) * 2 + k, low.div_euclid(3) * 3 + 3))
+            } else {
+                fur_px(sc, px, py - 1)
+                    && fur_px(sc, px, py)
+                    && (0..2)
+                        .any(|k| fur_px(sc, px.div_euclid(2) * 2 + k, py.div_euclid(3) * 3 - 1))
+            }
         };
         for _ in 0..3 {
             if (px0..px0 + sw).all(|px| furry(px, py0)) {
                 break;
             }
-            py0 += 1;
+            py0 += if flip { -1 } else { 1 };
         }
         let mut cells: Vec<((i32, i32), u8)> = Vec::new();
         for px in px0..px0 + sw {
@@ -1658,14 +1672,17 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
         let px0 = (fx * 2.0 - 2.0).round() as i32;
         let mut py0 = (fy * 3.0 - 0.5).round() as i32;
         let arc = [(0, 0), (1, 0), (2, 0), (3, 0)];
+        // (upside down, it moves up until fur shows under it)
+        let flip = sp.flipped();
+        let side = if flip { 1 } else { -1 };
         for _ in 0..2 {
             if arc
                 .iter()
-                .all(|&(dx, dy)| fur_px(sc, px0 + dx, py0 + dy - 1))
+                .all(|&(dx, dy)| fur_px(sc, px0 + dx, py0 + dy + side))
             {
                 break;
             }
-            py0 += 1;
+            py0 -= side;
         }
         for (dx, dy) in arc {
             let (px, py) = (px0 + dx, py0 + dy);
