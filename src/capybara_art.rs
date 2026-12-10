@@ -870,7 +870,7 @@ pub struct Sprite {
     hd: i32,
     /// Front leg and hind foot stepping (template pixels, opposite ways).
     step: i32,
-    /// Mouth open (chewing, yawning, stretching).
+    /// Mouth open (chewing, yawning).
     open: bool,
     /// Breathing in: how many pixels the back rises.
     lift: i32,
@@ -984,7 +984,9 @@ impl Sprite {
             hf,
             hd,
             step: 0,
-            open: p.jaw > 0.5 || p.yawn > 0.3 || p.stretch > 0.5,
+            // round 9 (the round-8 judges: a second dark mark under the nose): the stretch
+            // keeps its mouth shut
+            open: p.jaw > 0.5 || p.yawn > 0.3,
             lift,
             turn: if seated {
                 (p.turn * 2.0).round() / 2.0
@@ -1341,13 +1343,14 @@ fn wet_fur(c: Rgb, k: f32) -> Rgb {
     (f(c.0, 0.38), f(c.1, 0.34), f(c.2, 0.28))
 }
 
-/// The muzzle's pink-grey of the same lightness as fur colour `c` (round 6: the round-5
-/// judges, all three, wanted the snout greyer and pinker than the red-brown coat, as in 028
-/// and the sleeping photos); the sprite mixes it in by how much of a cell is muzzle.
+/// The muzzle's grey, a little darker than fur colour `c` (round 6: the round-5 judges,
+/// all three, wanted the snout greyer than the red-brown coat, as in 028 and the sleeping
+/// photos; round 9: the round-8 judges read a pale pink tip and want it greyer and darker,
+/// not paler); the sprite mixes it in by how much of a cell is muzzle.
 fn muzzle_grey(c: Rgb) -> Rgb {
     let lum = 0.30 * c.0 as f32 + 0.59 * c.1 as f32 + 0.11 * c.2 as f32;
     let g = |d: f32| (lum + d).round().clamp(0.0, 255.0) as u8;
-    lerp(c, (g(10.0), g(-1.0), g(-6.0)), 0.35)
+    lerp(c, (g(-8.0), g(-10.0), g(-10.0)), 0.4)
 }
 
 /// `c` moved `k` of the way to a warm grey of its own lightness (round 8: the round-7

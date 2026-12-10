@@ -48,10 +48,14 @@ pub struct Variant {
 // black (the back, the neck and the shoulders, the crown), the legs near-black; round 6
 // (the round-5 judges, all three: one flat light orange-tan): darker and redder, less
 // orange (028's lit flank), the light tone greyer; round 8 (the round-7 judges, all three:
-// an even rusty orange): a deeper red-brown
-const BROWN: Rgb = (0x76, 0x40, 0x2F);
-const LIGHT: Rgb = (0xA4, 0x8E, 0x80);
-const DARK: Rgb = (0x2A, 0x18, 0x12);
+// an even rusty orange): a deeper red-brown; round 9 (the round-8 judges, all three: a
+// saturated red-brown with legs only a little darker; the photos run from reddish brown to
+// a sandy grey-tan, muted): a muted grey-brown, its back a grey-brown saddle, its light
+// tone a pale sandy grey (the cheeks, the belly), its dark a near-black grey-brown so the
+// lower legs stand out sharply from the lighter body
+const BROWN: Rgb = (0x8C, 0x68, 0x4C);
+const LIGHT: Rgb = (0xB6, 0xA2, 0x8A);
+const DARK: Rgb = (0x2C, 0x22, 0x1C);
 
 const fn v(name: &'static str, extra: Extra) -> Variant {
     Variant {
@@ -199,7 +203,7 @@ pub struct CapyPose {
     pub drip: f32,
     /// The silhouette: changing from `.0` to `.1`, `.2` (0..1) of the way.
     pub sil: (Sil, Sil, f32),
-    /// 0..1 front legs reaching forward in a stretch (standing, mouth open).
+    /// 0..1 front legs reaching forward in a stretch (standing, mouth shut).
     pub stretch: f32,
     /// 0..1 head turned toward the viewer.
     pub turn: f32,
