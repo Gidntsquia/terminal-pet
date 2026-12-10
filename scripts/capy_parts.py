@@ -90,12 +90,17 @@ ROOT = os.path.dirname(HERE)
 HEAD_K = 1.12
 HEAD_028 = [
     (39.6, 37.2), (37.0, 34.6), (33.5, 33.3), (30.0, 32.6), (26.0, 33.0), (22.0, 33.7),
-    (18.0, 34.7), (14.0, 35.9), (10.0, 37.2), (6.5, 38.4), (3.6, 39.3), (2.0, 40.3),
-    (0.8, 41.6), (0.1, 43.4), (0.0, 46.6), (0.5, 49.6), (0.9, 52.0), (1.9, 53.6),
-    (3.4, 54.8), (5.6, 55.8), (8.4, 56.3), (11.5, 55.8), (14.5, 54.6), (18.0, 53.2),
-    (21.0, 52.6), (24.0, 52.6), (29.0, 52.6), (33.0, 51.8), (36.0, 50.6), (38.5, 48.8),
+    (18.0, 34.7), (14.0, 35.9), (10.0, 37.2), (6.5, 38.4), (3.4, 39.2), (1.4, 40.0),
+    (0.3, 41.3), (0.0, 43.4), (0.0, 46.6), (0.2, 50.0), (0.6, 53.0), (1.6, 54.9),
+    (3.2, 56.0), (5.6, 56.5), (9.0, 56.6), (13.0, 56.5), (17.0, 56.3), (21.0, 56.0),
+    (25.0, 55.6), (29.0, 55.0), (33.0, 53.6), (36.0, 51.8), (38.5, 49.4),
     (40.2, 46.0), (40.8, 42.0),
 ]
+# round 11 (the round-10 judges, all three: a narrow head tapering to a small rounded snout,
+# the chin cut back and a notch under the jaw; they want a deep box with a tall, blunt,
+# nearly upright muzzle, a full chin reaching nearly as far forward as the nose and the jaw
+# running straight back into a deep throat): the front upright with tight corners, the chin
+# full and forward, the jaw's lower line level back to the throat (no notch)
 # round 10 (the round-9 judges, all three: a shallow wedge running into the throat with no
 # jaw or chin; overlaid on 028's outline the jaw hung 3-7 px low and deepened backward): the
 # jaw as 028's, lowest at a heavy chin under the eye's front and rising to its angle, so the
@@ -129,16 +134,17 @@ HEAD_TOP = sorted(_k(q) for q in HEAD_028[:9])
 # tall, low at the back of the crown, barely above the outline
 # round 7 (the round-6 judges: a tiny point lying down, a spike seated): a rounded cup
 # about as tall as it is wide above the crown, as in the photos
-EAR_STAND = (*_k((24.0, 33.0)), 3.2, 3.0)  # round 8 (the round-7 judges: a pointed peak or
+EAR_STAND = (*_k((24.0, 32.3)), 3.2, 3.0)  # round 8 (the round-7 judges: a pointed peak or
 # a tall block): wider than it is tall, a rounded cup; round 10 (overlaid on 028: twice the
 # photo's width and 7 px behind it): a small round cup at the crown's front, rising about 4
-# px over it
+# px over it; round 11: 0.7 px higher, so it still rises two sextant rows over the crown of
+# the less nose-up seated head (`HEAD_STAND_A` 0.05)
 # round 7 (the round-6 judges: low and forward, close behind the nose): just under the top
 # line, about two thirds of the way back to the ear
 EYE_STAND = _k((17.8, 37.8))  # round 8 (the round-7 judges: close to the ear, on the flat
 # top): about 0.6 of the way from the nose to the ear, under the brow
 NOSTRIL_STAND = _k((1.4, 43.6))  # at the top front corner of the blunt muzzle (round 6)
-EAR_AT_STAND = _k((23.6, 32.2))  # the shadow inside the ear
+EAR_AT_STAND = _k((23.6, 31.5))  # the shadow inside the ear
 CHEEK_STAND = _k((16.0, 49.0))
 MOUTH_STAND = _k((6.0, 53.0))  # the mouth corner, under the muzzle's front
 EAR_N = 2.0  # the ear's superellipse power: a round leaf
@@ -149,7 +155,8 @@ EAR_N = 2.0  # the ear's superellipse power: a round leaf
 # want a long flat-topped block held level): turned 0.15 nose-up from the trace, its top
 # line level as in the sitting photo (Commons "Capybara Sitting Sideways").
 # Every pose's head_a is relative to it (HEAD_STAND_A + the turn from the traced head).
-HEAD_STAND_A = 0.15
+HEAD_STAND_A = 0.05  # round 11 (the round-10 judges: the seated head a level plank jutting over
+# the chest like a shelf; they want it tilted slightly nose-down, the sitting photo): 0.05
 HEAD_STAND_AT = _k(PIVOT_028)  # the pivot (back of the skull at mid-depth), world, standing
 # standing and walking, the head turned this much further nose-down than traced (round 8:
 # the round-7 judges, all three: the nose straight forward; they want the muzzle below the
@@ -234,8 +241,8 @@ BARREL_TOP = [
 # diagonal to the brisket in front of the forelegs; the belly sagging lowest mid-body.
 BARREL_BOT = [
     (28, 44), (28.6, 50), (29.6, 54.0), (31.2, 56.6), (33.5, 58.4), (36.5, 60.2),
-    (40.0, 62.6), (44.0, 65.4), (48.0, 67.6), (54, 69.3), (62, 69.9),
-    (70, 69.8), (78, 69.3), (86, 68.4), (93, 67.3), (99, 66.0), (104.5, 64.5), (109.5, 62.8),
+    (40.0, 62.6), (44.0, 65.6), (48.0, 68.3), (54, 70.6), (62, 71.6),
+    (70, 71.4), (78, 70.6), (86, 69.3), (93, 67.8), (99, 66.2), (104.5, 64.5), (109.5, 62.8),
     (114.5, 60.8), (119.5, 58.6), (123.5, 56.0), (126.5, 54.0), (127.6, 52.6),
 ]  # round 9 (the round-8 judges, all three: a flat high belly; they want it sagging lowest
 # just behind the forelegs, 028): about 2.5 px lower from the elbows to mid-body  # round 6: the belly sags 3-4 px lower mid-body (the round-5 judges: a flat, high belly);
@@ -307,6 +314,9 @@ def head_shade(X, Y):
     su, sv = _stand_of(X, Y)
     # round 10 (the round-9 judges: a pale grey strip at the muzzle's tip): the muzzle the
     # head's own brown; the head a little paler than the dark neck behind it (028)
+    # round 11 (the round-10 judges, all three: the face and the cheek paler than the
+    # body): the head the flank's own shade, a little darker
+    # round 11: between the dark back and the bright flank, as 028's head is
     band = 4.8 + 0.0 * su
     top = np.interp(su, [u for u, _ in HEAD_TOP], [v for _, v in HEAD_TOP])
     # round 7 (the round-6 judges: the head read as only its pale front, the back's dark
@@ -315,7 +325,7 @@ def head_shade(X, Y):
     behind = np.clip((su - EAR_STAND[0] - 1.0) / 5.0, 0, 1)
     band -= 0.8 * np.clip((7.0 - (sv - top)) / 5.0, 0, 1) * behind
     # a paler cheek under and behind the eye (028, the sleeping photos)
-    band += 0.5 * np.exp(-((su - CHEEK_STAND[0]) ** 2 / 70.0 + (sv - CHEEK_STAND[1]) ** 2 / 24.0))
+    band += 0.0 * np.exp(-((su - CHEEK_STAND[0]) ** 2 / 70.0 + (sv - CHEEK_STAND[1]) ** 2 / 24.0))
     return band - head_jaw(X + HEAD_PIVOT[0], Y + HEAD_PIVOT[1])
 
 
@@ -461,8 +471,10 @@ def head_half_width(u, v):
 # want longer, slimmer legs with an elbow and a hock; 028 at the pet's size: the forearm
 # about 7 px wide under the elbow, the hind shank 14 px under the stifle and 6 px at the
 # hock): slimmer below the elbow and the stifle, toward 028's
-FORE_R = [8.0, 4.9, 2.8, 3.1]
-HIND_R = [12.5, 7.4, 3.3, 3.1, 3.0]
+# round 11 (the round-10 judges, all three: thin straight posts and struts; they want short,
+# thick, sturdy legs, a heavy thigh and broad feet): thicker all the way down
+FORE_R = [9.0, 6.0, 3.6, 3.8]
+HIND_R = [13.5, 8.6, 4.4, 3.8, 3.4]
 FORE_LEN = (19.0, 18.0)  # upper arm, forearm
 HIND_LEN = (18.5, 20.0)  # thigh, shank
 SHOULDER = (41.0, 55.0)  # standing, world: in the chest, behind the throat (round 8: the
@@ -547,10 +559,13 @@ class Leg:
         # to near-black wrists, hocks and feet
         # round 10 (the round-9 judges, all three: the legs blur into the body, dark only
         # at the bottom): the forearm and the shank dark from the belly line down
+        # round 11 (the round-10 judges: the lower legs darken faintly and gradually; they
+        # want near-black lower legs and feet with a sharp change): the thigh and the upper
+        # arm in the coat to the knee and the elbow, black below
         if self.near and self.hind:
-            return [(4.8, 4.0), (1.6, 0.0)] + [(0.0, 0.0)] * (n - 2)
+            return [(4.8, 4.2), (0.6, 0.0)] + [(0.0, 0.0)] * (n - 2)
         if self.near:
-            return [(4.4, 2.2), (1.4, 0.0)] + [(0.0, 0.0)] * (n - 2)
+            return [(4.4, 3.4), (0.6, 0.0)] + [(0.0, 0.0)] * (n - 2)
         if self.hind:
             return [(3.0, 2.6), (0.9, 0.6)] + [(0.6, 0.6)] * (n - 2)
         return [(3.0, 2.0), (1.0, 0.6)] + [(0.6, 0.6)] * (n - 2)
@@ -784,8 +799,17 @@ DITHER = np.random.default_rng(12).random((RH, RW))
 # the back over a paler band; they want one even brown, only a little darker on the back
 # with soft edges): the saddle a third as dark, darkening evenly by height on the side
 # (4.7 - 1.3 cos^1.5 of the angle from the ridge), the lower flank barely darker
-BARREL_FUR = [(0.0, 3.4), (0.5, 3.63), (0.85, 4.0), (1.1, 4.3), (1.35, 4.57), (1.6, 4.7),
-              (1.95, 4.55), (2.3, 4.43), (2.7, 4.34), (math.pi, 4.3)]
+# round 11 (the round-10 judges, all three: one flat tan-brown all over; 028 at the pet's
+# size: the back 5F4430 over a 76503E flank): the back a broad darker saddle, darkening
+# evenly from the mid-flank up (4.65 - 2.0 cos^1.5 of the angle from the ridge), no edge
+# round 11 (the round-10 judges, every animation: one flat shade from head to rump; 028 at
+# the pet's size, mid-body from the top: a 533A2B back, a 784E37 flank, the lower flank its
+# palest and reddest 895037, then the belly in shadow; the standing photo itself: a 6E4936
+# back, a 96563B flank, a 653724 lower flank, a 3D1E08 belly): a dark back shading into a
+# bright red flank (the warm `LIGHT`) below the middle, darker again under it, every step
+# soft
+BARREL_FUR = [(0.0, 2.7), (0.5, 3.0), (0.85, 3.6), (1.1, 4.1), (1.35, 4.7), (1.6, 5.4),
+              (1.85, 5.9), (2.1, 5.8), (2.4, 5.2), (2.7, 4.5), (math.pi, 4.1)]
 
 
 # round 6 (the round-5 judges, all three: no paler belly when it turns up in the flop): the
@@ -796,8 +820,13 @@ BARREL_FUR = [(0.0, 3.4), (0.5, 3.63), (0.85, 4.0), (1.1, 4.3), (1.35, 4.57), (1
 # the back; the lying photo: the chest and the belly paler and thinner-haired): a broad
 # pale belly, the belly band at the top of the roll
 BELLY_ROLL = [(1.6, 0.0), (2.1, 1.5), (2.6, 2.5), (math.pi, 2.9)]
-NECK_DARK = 0.9  # bands darker all round the neck behind the head (round 10)
+NECK_DARK = 0.35  # bands darker over the neck behind the head (round 10: 0.9 all round;
+# round 11, the round-10 judges: a grey patch over the shoulders, a dark stripe down the
+# seated chest): the top only, a shade
 RUMP_RIM = 0.8  # bands darker where the rump's surface faces straight back
+# round 11 (the round-10 judges, all three: they want the coat darkest along the back and
+# the rump; the rump read as the palest part): the top of the rump darker, from the hip back
+RUMP_DARK = (78.0, 99.0, 0.7)  # from station, full by station (of 99.65), bands
 LIGHT_UP = 0.15  # sun from above: a surface facing straight up this many bands lighter
 SHADE = 0.35  # the underside's shadow (bands) where the tube faces straight down: a hint
 # only (a dark belly against the dark pane read as a high belly, the round-3 judges)
@@ -862,11 +891,13 @@ def barrel_points(p):
     # into the body with no neck; 028 at the pet's size: a paler head against a dark
     # red-brown neck, the throat as dark as the nape): darker all round the neck, fading
     # by the shoulder
-    band -= NECK_DARK * np.clip((34.0 - PROF_S[S]) / 22.0, 0, 1)
+    band -= NECK_DARK * np.clip((34.0 - PROF_S[S]) / 22.0, 0, 1) * np.clip(np.cos(T) + 0.3, 0, 1)
     # the rump turns away from the viewer toward its end: darker there, so it reads as a
     # round dome rather than a flat wall (the round-2 judges; 028's rump in shadow behind)
     g = np.minimum(np.gradient(A, PROF_S), 0.0)
     band -= RUMP_RIM * (1.0 - 1.0 / np.sqrt(1.0 + g[S] ** 2))
+    r0, r1, rk = RUMP_DARK
+    band -= rk * np.clip((PROF_S[S] - r0) / (r1 - r0), 0, 1) * np.clip(np.cos(T) + 0.4, 0, 1)
     return u.ravel(), v.ravel(), z.ravel(), band.ravel()
 
 
@@ -1378,9 +1409,15 @@ LIE_TOE = (40.0, GROUND - 3.4)  # the paw out under the chin, filling the throat
 # beside the belly, toes forward
 LIE_HOCK = (101.0, GROUND - 3.6)  # the heel on the ground under the haunch's front; the
 # knee found from it (folded up inside the flank), the long foot forward of it
-LIE_TUCK = (0.0, (40.0, 70.0, 98.0))  # round 9 (the round-8 judges, all three: a gap in the belly line): flat on the ground; round 8 lifted it
-LIE_FORE_BANDS = [(5.0, 4.6), (4.6, 3.2), (1.8, 0.8)]
-LIE_HIND_BANDS = [(5.0, 4.6), (4.6, 3.4), (0.8, 0.2), (0.2, 0.0)]
+# round 11 (the round-10 judges, all three: a notch under the jaw, the neck a thin strip
+# with the chin lifted off the ground; they want the throat filling down to the ground):
+# the neck's underside lowered onto the ground from the chest to the jaw
+LIE_TUCK = (-0.6, (-30.0, 6.0, 38.0))  # round 9 (the round-8 judges, all three: a gap in the belly line): flat on the ground; round 8 lifted it
+# round 11 (the round-10 judges, all three: dark rectangles under the body with no shape;
+# the lying photos: the paws and the long hind sole a darker grey-brown than the coat, not
+# black): the feet a darker brown, so the sole and the paw read by their shape
+LIE_FORE_BANDS = [(5.0, 4.6), (4.4, 3.4), (2.6, 1.8)]
+LIE_HIND_BANDS = [(5.0, 4.6), (4.6, 3.8), (2.6, 2.0), (2.0, 1.5)]
 LIE_HIND_RIM = 0.0
 
 
@@ -1402,7 +1439,11 @@ ROLL_BACKS = {False: [(3.2, 2.8), (2.4, 1.2), (0.6, 0.4)],
 # featureless wedges): the flop's legs slim where they leave the body, the elbow and the
 # knee no thicker than a forearm, so the bend at the knee and the hock and the foot read
 # round 10 (the round-9 judges: short thick stumps): slimmer still, the feet narrow
-ROLL_R = {False: [5.4, 3.6, 2.6, 2.9], True: [7.2, 4.6, 3.0, 2.8, 2.7]}
+# round 11 (the round-10 judges, all three: thin curved hooks like horns or a tail, the
+# forelegs flat flaps like wings; they want short thick legs with heavy joints and blunt
+# feet): nearly the standing legs' thickness, the upper bones a little slimmer where they
+# leave the body
+ROLL_R = {False: [7.5, 5.2, 3.6, 3.8], True: [10.5, 7.0, 4.4, 3.8, 3.4]}
 
 
 def sleg(p, hind, near, offs, front):
@@ -1424,7 +1465,7 @@ def sleg(p, hind, near, offs, front):
 # body rolls): on its back the head turns further with the body, the chin and throat
 # coming up, the box kept (the tipping frames keep their side view: rolled more, the eye
 # and the nostril turned out of sight)
-FLOP_HEAD_ROLL = 2.9
+FLOP_HEAD_ROLL = 3.04
 # round 9 (the round-8 judges, all three: on its back the head stays upright with the eye
 # along its top edge, a blob with no ears): turned 2.9 radians, most of the way over with
 # the body, the chin and the jaw up and the eye low by the ground
@@ -1432,7 +1473,10 @@ FLOP_HEAD_ROLL = 2.9
 # side view, the eye on top, while the body has rolled onto its side): the tipping head
 # turns with the body, the near cheek coming up and the jaw and the throat to the viewer
 # (tip, side, tip back; the body turns 0.85, 1.5 and 1.2)
-FLOP_TIP_HEAD = (0.65, 1.15, 0.9)
+# round 11 (the round-10 judges, all three: the turned head a rounded blob with no ear, eye
+# or muzzle): turned only as far as keeps the eye on the face and the ear's shadow (rolled
+# 0.3 or more the eye reaches the head's top edge and the ear lies along the crown)
+FLOP_TIP_HEAD = (0.2, 0.25, 0.2)
 
 
 def flop_legs(p, ff, fh, nf, nh):
@@ -1454,10 +1498,14 @@ def tip():
     # fore short and bent, the hind longer with a sharp hock and a long foot): the forearm
     # folded toward the head with the paw drooping at the wrist, the hind shank back to a
     # sharp hock and the long foot standing up from it
-    flop_legs(p, [(5, 11, -4), (-9, 18, -6), (-11, 15, -6)],
-              [(-6, 15, -4), (6, 22, -6), (2, 31, -6), (-2, 32, -6)],
-              [(5, 9, 14), (-9, 16, 16), (-11, 13, 16)],
-              [(-6, 14, 12), (6, 21, 13), (2, 30, 13), (-2, 31, 13)])
+    # round 11 (the round-10 judges, all three: a dark stub on top and a thin hook at the
+    # rump, a sausage with no limbs): four stout legs lifting off the ground in pairs, the
+    # forearms up with the paws bent forward at the wrist, the hind knees forward under the
+    # haunch so the shanks rise from the belly ahead of the rump, the long feet forward
+    flop_legs(p, [(11, 6, -4), (8, 13, -6), (3, 14, -6)],
+              [(-4, 4, -4), (0, 12, -6), (-7, 14, -6), (-10, 14, -6)],
+              [(6, 7, 12), (2, 14, 14), (-3, 14, 14)],
+              [(-12, 4, 10), (-8, 13, 12), (-15, 15, 12), (-18, 15, 12)])
     return p
 
 
@@ -1470,10 +1518,10 @@ def side():
     p.ground, p.sink, p.clamp = True, 1.0, True
     p.head_a, p.head_off, p.head_ground = HEAD_STAND_A, (6.0, -2.0), True
     p.head_roll = FLOP_TIP_HEAD[1]
-    flop_legs(p, [(5, 7, -4), (-9, 13, -6), (-11, 10, -6)],
-              [(-6, 9, -4), (6, 16, -6), (2, 25, -6), (-2, 26, -6)],
-              [(5, 5, 14), (-9, 11, 16), (-11, 8, 16)],
-              [(-6, 8, 12), (6, 15, 13), (2, 24, 13), (-2, 25, 13)])
+    flop_legs(p, [(13, 9, -4), (11, 18, -6), (5, 19, -6)],
+              [(-3, 6, -4), (1, 15, -6), (-7, 17, -6), (-10, 17, -6)],
+              [(6, 10, 12), (3, 19, 14), (-3, 20, 14)],
+              [(-12, 6, 10), (-8, 16, 12), (-16, 18, 12), (-19, 18, 12)])
     return p
 
 
@@ -1493,10 +1541,10 @@ def on_back(kick=False):
     p.head_off = (6.0, -2.0)
     p.head_ground = True
     if kick:
-        flop_legs(p, [(4, 10, -4), (-6, 18, -6), (-9, 17, -6)],
-                  [(-6, 10, -4), (4, 18, -6), (-2, 21, -6), (-5, 21, -6)],
-                  [(-2, 10, 6), (-12, 18, 8), (-15, 17, 8)],
-                  [(2, 10, 6), (10, 16, 8), (2, 22, 8), (-2, 23, 8)])
+        flop_legs(p, [(8, 9, -2), (8, 19, -4), (4, 21, -4)],
+                  [(-2, 6, -4), (-6, 16, -6), (-13, 17, -6), (-16, 17, -6)],
+                  [(-4, 10, 10), (-12, 17, 12), (-17, 17, 12)],
+                  [(-10, 8, 8), (2, 17, 8), (-4, 23, 8), (-7, 24, 8)])
     else:
         # round 8 (the round-7 judges, all three: stubs at odd slants): the legs stand up
         # higher off the belly, so the bent forearm and shank show over it
@@ -1504,10 +1552,16 @@ def on_back(kick=False):
         # like antlers): the forelegs short, the forearm toward the head and the paw
         # drooping at the wrist; the hind legs longer, the shank back to a sharp hock and
         # the long foot standing up from it, soles up
-        flop_legs(p, [(4, 10, -2), (-10, 18, -4), (-12, 15, -4)],
-                  [(-5, 12, -4), (2, 22, -6), (-2, 31, -6), (-6, 32, -6)],
-                  [(2, 10, 10), (-12, 17, 12), (-15, 14, 12)],
-                  [(-3, 12, 8), (4, 22, 8), (0, 31, 8), (-4, 32, 8)])
+        # round 11 (the round-10 judges, all three: the forelegs flat flaps spread like
+        # wings, the hind leg one long curved hook like a tail; they want the legs pointing
+        # up in pairs, short and stout, with blunt feet): the four legs stand up off the
+        # belly in two pairs, the far leg of each pair a little behind the near one; the
+        # forearms up with the paws bent forward, the hind knees forward under the haunch,
+        # the shanks up and the long feet forward, soles up
+        flop_legs(p, [(9, 10, -2), (7, 19, -4), (1, 20, -4)],
+                  [(3, 6, -4), (7, 16, -6), (-1, 18, -6), (-4, 18, -6)],
+                  [(0, 10, 10), (-2, 19, 12), (-8, 20, 12)],
+                  [(-12, 6, 8), (-8, 16, 8), (-16, 18, 8), (-19, 18, 8)])
     return p
 
 
@@ -1518,10 +1572,10 @@ def tip_back():
     p.ground, p.sink, p.clamp = True, 1.0, True
     p.head_a, p.head_off, p.head_ground = HEAD_STAND_A, (5.5, -1.5), True
     p.head_roll = FLOP_TIP_HEAD[2]
-    flop_legs(p, [(5, 6, -4), (-9, 11, -6), (-11, 8, -6)],
-              [(-6, 8, -4), (6, 14, -6), (2, 22, -6), (-2, 23, -6)],
-              [(5, 4, 14), (-9, 9, 16), (-11, 6, 16)],
-              [(-6, 6, 12), (6, 12, 13), (2, 20, 13), (-2, 21, 13)])
+    flop_legs(p, [(13, 7, -4), (10, 14, -6), (5, 15, -6)],
+              [(-3, 5, -4), (1, 13, -6), (-6, 15, -6), (-9, 15, -6)],
+              [(6, 8, 12), (3, 15, 14), (-2, 15, 14)],
+              [(-12, 5, 10), (-8, 14, 12), (-15, 16, 12), (-18, 16, 12)])
     return p
 
 
@@ -1664,7 +1718,10 @@ def blend(name, key, a, b, f, front=None, rear=None, head=None):
     rr = f if rear is None else rear
     p = Pose(name, key)
     lerp1 = lambda x, y, t: x + (y - x) * t  # noqa: E731
-    p.alpha = lerp1(alpha_of(pa), alpha_of(pb), f)
+    # round 11 (the round-10 judges, all three: lying down, the rear half bent into a hook
+    # curling to the ground; they want a stiff deep barrel whose rump lowers as the hind
+    # legs fold under it): the back's curve follows the chest, so the body only tips
+    p.alpha = lerp1(alpha_of(pa), alpha_of(pb), f if rear is None else fr)
     p.len_k = lerp1(pa.len_k, pb.len_k, f)
     p.depth_k = lerp1(pa.depth_k, pb.depth_k, f)
     # the belly's lift graded from one end's to the other's (round 7: both the lying and
@@ -1687,6 +1744,8 @@ def blend(name, key, a, b, f, front=None, rear=None, head=None):
         # between a standing and a folded leg cuts the arc, and the leg would shrink to a
         # stub half way (the round-2 judges: the hind legs vanish lying down)
         pts = [tuple(lerp1(x, y, k) for x, y in zip(qa, qb)) for qa, qb in zip(la.pts, lb.pts)]
+        if pa.roll == 0.0 and pb.roll == 0.0:
+            pts = planted(pa, pb, p, la, lb, k, pts)
         leg = Leg(la.hind, la.near, true_bones(la.hind, pts),
                   furred=(lb if k >= 0.5 else la).furred)
         # the bands and the thigh's outline graded from one end's to the other's
@@ -1696,6 +1755,37 @@ def blend(name, key, a, b, f, front=None, rear=None, head=None):
         p.legs.append(leg)
     p.clamp = True
     return p
+
+
+def planted(pa, pb, p, la, lb, k, pts):
+    """A leg between two upright poses with its wrist or hock and the foot moved in a
+    straight line on the ground plane (world), not with the tipping body, so a foot on the
+    ground at both ends stays on it and a folding hind leg shows under the lowering rump
+    (round 11, the round-10 judges); the shoulder or the hip rides on the body, the elbow or
+    the knee found between them for the standing bones' lengths."""
+    s = HIND_S if la.hind else FORE_S
+    wa, wb = to_world(pa, s, la.pts), to_world(pb, s, lb.pts)
+    w = [tuple(x + (y - x) * k for x, y in zip(qa, qb)) for qa, qb in zip(wa, wb)]
+    ((tu, tv, _),) = to_world(p, s, [pts[0]])
+    bones = stand_bones(la.hind)
+    dl = [q[2] for q in pts]
+    # the bones' lengths on the picture plane (their depth runs toward the viewer)
+    l1 = math.sqrt(max(bones[0] ** 2 - (dl[1] - dl[0]) ** 2, 1.0))
+    l2 = math.sqrt(max(bones[1] ** 2 - (dl[2] - dl[1]) ** 2, 1.0))
+    low = (w[2][0], w[2][1])
+    d = math.dist((tu, tv), low)
+    if d > l1 + l2 - 0.05:
+        # out of reach: the wrist or the hock on the leg's full length toward it
+        q = (l1 + l2 - 0.05) / d
+        nu, nv = tu + (low[0] - tu) * q, tv + (low[1] - tv) * q
+        du, dv = nu - low[0], nv - low[1]
+        w = w[:2] + [(x + du, y + dv, z) for x, y, z in w[2:]]
+        low = (nu, nv)
+    mid = ik((tu, tv), low, l1, l2, +1 if la.hind else -1)
+    out = [pts[0]]
+    for i, (u, v) in enumerate([mid] + [(x, y) for x, y, _ in w[2:]], start=1):
+        out.append((*from_world(p, s, (u, v)), dl[i]))
+    return out
 
 
 # lying down, (rump, chest, head) fractions at the quarter steps: the rump goes down first,
@@ -1746,7 +1836,7 @@ def roll_strip():
 
 # ------------------------------------------------------------------ preview (as the pet draws it)
 
-BROWN, LIGHT, DARK = (0x84, 0x58, 0x3E), (0xB6, 0xA2, 0x8A), (0x2C, 0x22, 0x1C)
+BROWN, LIGHT, DARK = (0x7A, 0x4C, 0x33), (0xC8, 0x80, 0x5A), (0x2C, 0x22, 0x1C)
 NIGHT = (0x10, 0x10, 0x18)
 BG = (0x10, 0x12, 0x18)
 
@@ -1766,7 +1856,7 @@ def dull(c, k):
 
 
 BACK_DULL = 0.3  # the back's tones this much greyer than the flank (round 8)
-LEG_DARK = 0.7  # the legs' near-black: this far from the shadow tone to the dark (round 8)
+LEG_DARK = 0.8  # round 11: 0.8; the legs' near-black: this far from the shadow tone to the dark (round 8)
 
 
 def tones(coat=BROWN, light=LIGHT, dark=DARK):

@@ -1416,8 +1416,9 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     // sprite, fur of band 0 (the legs, the mouth line) takes this sixth tone (round 6: no
     // darker than this, or a leg sinks into the dark pane and reads as a thin stick; round
     // 8: the round-7 judges, all three, saw legs nearly the body's colour, so near-black,
-    // the legs drawn thicker to hold their shape)
-    let leg_c = lerp(tone[0], lerp(v.dark, night, 0.5), 0.7);
+    // the legs drawn thicker to hold their shape; round 11, the round-10 judges, all three:
+    // the lower legs only a little darker than the body, 028's hind leg near-black: 0.8)
+    let leg_c = lerp(tone[0], lerp(v.dark, night, 0.5), 0.8);
     let speck = v.speck.map(|sp| {
         if sc.ascii || is_block(sp) {
             sp

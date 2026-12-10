@@ -55,8 +55,11 @@ pub struct Variant {
 // lower legs stand out sharply from the lighter body; round 10 (the round-9 judges, all
 // three: a dull greyish tan; they want the standing photo's warm reddish-brown): 028's
 // flank brown, less saturated than round 8's
-const BROWN: Rgb = (0x84, 0x58, 0x3E);
-const LIGHT: Rgb = (0xB6, 0xA2, 0x8A);
+// round 11 (the round-10 judges, every animation: one flat shade from head to rump; the
+// standing photo: a dark back, a bright red flank, a near-black belly): a deeper red-brown
+// and a warm red light tone, so the lit flank shows 028's red over the darker back
+const BROWN: Rgb = (0x7A, 0x4C, 0x33);
+const LIGHT: Rgb = (0xC8, 0x80, 0x5A);
 const DARK: Rgb = (0x2C, 0x22, 0x1C);
 
 const fn v(name: &'static str, extra: Extra) -> Variant {
