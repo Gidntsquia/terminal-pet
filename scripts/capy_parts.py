@@ -1770,10 +1770,16 @@ def seated():
 # down into the water sooner behind it; round 8 (the round-7 judges, all three: the back
 # drops steeply into the water right behind the head): a long low slope about a head long
 # behind the ear before it meets the water (the swimming photo)
-SOAK_KNOTS = [(0.0, 0.10), (16.0, 0.45), (36.0, 0.9), (BARREL_LEN, 1.3)]
-SOAK_BACK = 19.0  # pixels of the back's highest point (the neck) above the water
-SOAK_HEAD_A = HEAD_STAND_A - 0.08  # round 9 (the round-8 judges: a mound bulging down at the front): nearly level  # the head's top line level, the crown a little higher
-SOAK_NOSE = 10.0  # round 9 (the round-8 judges: the whole head out, the chin and cheek too): 10; the nostril this many pixels above the water (the swimming photo): the
+# round 13 (the round-11 judges, all three: the floating head twice the standing one's
+# length, the eye and the ear crowded into its front third, the top flat and highest at the
+# ear, then a long slope): the head tilted nose-up so its top rises from the nose to the ear
+# and falls away behind it, the back starting under the crown and bent sooner, so it meets
+# the water about 0.9 of the nose-to-ear length behind the ear (the swimming photo: 0.86;
+# round 12: 1.5), and the nostril lower (the photo: about 6.5 px above the water)
+SOAK_KNOTS = [(0.0, 0.3), (16.0, 0.7), (36.0, 1.05), (BARREL_LEN, 1.3)]
+SOAK_BACK = 15.0  # pixels of the back's highest point (the neck) above the water
+SOAK_HEAD_A = HEAD_STAND_A - 0.2  # round 13: nose-up (round 9: -0.08, nearly level)
+SOAK_NOSE = 8.0  # round 13: 8; round 9 (the round-8 judges: the whole head out, the chin and cheek too): 10; the nostril this many pixels above the water (the swimming photo): the
 # water across the muzzle under the nostril, the chin, the jaw and the cheek under it, the top
 # half of the head (the nostril, the eye, the ears) out (round 5, the round-4 judges)
 
