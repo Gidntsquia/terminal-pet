@@ -52,8 +52,10 @@ pub struct Variant {
 // saturated red-brown with legs only a little darker; the photos run from reddish brown to
 // a sandy grey-tan, muted): a muted grey-brown, its back a grey-brown saddle, its light
 // tone a pale sandy grey (the cheeks, the belly), its dark a near-black grey-brown so the
-// lower legs stand out sharply from the lighter body
-const BROWN: Rgb = (0x8C, 0x68, 0x4C);
+// lower legs stand out sharply from the lighter body; round 10 (the round-9 judges, all
+// three: a dull greyish tan; they want the standing photo's warm reddish-brown): 028's
+// flank brown, less saturated than round 8's
+const BROWN: Rgb = (0x84, 0x58, 0x3E);
 const LIGHT: Rgb = (0xB6, 0xA2, 0x8A);
 const DARK: Rgb = (0x2C, 0x22, 0x1C);
 
