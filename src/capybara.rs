@@ -46,7 +46,7 @@ pub struct Variant {
 // sampled from photo 028 at the pet's size: a muted red-brown flank, a paler grey-brown
 // crown and muzzle (the light tone), red-brown shadows on the back, the lower flank and the
 // belly, near-black legs
-const BROWN: Rgb = (0x7C, 0x4E, 0x3B);
+const BROWN: Rgb = (0x76, 0x44, 0x2C);
 const LIGHT: Rgb = (0xA8, 0x94, 0x80);
 const DARK: Rgb = (0x2A, 0x18, 0x10);
 
