@@ -427,6 +427,12 @@ const WADE_NECK: i32 = 16;
 /// Template pixels the settling rump ends deeper than the chest, all the way down: the
 /// walking back's rise to the hips turned into the swimming back's slope into the water.
 const WADE_TILT: f32 = 60.0;
+/// Walking in, what is over the water is this share of the way down to soaking: the legs
+/// under the water line and the belly at it.
+const WADE_DIP: f32 = 0.45;
+/// The share of the body's length over the pool's rim in which a column goes down to
+/// `WADE_DIP` (a short ramp left a step in the back at the rim, the round-2 judges).
+const WADE_RAMP: f32 = 0.5;
 /// The share of the wade spent walking from the pool's edge into its shallows; the rest
 /// settles down into the water where it stands (or, wading out, rises out of it).
 pub const WADE_IN: f32 = 0.4;
@@ -690,9 +696,10 @@ impl HeadP {
         (u, HEAD_AXIS_V + (v - HEAD_AXIS_V) * c - z * s)
     }
 
-    /// The ears show: not while the head lies on its side, ears away from the viewer.
+    /// The ear's shadow shows only on an upright head: rolled with the body in the flop the
+    /// ear lies along the crown, and a dark cell there reads as a second eye.
     fn ears_show(&self) -> bool {
-        self.roll.sin().abs() < 0.8
+        self.roll.abs() < 0.3
     }
 
     /// Frame point of head pixel (u, v).
@@ -1257,6 +1264,34 @@ fn top_in(sc: &Canvas, x: i32, from: i32, to: i32) -> Option<i32> {
         .find(|&y| sc.cells[y as usize * sc.w + x as usize].fg.is_some())
 }
 
+/// Sextant pixel (px, py) (two per cell across, three down) is fur.
+fn fur_px(sc: &Canvas, px: i32, py: i32) -> bool {
+    let (x, y) = (px.div_euclid(2), py.div_euclid(3));
+    if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
+        return false;
+    }
+    let c = &sc.cells[y as usize * sc.w + x as usize];
+    let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
+    c.fg.is_some() && sextant_bits(c.ch).is_some_and(|b| b & bit != 0)
+}
+
+/// Sextant pixel (px, py) left out of its fur cell (the last pixel of a cell stays: a blank
+/// cell inside the fur reads as a hole).
+fn cut_px(sc: &mut Canvas, px: i32, py: i32) {
+    let (x, y) = (px.div_euclid(2), py.div_euclid(3));
+    if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
+        return;
+    }
+    let i = y as usize * sc.w + x as usize;
+    let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
+    if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
+        let left = fur & !bit;
+        if left != 0 {
+            sc.cells[i].ch = sextant(left);
+        }
+    }
+}
+
 /// Recolour body cell (x, y), keeping its glyph so the outline stays as traced; a cell
 /// outside the body gets `full`.
 fn put_feature(sc: &mut Canvas, x: i32, y: i32, full: char, col: Rgb) {
@@ -1374,32 +1409,69 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
             sc.put(x, y, ch, col);
         }
     }
-    // grazing: a green sprig at the lowered snout
+    // grazing: a green sprig on the ground under the lowered snout, never below the feet
     if p.head_down > 0.5 {
         let (x, y) = sp.head_xy(-1, JAW);
-        sc.put(x, y, g(sc, '\u{2584}', ','), GRASS);
+        sc.put(x, y.min(feet_row(w, h)), g(sc, '\u{2584}', ','), GRASS);
     }
     // nostril (it twitches after a boop), at the top front of the snout
     let wig = p.nose > 0.0 && ((body.t * 18.0) as i32) % 2 == 0;
     let (nu, nv) = nostril_at(&sp);
-    let (nx, ny) = sp.head_xy(nu, nv + if wig { 3 } else { 0 });
+    let nv = nv + if wig { 3 } else { 0 };
+    let (nx, ny) = sp.head_xy(nu, nv);
     let in_pane = nx >= 0 && ny >= 0 && nx < sc.w as i32 && ny < sc.h as i32;
-    if !sc.ascii && blocks() == Blocks::Sextant && in_pane {
-        // standing, the nostril is a small notch of night in the fur: the cell's top
-        // sextant row, not a whole dark cell that reads as an eye
-        // soaking, only its front corner: a whole top row would read as a second eye
-        let hole = if p.sink > 0.5 {
-            if sp.f < 0 { 1 } else { 2 }
+    if !sp.ears_show() {
+        // a head rolled with the body in the flop turns its nostrils toward the ground; a
+        // second dark mark on its side reads as a second eye
+    } else if !sc.ascii && blocks() == Blocks::Sextant && in_pane {
+        // the nostril is a small notch of night in the fur, two sextant pixels wide and one
+        // high, where it falls at sextant resolution, so it stays high on the blunt front
+        // however the head lines up with the cells; it never cuts the snout's top edge.
+        // Soaking, only its front pixel: a whole slit would read as a second eye
+        let (fx, fy) = sp.head_xyf(nu, nv);
+        let mut px0 = (fx * 2.0 - 1.0).round() as i32;
+        let mut py = (fy * 3.0 - 0.5).round() as i32;
+        // inside the fur, not on its edge: the first spot (down, then back from the nose,
+        // 2 pixels at most each way) with fur above the notch and in front of it, so the
+        // notch reads as a nostril and not as a ragged outline
+        let back = if sp.f < 0 { 1 } else { -1 };
+        let front = |x: i32| if back > 0 { x - 1 } else { x + 2 };
+        'spot: for dy in 0..3 {
+            for dx in 0..3 {
+                let (x, y) = (px0 + back * dx, py + dy);
+                if (x..x + 2).all(|px| fur_px(sc, px, y) && fur_px(sc, px, y - 1))
+                    && fur_px(sc, front(x), y)
+                {
+                    (px0, py) = (x, y);
+                    break 'spot;
+                }
+            }
+        }
+        let pxs: Vec<i32> = if p.sink > 0.5 {
+            vec![if sp.f < 0 { px0 } else { px0 + 1 }]
         } else {
-            1 | 2
+            vec![px0, px0 + 1]
         };
-        let i = ny as usize * sc.w + nx as usize;
-        if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
-            // a sliver of fur the notch would cut away entirely stays as it is: a blank cell
-            // in the snout reads as a hole, not a nostril
-            let left = fur & !hole;
-            if left != 0 {
-                sc.cells[i].ch = sextant(left);
+        for _ in 0..2 {
+            if pxs.iter().all(|&px| fur_px(sc, px, py - 1)) {
+                break;
+            }
+            py += 1;
+        }
+        for px in pxs {
+            let (x, y) = (px.div_euclid(2), py.div_euclid(3));
+            if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
+                continue;
+            }
+            let i = y as usize * sc.w + x as usize;
+            let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
+            if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
+                // a sliver of fur the notch would cut away entirely stays as it is: a blank
+                // cell in the snout reads as a hole, not a nostril
+                let left = fur & !bit;
+                if left != 0 {
+                    sc.cells[i].ch = sextant(left);
+                }
             }
         }
     } else {
@@ -1424,8 +1496,15 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
         && sp.ears_show()
     {
         // (soaking, the ear is the nub on the crown: a dark cell beside the eye's would
-        // read as a second bar)
-        put_feature(sc, ex, ey, '\u{2588}', dark_c);
+        // read as a second bar). In sextant cells the ear keeps its rounded shape, only
+        // darker inside: a whole dark block reads as a post
+        let i = ey as usize * sc.w + ex as usize;
+        match sc.cells[i].fg {
+            Some(fur) if !sc.ascii && blocks() == Blocks::Sextant => {
+                sc.cells[i].fg = Some(lerp(fur, dark_c, 0.55));
+            }
+            _ => put_feature(sc, ex, ey, '\u{2588}', dark_c),
+        }
     }
     // the eye: one tall dark cell (wider on a huge capybara, with a light glint); shut (a dark lid
     // line) for a blink, a nap, a scratch, a yawn and in the hot water
@@ -1447,23 +1526,22 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     if !closed && !sc.ascii && blocks() == Blocks::Sextant {
         // the open eye is a slit 3 sextant pixels wide by 1 high (3s by s on a capybara s
         // times as big), centred where the eye pixel falls at sextant resolution so it rides
-        // with the head between cells; it moves down (2 pixels at most) until fur shows
-        // above it all along, so a brow stays over it and it never cuts the crown's edge
+        // with the head between cells; it moves down (3 pixels at most) until it lies in fur
+        // with fur above it all along, so a brow stays over it and it never cuts the crown's
+        // edge
         let (fx, fy) = sp.head_xyf(eye_at(&sp).0, eye_at(&sp).1);
         let (sw, sh) = (3 * size, size);
         let px0 = (fx * 2.0 - sw as f32 / 2.0).round() as i32;
         let mut py0 = (fy * 3.0 - sh as f32 / 2.0).round() as i32;
-        let fur_px = |sc: &Canvas, px: i32, py: i32| {
-            let (x, y) = (px.div_euclid(2), py.div_euclid(3));
-            if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
-                return false;
-            }
-            let c = &sc.cells[y as usize * sc.w + x as usize];
-            let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
-            c.fg.is_some() && sextant_bits(c.ch).is_some_and(|b| b & bit != 0)
+        // (on a small head whose crown edge runs through the eye's cell row, that is the
+        // next row down: the cell over the eye has to be fur too)
+        let furry = |px: i32, py: i32| {
+            fur_px(sc, px, py - 1)
+                && fur_px(sc, px, py)
+                && (0..2).any(|k| fur_px(sc, px.div_euclid(2) * 2 + k, py.div_euclid(3) * 3 - 1))
         };
-        for _ in 0..2 {
-            if (px0..px0 + sw).all(|px| fur_px(sc, px, py0 - 1)) {
+        for _ in 0..3 {
+            if (px0..px0 + sw).all(|px| furry(px, py0)) {
                 break;
             }
             py0 += 1;
@@ -1500,16 +1578,39 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
                 };
             } else {
                 sc.cells[i].ch = sextant(left);
+                if sc.cells[i].bg.is_some() {
+                    // over the pool the cut would show the water: the eye stays dark
+                    sc.cells[i].bg = Some(EYE);
+                }
             }
         }
     } else if closed && !sc.ascii && blocks() == Blocks::Sextant {
-        // standing, lying or soaking, a shut eye is a thin lid line across the cell (its
-        // middle sextant row), not a tall dark cell that reads as a bar
-        let in_pane = ex >= 0 && ey >= 0 && ex < sc.w as i32 && ey < sc.h as i32;
-        if in_pane {
-            let i = ey as usize * sc.w + ex as usize;
+        // standing, lying or soaking, a shut eye is the lid's line curving down across the
+        // eye (4 sextant pixels wide, the middle two a pixel lower), not the open eye's
+        // straight slit; it moves down (2 pixels at most) until fur shows above it all along
+        let (fx, fy) = sp.head_xyf(eye_at(&sp).0, eye_at(&sp).1);
+        let px0 = (fx * 2.0 - 2.0).round() as i32;
+        let mut py0 = (fy * 3.0 - 1.0).round() as i32;
+        let arc = [(0, 0), (1, 1), (2, 1), (3, 0)];
+        for _ in 0..2 {
+            if arc
+                .iter()
+                .all(|&(dx, dy)| fur_px(sc, px0 + dx, py0 + dy - 1))
+            {
+                break;
+            }
+            py0 += 1;
+        }
+        for (dx, dy) in arc {
+            let (px, py) = (px0 + dx, py0 + dy);
+            let (x, y) = (px.div_euclid(2), py.div_euclid(3));
+            if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
+                continue;
+            }
+            let i = y as usize * sc.w + x as usize;
+            let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
             if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
-                let left = fur & !(4 | 8);
+                let left = fur & !bit;
                 sc.cells[i].ch = if left == 0 { ' ' } else { sextant(left) };
             }
         }
@@ -1529,7 +1630,23 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
             }
         }
     }
-    if sp.open {
+    if sp.open && !sc.ascii && blocks() == Blocks::Sextant {
+        // the open mouth is a wedge of night cut in from the front of the muzzle along the
+        // mouth line, two pixels high at the lips and one back at its corner: a dark block
+        // inside the fur reads as a bar on the snout, not a mouth
+        let (cx, cy) = sp.head_xyf(MOUTH_AT.0, MOUTH_AT.1);
+        let (lx, ly) = sp.head_xyf(MOUTH_AT.0 - 9, MOUTH_AT.1);
+        let (cx, cy, lx, ly) = (cx * 2.0, cy * 3.0, lx * 2.0, ly * 3.0);
+        let n = ((lx - cx).abs().max((ly - cy).abs()).ceil() as i32).max(1);
+        for k in 0..=n {
+            let t = k as f32 / n as f32;
+            let px = (cx + (lx - cx) * t).floor() as i32;
+            let py = (cy + (ly - cy) * t).floor() as i32;
+            for dy in 0..1 + i32::from(t > 0.5) {
+                cut_px(sc, px, py + dy);
+            }
+        }
+    } else if sp.open {
         let (mx, my) = sp.head_xy(MOUTH_AT.0, MOUTH_AT.1);
         put_feature(sc, mx, my, g(sc, '\u{2588}', 'o'), shade(NOSE, 0.1));
     }
@@ -1759,13 +1876,15 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     } else {
         [(-1, -1); 2]
     };
-    // wading: it walks into the pool's shallows (the feet under the water line), then
-    // settles down where it stands until only a thin strip of back is above the water, as
-    // the swimming one's (`SOAK_BACK`), the rump going lower than the chest (the swimming
-    // back's slope into the water). The head stops with its nostril a row above the water
-    // and the neck stretches down after the body.
+    // wading: it walks into the pool, what is over the water going down the pool's sloping
+    // floor as it goes (`WADE_DIP`: the legs under the water line, the belly at it, so it
+    // never stands on top of the water), then settles down where it stands until only a
+    // thin strip of back is above the water, as the swimming one's (`SOAK_BACK`), the rump
+    // going lower than the chest (the swimming back's slope into the water). The head
+    // stops with its nostril a row above the water and the neck stretches down after the
+    // body.
     if let Some(pl) = pool
-        && sink > WADE_IN
+        && sink > 0.0
         && sink < 1.0
         && sp.rig.is_some()
     {
@@ -1776,6 +1895,13 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
         if let (Some(&x0), Some(&x1)) = (cols.first(), cols.last()) {
             let k = ((sink - WADE_IN) / (1.0 - WADE_IN)).clamp(0.0, 1.0);
             let k = 1.0 - (1.0 - k) * (1.0 - k);
+            // how far a column is in over the water: 0 on the bank, 1 a share of the body's
+            // length in, so the back tilts down the pool's floor with no step
+            let ramp = (WADE_RAMP * (x1 - x0 + 1) as f32).max(1.0);
+            let wet = |x: f32| {
+                let d = (x - pl.x0 as f32 + 0.5).min(pl.x1 as f32 + 0.5 - x);
+                (d / ramp).clamp(0.0, 1.0)
+            };
             let line = soak_line(&pl) as f32;
             // the back of the head, the end of the neck (head pixels past the skull) and
             // the rump's end
@@ -1796,7 +1922,7 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                 .map(|x| tops[x as usize].unwrap_or(sc.h) as f32 + tilt * slope(x))
                 .fold(f32::MAX, f32::min);
             let deep = (line - back - high).max(0.0);
-            let sunk = |x: f32| k * (deep + tilt * slope(x));
+            let sunk = |x: f32| (WADE_DIP * deep * wet(x)).max(k * (deep + tilt * slope(x)));
             // the head goes no lower than its nostril a row above the water
             let nose = sp.head_xyf(nostril_at(&sp).0, nostril_at(&sp).1).1;
             let lid = (line - 1.0 - nose.floor()).max(0.0);

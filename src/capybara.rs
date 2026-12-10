@@ -43,12 +43,13 @@ pub struct Variant {
     pub extra: Extra,
 }
 
-// sampled from photo 028 at the pet's size: a muted red-brown flank, a paler grey-brown
-// crown and muzzle (the light tone), red-brown shadows on the back, the lower flank and the
-// belly, near-black legs
-const BROWN: Rgb = (0x76, 0x44, 0x2C);
+// between the three photos (028 wet and red, the lying and swimming ones dry and grizzled):
+// a grey-brown coat, its light tone a grey-pink tan (the cheeks and the muzzle), its dark
+// a greyish brown-black (the band along the back, the crown, the shadowed belly), the legs
+// near-black
+const BROWN: Rgb = (0x7C, 0x56, 0x3B);
 const LIGHT: Rgb = (0xA8, 0x94, 0x80);
-const DARK: Rgb = (0x2A, 0x18, 0x10);
+const DARK: Rgb = (0x2C, 0x20, 0x18);
 
 const fn v(name: &'static str, extra: Extra) -> Variant {
     Variant {
@@ -2637,11 +2638,21 @@ mod tests {
                             "{w}x{h} {name} flip {flip}: {what} at {x}, body {l}..{r}"
                         );
                     }
-                    // standing (sextants), the nostril is a notch cut in the fur's top row
+                    // standing (sextants), the nostril is a notch cut in the fur: two side
+                    // by side sextant pixels left out of fur cells (the pair may straddle
+                    // two cells), inside the fur at most a cell back from or below where
+                    // the nostril falls, off the snout's ragged edge
                     let (nx, ny) = art::head_marks(&sp)[1];
-                    let notch =
-                        art::sextant_bits(cv.cells[ny as usize * w as usize + nx as usize].ch)
-                            .is_some_and(|b| b & 3 == 0 && b != 0);
+                    let fur = |px: i32, py: i32| {
+                        let i = py.div_euclid(3) as usize * w as usize + px.div_euclid(2) as usize;
+                        art::sextant_bits(cv.cells[i].ch)
+                            .filter(|&b| b != 0)
+                            .map(|b| b & (1 << (py.rem_euclid(3) * 2 + px.rem_euclid(2))) != 0)
+                    };
+                    let notch = (2 * nx - 2..2 * nx + 4).any(|px| {
+                        (3 * ny..3 * ny + 6)
+                            .any(|py| fur(px, py) == Some(false) && fur(px + 1, py) == Some(false))
+                    });
                     assert!(
                         notch || cv.cells.iter().any(|c| c.fg == Some(art::NOSE)),
                         "{w}x{h} {name} flip {flip}: no nostril"
