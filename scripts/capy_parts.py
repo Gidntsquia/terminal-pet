@@ -135,13 +135,16 @@ EAR_N = 2.0  # the ear's superellipse power: a round leaf
 # Home (the seated frame) is the head turned back up by HEAD_STAND_A about its pivot; round
 # 5 (the round-4 judges: the seated head level, the nose straight forward) turns it a further
 # 0.2 nose-down instead, so the sitting head looks down past its chest like photo 028's.
+# Round 8 (the round-7 judges, all three: the seated head short, rounded and set high; they
+# want a long flat-topped block held level): turned 0.15 nose-up from the trace, its top
+# line level as in the sitting photo (Commons "Capybara Sitting Sideways").
 # Every pose's head_a is relative to it (HEAD_STAND_A + the turn from the traced head).
-HEAD_STAND_A = -0.20
+HEAD_STAND_A = 0.15
 HEAD_STAND_AT = _k(PIVOT_028)  # the pivot (back of the skull at mid-depth), world, standing
 # standing and walking, the head turned this much further nose-down than traced (round 8:
 # the round-7 judges, all three: the nose straight forward; they want the muzzle below the
 # eye line, as in 028 and Plate 746)
-HEAD_WALK_A = HEAD_STAND_A + 0.10
+HEAD_WALK_A = HEAD_STAND_A + 0.20
 
 
 def _home(pt):
@@ -217,13 +220,16 @@ BARREL_TOP = [
 # high line): 028's throat, a little above the jaw behind its angle and running down in a
 # diagonal to the brisket in front of the forelegs; the belly sagging lowest mid-body.
 BARREL_BOT = [
-    (28, 44), (28.6, 50), (29.6, 55.2), (31.5, 59.6), (34.5, 60.4), (37.5, 61.4),
-    (40.5, 63.0), (43.0, 65.4), (46.0, 67.4), (50.0, 68.7), (56, 69.0), (64, 70.4),
-    (72, 71.3), (80, 71.6), (88, 71.2), (95, 70.0), (101, 68.4), (106, 66.3), (110.5, 64.3),
-    (115, 62.1), (119.5, 59.3), (123.5, 56.3), (126.5, 54.0), (127.6, 52.6),
+    (28, 44), (28.6, 50), (29.6, 55.4), (31.2, 59.8), (33.5, 62.6), (36.5, 64.6),
+    (40.0, 66.0), (44.0, 67.0), (48.0, 67.4), (54, 67.5), (62, 67.6),
+    (70, 67.8), (78, 67.9), (86, 67.6), (93, 66.8), (99, 65.6), (104.5, 64.2), (109.5, 62.6),
+    (114.5, 60.8), (119.5, 58.6), (123.5, 56.0), (126.5, 54.0), (127.6, 52.6),
 ]  # round 6: the belly sags 3-4 px lower mid-body (the round-5 judges: a flat, high belly);
-# round 8 (the round-7 judges: the legs a quarter of the height, the belly rising toward
-# the hind legs): the middle 2 px higher, hanging level and low back to the hind leg
+# round 8 (the round-7 judges, all three: the legs a quarter of the height with the belly
+# hanging low between them, the forelegs a third of the way back behind a long empty
+# throat): the belly level about 4 px higher, so the legs are about a third of the height
+# (028: 36%), and the throat running down in one diagonal from the jaw into a deep chest
+# right over the forelegs
 WIDE = 0.9  # half-width over half-depth of a cross-section
 
 
@@ -433,8 +439,8 @@ FORE_R = [9.0, 6.8, 4.0, 4.2]
 HIND_R = [13.0, 7.8, 4.4, 4.0, 4.2]
 FORE_LEN = (19.0, 18.0)  # upper arm, forearm
 HIND_LEN = (18.5, 20.0)  # thigh, shank
-SHOULDER = (46.0, 55.0)  # standing, world: in the chest, behind the throat (round 8: the
-# round-7 judges, two of three: the forelegs a third of the way back; 028 and Plate 746 put
+SHOULDER = (41.0, 55.0)  # standing, world: in the chest, behind the throat (round 8: the
+# round-7 judges, all three: the forelegs a third of the way back; 028 and Plate 746 put
 # them just behind the head, under the chest)
 HIP = (113.5, 51.5)  # in front of the rump's round end, which bulges behind the hind legs (028)
 FORE_S = SHOULDER[0] - BARREL_U0  # the stations they hang from
@@ -449,8 +455,8 @@ THIGH_DL = 19.0  # the near thigh's hip, out at the body's side so it shows on t
 # from the shoulders (028, Plate 746: a thick neck sloping down, the head below the back;
 # the round-2 judges: no neck, the head stuck straight out at the back's height); the slope
 # runs from just behind the head to NECK_SLOPE_TO along the spine
-HEAD_DROP = 2.0  # round 8 (the round-7 judges, all three: the head held high, level with
-# the shoulders): 2 px lower, the neck's top sloping down to it; round 6: 0
+HEAD_DROP = 4.5  # round 8 (the round-7 judges, all three: the head held high, level with
+# the shoulders): 4.5 px lower, the neck's top sloping down to it; round 6: 0
 NECK_SLOPE_TO = 30.0
 
 
@@ -1153,7 +1159,13 @@ def fore_bow(p, near, reach):
     wrist = (sh[0] - reach, GROUND - 3.2)
     elbow = ik(sh, wrist, *FORE_LEN, -1)
     toe = (wrist[0] - FORE_TOE, GROUND - 2.8)
-    return leg_world(p, False, near, [sh, elbow, wrist, toe])
+    leg = leg_world(p, False, near, [sh, elbow, wrist, toe])
+    # round 8 (the round-7 judges, all three: the foreleg a dark wedge with no elbow or
+    # wrist): the forearm lying forward in a lighter brown than the paw, so the bent elbow
+    # and the dark paw read
+    leg.band_list = ([(4.6, 3.6), (3.0, 1.4), (0.6, 0.0)] if near
+                     else [(2.6, 2.0), (1.6, 0.8), (0.4, 0.0)])
+    return leg
 
 
 def stretch(k):
@@ -1186,8 +1198,10 @@ def stretch(k):
     # the head pushed forward and a little up (round 5: the round-4 judges); round 6: less
     # far, so the back of the skull stays on the neck's full depth (a pushed head left a
     # pinched neck behind it)
-    p.head_a = HEAD_STAND_A + (0.0, -0.08, -0.18)[k]
-    p.head_off = ((0.0, -4.0, -7.0)[k], (0.0, -2.0, -4.0)[k])
+    # round 8 (the round-7 judges, all three: the head stays high and level): the head
+    # lower and forward, held nose-down like walking
+    p.head_a = HEAD_WALK_A + (0.0, 0.04, 0.08)[k]
+    p.head_off = ((0.0, -4.0, -7.0)[k], (0.0, 1.5, 3.0)[k])
     hind = four(p, (FORE_X, FORE_X + FAR_DX), (HIND_X + 1.0 * k, HIND_X + 1.0 * k + FAR_DX))
     if k == 0:
         p.legs = hind
@@ -1233,6 +1247,7 @@ def lie():
     p.head_a = LIE_HEAD_A
     p.head_off = LIE_HEAD_OFF
     p.head_ground = True
+    p.scruff = LIE_SCRUFF
     resolve(p)  # settled, so the legs can be placed on the ground in world terms
     sh, hip = shoulder_of(p), hip_of(p)
     g = GROUND
@@ -1260,7 +1275,7 @@ def lie():
     return p
 
 
-LIE_KNOTS = [(0.0, -0.30), (25.0, -0.12), (45.0, 0.02), (65.0, 0.18), (85.0, 0.40),
+LIE_KNOTS = [(0.0, -0.40), (25.0, -0.12), (45.0, 0.02), (65.0, 0.18), (85.0, 0.40),
              (BARREL_LEN, 0.90)]
 # round 7 (the round-6 judges, all three: a long low slab; a high rounded mound, with feet
 # showing and no dark blocks on the hip): the back rises from behind the ear to its
@@ -1275,25 +1290,32 @@ LIE_DEPTH_K = 0.88
 # round 7: the arched mound's rump curls out behind, so its spine is a little shorter and
 # the lying body measures the standing one's length (`measure`; the round-6 judges: the
 # body's length changes between poses)
-LIE_LEN_K = 0.97
+LIE_LEN_K = 0.945  # round 8: 0.945 with the round-8 mound (it measured 1.25 cells long at 0.97)
 LIE_SINK = 3.0  # round 7: 3 (taller); round 6: the belly spreads a little, the crown nearly as high as the back
 # (the side-view sleeping photo); round 5: the belly barely spreads, so the body keeps its depth as a mound
 # (round 4 sank it 11 and the judges saw a flat slab); before that: a low level mound
 # about as high as the crown of the big head resting on its chin (the side-view sleeping photo;
 # the round-3 judges: a small low head under a ramp of a body)
-LIE_HEAD_A = HEAD_STAND_A + 0.25  # resting on the chin, the jaw tipped nose-down so the
-# crown stands high behind it (round 6: the side-view sleeping photo)
-LIE_HEAD_OFF = (-4.0, 0.0)
-LIE_ELBOW = (52.0, GROUND - 6.0)
-LIE_WRIST = (38.0, GROUND - 3.0)
-LIE_TOE = (29.0, GROUND - 2.5)  # the paw out under the chin, filling the throat's notch
-LIE_KNEE = (100.0, GROUND - 9.0)
-LIE_HOCK = (116.0, GROUND - 3.2)
-LIE_BALL = (98.0, GROUND - 2.6)
-LIE_HTOE = (86.0, GROUND - 2.4)  # the long foot stretched forward along the ground
-LIE_TUCK = (0.5, (40.0, 70.0, 95.0))  # the belly lifted between the forefoot and the haunch
+# resting on the chin (round 6: tipped 0.5 nose-down so the crown stood high behind it;
+# round 8, the round-7 judges: the back of that tipped skull rose as a second bump behind
+# the ear, a block apart from the back): tipped 0.25, the long head low and flat on the
+# ground with its top running into the back (the kilby and resting photos)
+LIE_HEAD_A = HEAD_STAND_A + 0.25
+LIE_HEAD_OFF = (-2.0, 0.0)
+# round 8 (the round-7 judges, all three: the head a separate block with a step down behind
+# it): the neck's top raised behind the resting head, so the back runs from the crown up
+# into the mound (the kilby and resting photos)
+LIE_SCRUFF = -6.0
+LIE_ELBOW = (54.0, GROUND - 5.0)
+LIE_WRIST = (44.0, GROUND - 4.0)
+LIE_TOE = (40.0, GROUND - 3.4)  # the paw out under the chin, filling the throat's notch
+LIE_KNEE = (92.0, GROUND - 8.0)
+LIE_HOCK = (104.0, GROUND - 4.4)
+LIE_BALL = (97.5, GROUND - 4.0)
+LIE_HTOE = (94.5, GROUND - 3.2)  # the long foot stretched forward along the ground
+LIE_TUCK = (1.0, (40.0, 70.0, 98.0))  # the belly lifted between the forefoot and the haunch
 LIE_FORE_BANDS = [(5.0, 4.6), (4.6, 3.2), (1.8, 0.8)]
-LIE_HIND_BANDS = [(5.0, 4.6), (4.6, 3.6), (1.6, 0.6), (0.6, 0.4)]
+LIE_HIND_BANDS = [(5.0, 4.6), (4.6, 3.6), (0.8, 0.2), (0.2, 0.0)]
 LIE_HIND_RIM = 0.0
 
 
@@ -1375,10 +1397,11 @@ def on_back(kick=False):
     p = Pose("kick" if kick else "back", K(4, 4, kick=kick))
     p.roll = ROLL_BACK
     p.knots = [(0.0, -0.20), (45.0, -0.04), (75.0, 0.04), (BARREL_LEN, 0.24)]
-    # the belly turned up spreads into a broad dome
-    p.tuck, p.tuck_at = -0.3, (8.0, 55.0, 100.0)
+    # round 8 (the round-7 judges, two of three: the body swells into a tall dome on its
+    # back): the belly keeps the lying depth; the head turned chin up with the body (its
+    # nose lifted off the ground, the throat up)
     p.ground, p.sink, p.clamp = True, 2.0, True
-    p.head_roll, p.head_a = FLOP_HEAD_ROLL, HEAD_STAND_A
+    p.head_roll, p.head_a = FLOP_HEAD_ROLL, HEAD_STAND_A - 0.35
     p.head_off = (6.0, -2.0)
     p.head_ground = True
     if kick:
@@ -1387,10 +1410,12 @@ def on_back(kick=False):
                   [(-2, 10, 6), (-12, 18, 8), (-15, 17, 8)],
                   [(2, 10, 6), (10, 16, 8), (2, 22, 8), (-2, 23, 8)])
     else:
-        flop_legs(p, [(6, 8, -4), (-2, 17, -6), (-5, 16, -6)],
-                  [(-8, 9, -4), (2, 16, -6), (-5, 19, -6), (-8, 19, -6)],
-                  [(4, 8, 8), (-4, 18, 10), (-8, 17, 10)],
-                  [(-6, 10, 8), (6, 18, 10), (-4, 20, 10), (-8, 21, 10)])
+        # round 8 (the round-7 judges, all three: stubs at odd slants): the legs stand up
+        # higher off the belly, so the bent forearm and shank show over it
+        flop_legs(p, [(6, 10, -4), (0, 24, -6), (-5, 24, -6)],
+                  [(-8, 10, -4), (2, 22, -6), (-4, 27, -6), (-8, 27, -6)],
+                  [(3, 12, 6), (-5, 27, 8), (-11, 27, 8)],
+                  [(-5, 12, 6), (6, 25, 8), (-2, 31, 8), (-7, 32, 8)])
     return p
 
 
@@ -1421,19 +1446,28 @@ def tip_back():
 # a broad rump on the ground (no hump: the neck starts under the ear and runs back before it
 # bends down), the chest's bottom high (about two fifths of the way up), so the two forelegs
 # stand under it as straight, separate pillars; the thigh merges into the rump (no rim)
-SEAT_KNOTS = [(0.0, 1.315), (15.0, 0.5), (40.0, 1.4), (70.0, 0.68), (BARREL_LEN, 1.6)]
-SEAT_LEN_K = 0.624
-SEAT_DEPTH_K = 1.0
-SEAT_TUCK = (0.8, (11.5, 45.0, 80.0))  # the belly drawn up behind the forelegs, the chest full
-SEAT_AT = 32.9  # station 0 (the neck) at this column
-SEAT_FORE = (36.0, 60.0)  # the near forefoot's wrist column and the elbow's row
-SEAT_FAR = -14.0  # the far foreleg this far ahead of the near one, so both read
+# Round 8 (the round-7 judges, all three: a narrow diagonal band smaller than the head, the
+# forelegs long posts like a sitting dog, the haunch small): fitted to the sitting photo
+# (Commons "Capybara Sitting Sideways", traced to the seated grid, `seatfit3`): one big egg
+# whose back runs from behind the ear in a convex curve down to a broad rump on the ground,
+# no step behind the head, the chest low over short forelegs, the belly filled down to the
+# hind foot; the far foreleg just behind the near one, so they read as one thick pair
+SEAT_KNOTS = [(0.0, 1.611), (15.0, 0.352), (40.0, 1.269), (70.0, 1.45), (BARREL_LEN, 2.232)]
+SEAT_LEN_K = 0.562
+SEAT_DEPTH_K = 1.493
+SEAT_TUCK = (0.0, (4.5, 52.7, 68.1))  # no belly drawn up: the body full down to the haunch
+SEAT_AT = 31.4  # station 0 (the neck) at this column
+SEAT_FORE = (30.0, 74.0)  # the near forefoot's wrist column and the elbow's row
+SEAT_FAR = -5.0  # the far foreleg this far ahead of the near one
 SEAT_FAR_HIND = 0.0  # the far hind foot hidden behind the near one
 SEAT_HIP_W = (66.0, 68.0)  # the hip, world: in the middle of the haunch
 SEAT_KNEE = (52.0, 80.0)  # the near knee: forward and low on the haunch
 SEAT_HOCK = 72.0  # the near hock's column, on the ground under the haunch
 SEAT_THIGH_DL = 30.0
 SEAT_RIM = 0.0  # the thigh's edge this many bands darker (round 7: none, the judges read a pale disc)
+# round 8 (the round-7 judges: a dark blob for a haunch): the thigh and the folded shank in
+# the coat, only the hock and the long foot near-black along the ground
+SEAT_HIND_BANDS = [(4.8, 4.4), (4.4, 3.8), (0.6, 0.2), (0.2, 0.0), (0.0, 0.0)]
 
 
 def seated():
@@ -1473,6 +1507,7 @@ def seated():
                         else [LEG_DL, 16.0, 22.0, 23.0, 23.0])
         if near:
             leg.rim = SEAT_RIM
+            leg.band_list = list(SEAT_HIND_BANDS)
         legs.append(leg)
     p.legs = legs
     return p
@@ -1487,8 +1522,10 @@ def seated():
 # shows, the back curving into the water well within a head behind the ear (the photo);
 # round 7 (the round-6 judges: a low wedge): the head higher out of the water, about two
 # thirds of its depth (the photo: the water at the chin), its top flat, the back bending
-# down into the water sooner behind it
-SOAK_KNOTS = [(0.0, 0.22), (16.0, 0.8), (36.0, 1.3), (BARREL_LEN, 1.5)]
+# down into the water sooner behind it; round 8 (the round-7 judges, all three: the back
+# drops steeply into the water right behind the head): a long low slope about a head long
+# behind the ear before it meets the water (the swimming photo)
+SOAK_KNOTS = [(0.0, 0.10), (16.0, 0.45), (36.0, 0.9), (BARREL_LEN, 1.3)]
 SOAK_BACK = 19.0  # pixels of the back's highest point (the neck) above the water
 SOAK_HEAD_A = HEAD_STAND_A - 0.22  # the head's top line level, the crown a little higher
 SOAK_NOSE = 13.0  # the nostril this many pixels above the water (the swimming photo): the
@@ -1570,7 +1607,7 @@ def blend(name, key, a, b, f, front=None, rear=None, head=None):
 LIE_STEPS = ((0.54, 0.0, 0.0), (0.9, 0.11, 0.21), (1.0, 0.58, 0.43))
 # standing up from sitting, the fraction at each quarter step: the first step is the rump
 # leaving the ground, the biggest change of outline, so it is the shortest
-SIT_STEPS = (0.23, 0.49, 0.75)
+SIT_STEPS = (0.26, 0.53, 0.80)  # round 8: later (the last step changed 42% of the cells)
 
 
 def changes():
