@@ -33,6 +33,12 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 TW, TH = 100, 93
+# round 4 (A3: the coat and the face major three rounds running, the animal grows 20%): the
+# seated capybara sits lower (the round-3 judges: a deep barrel only gently raised at the
+# front), so the seated grid is the world's bottom TH_OUT rows; the pet scales the seated
+# grid to the seated dog's height, so every frame is TH / TH_OUT bigger on screen
+SEAT_TOP = 16
+TH_OUT = TH - SEAT_TOP
 GROUND = 93.0  # the ground surface (continuous rows); row TH - 1 is the feet row
 RU0, RW, RV0 = -64, 256, -48
 RH = TH + 60 - RV0
@@ -51,24 +57,28 @@ ROOT = os.path.dirname(HERE)
 # to its angle under the ear, where the throat begins, so the head is deepest at the back
 # (the round-2 judges: a shallow slab tapering to a narrow chin; the top a gentle arch). The eye is a small slit high on the head
 # about half way back, the ear a small rounded flap on the crown, its back edge on the neck.
+# Round 4 (the round-3 judges: a long thin low wedge a quarter of the body's depth, the eye
+# far forward, a spike for an ear): a box as deep as it is long behind the muzzle, about
+# 0.6 of the barrel's depth, the crown level with the neck's top, the front a tall blunt
+# square muzzle the whole depth of the face, the jaw's lower line level back to its angle;
+# the eye small and high, near the ear; the ear a round leaf on the back of the crown.
 HEAD_STAND = [
-    (0.0, 48.0), (0.0, 45.0), (0.3, 42.7), (1.3, 41.0), (3.4, 39.8), (7.6, 38.4),
-    (10.5, 37.4), (14.0, 36.3), (17.5, 35.3), (21.0, 34.2), (24.5, 33.2), (28.0, 32.5),
-    (31.0, 32.3), (33.6, 33.4), (35.3, 36.4), (35.9, 40.8), (35.7, 46.2), (34.6, 51.2),
-    (32.4, 55.0), (28.6, 56.8), (25.0, 57.0), (21.0, 57.4), (17.0, 58.1), (13.5, 58.8),
-    (10.5, 59.4), (8.0, 59.6), (5.6, 59.2), (3.4, 58.0), (1.6, 56.2), (0.5, 53.8),
-    (0.05, 51.2),
+    (0.0, 50.0), (0.0, 44.0), (0.2, 40.6), (0.9, 37.9), (2.4, 35.7), (5.0, 34.0),
+    (9.0, 32.8), (14.0, 31.6), (19.0, 30.5), (24.0, 29.7), (28.5, 29.3), (32.0, 29.6),
+    (35.0, 31.0), (37.2, 34.0), (38.4, 38.6), (38.6, 44.0), (38.0, 49.4), (36.6, 54.2),
+    (34.2, 58.0), (30.6, 60.4), (26.0, 61.4), (20.5, 62.0), (15.0, 62.4), (10.5, 62.6),
+    (7.0, 62.3), (4.4, 61.3), (2.4, 59.6), (1.0, 57.2), (0.3, 54.4),
 ]
-EAR_STAND = (26.2, 32.5, 3.5, 3.8)  # a small rounded flap on the crown: centre, half-sizes
-EYE_STAND = (15.5, 39.4)  # the slit's middle, two pixels under the top line
-NOSTRIL_STAND = (1.2, 44.4)  # on the upper half of the blunt front of the nose
-EAR_AT_STAND = (25.6, 31.6)  # the shadow inside the ear
-CHEEK_STAND = (19.0, 49.0)
-MOUTH_STAND = (7.4, 53.6)  # the mouth corner, under the nose
-EAR_N = 2.2  # the ear's superellipse power: a rounded flap
+EAR_STAND = (29.4, 28.4, 4.4, 4.6)  # a small round leaf on the back of the crown
+EYE_STAND = (21.8, 34.2)  # the eye's middle: high, two thirds of the way from the nose to the ear
+NOSTRIL_STAND = (1.3, 40.6)  # at the top of the blunt front of the muzzle
+EAR_AT_STAND = (28.8, 27.6)  # the shadow inside the ear
+CHEEK_STAND = (21.0, 50.0)
+MOUTH_STAND = (6.2, 57.8)  # the mouth corner, under the muzzle's front
+EAR_N = 2.0  # the ear's superellipse power: a round leaf
 # Home (the seated frame) is the head turned back up level by HEAD_STAND_A about its pivot.
 HEAD_STAND_A = 0.26
-HEAD_STAND_AT = (31.0, 44.0)  # the pivot (back of the skull at mid-depth), world, standing
+HEAD_STAND_AT = (33.5, 46.0)  # the pivot (back of the skull at mid-depth), world, standing
 
 
 def _home(pt):
@@ -123,17 +133,20 @@ BARREL_U0 = 28.0  # the neck's front, hidden under the back of the head
 # no tail into the thigh; the throat runs from under the jaw down into a deep chest, the
 # belly sags lowest in the middle and rises a little into the flank in front of the thigh
 # (028 traced at the pet's size, Plate 746)
+# Round 4 (the round-3 judges: the chest cut away in a long diagonal from the chin, a high
+# belly, the rump bulging past the hind legs): the throat drops from the jaw's angle into a
+# deep chest, the belly runs low and nearly level from the elbows to the stifle, the back
+# rises evenly from the ears to its peak over the loins and the rump drops off steeply.
 BARREL_TOP = [
-    (28, 44), (28.4, 38), (29.6, 34.2), (32, 32.2), (36, 31.6), (42, 31.5), (48, 31.4),
-    (53, 30.8), (58, 29.2), (63, 27.2), (68, 25.2), (74, 23.2), (80, 21.9), (86, 21.1),
-    (92, 20.9), (98, 21.3), (104, 22.4), (110, 24.3), (115, 27.0), (119.2, 30.4),
-    (122.6, 34.4), (125.3, 38.9), (127.2, 43.6), (128.3, 48.2), (128.6, 52.0),
+    (28, 44), (28.4, 38), (29.6, 34.2), (32, 31.6), (36, 31.0), (42, 30.6), (48, 29.9),
+    (54, 28.6), (60, 26.9), (66, 25.0), (72, 23.3), (78, 22.0), (84, 21.2), (90, 20.8),
+    (96, 20.8), (102, 21.5), (107, 23.0), (111.5, 25.4), (115.5, 28.8), (119, 33.0),
+    (121.8, 38.0), (123.6, 43.4), (124.5, 48.6), (124.6, 52.6),
 ]
 BARREL_BOT = [
-    (28, 44), (28.4, 50), (29.6, 53.4), (32, 55.6), (35, 57.6), (38.5, 60.6), (42, 64.2),
-    (46, 67.2), (51, 69.2), (57, 70.2), (64, 70.6), (72, 70.4), (80, 69.6), (88, 68.6),
-    (96, 67.8), (104, 67.3), (110, 67.1), (114.6, 66.6), (118.6, 65.3), (122.2, 63.2),
-    (125.0, 60.2), (127.1, 56.4), (128.6, 52.0),
+    (28, 44), (28.6, 52), (30.4, 58.2), (33.4, 62.8), (37.4, 66.4), (42, 68.9), (48, 70.5),
+    (56, 71.4), (66, 71.7), (76, 71.6), (86, 71.2), (96, 70.6), (103, 69.7), (109, 68.2),
+    (114, 66.0), (118.4, 62.8), (121.8, 58.6), (123.8, 55.4), (124.6, 52.6),
 ]
 WIDE = 0.9  # half-width over half-depth of a cross-section
 
@@ -182,23 +195,21 @@ BARREL_LEN = PROF_S[-1]
 
 
 def head_shade(X, Y):
-    """The head's fur (bands) at home offsets (X, Y) from the pivot, after the three photos:
-    a darker crown carrying the back's dark band forward over the eyes, lighter greyer
-    cheeks under the eye, the blunt muzzle palest, a grey-pink tan; the back of the head
-    darkening into the neck behind it with no edge; a narrow shadow along the jaw's lower
-    edge behind the chin."""
+    """The head's fur (bands) at home offsets (X, Y) from the pivot: the flank's own band at
+    the cheeks, so the head is the body's colour with no edge at the neck; the back's
+    darker saddle carried forward over the crown and the eyes; the blunt muzzle a little
+    paler; a faint shadow along the jaw's lower edge behind the chin (round 4: a dark jaw
+    read as a shallow head against the dark pane)."""
     x, y = X + HEAD_PIVOT[0], Y + HEAD_PIVOT[1]
-    # the flank's own band, so the head is the body's colour with no edge at the neck (the
-    # round-2 judges: no pale head); only the blunt muzzle a little greyer
-    band = 5.1 + 0.5 * np.clip((10.0 - x) / 8.0, 0, 1)
-    band -= 2.0 * np.clip((9.5 - y) / 5.5, 0, 1) * np.clip((x - 5.0) / 8.0, 0, 1)
-    band += 0.4 * np.exp(-((x - 16.0) ** 2 / 70.0 + (y - 16.5) ** 2 / 18.0))
+    band = 4.6 + 0.7 * np.clip((13.0 - x) / 9.0, 0, 1)
+    band -= 1.3 * np.clip((12.0 - y) / 6.0, 0, 1) * np.clip((x - 8.0) / 10.0, 0, 1)
+    band += 0.3 * np.exp(-((x - 21.0) ** 2 / 80.0 + (y - 23.0) ** 2 / 25.0))
     return band - head_jaw(x, y)
 
 
 def head_jaw(x, y):
     """The jaw's shadow (bands) at head-local pixel (x, y) (home: the nose on column 0)."""
-    return 1.6 * np.clip((y - (JAW - 5.5)) / 4.5, 0, 1) * np.clip((x - 9.0) / 6.0, 0, 1)
+    return 0.6 * np.clip((y - (JAW - 6.0)) / 5.0, 0, 1) * np.clip((x - 10.0) / 8.0, 0, 1)
 
 
 def head_raster():
@@ -233,7 +244,7 @@ HEAD_BAND, HEAD_X0, HEAD_Y0 = head_raster()
 # The head is a solid, so it can roll over with the body: across (toward the viewer) it is
 # about four fifths as wide as it is deep, broadest at the cheeks, the blunt muzzle a little
 # narrower, every upright slice a rounded box; the ears stand on top at the sides.
-HEAD_HALF_W = [(0.0, 7.5), (5.0, 9.5), (12.0, 11.0), (20.0, 12.0), (28.0, 12.0), (35.0, 11.0)]
+HEAD_HALF_W = [(0.0, 10.5), (5.0, 12.0), (12.0, 12.8), (20.0, 13.0), (30.0, 13.0), (40.0, 12.0)]
 EAR_Z, EAR_T = 6.6, 1.6  # the ears' offset to either side, their half thickness
 
 
@@ -325,17 +336,19 @@ def head_half_width(u, v):
 # 028's widths: the forearm about 10 px across at the elbow and 6 at the wrist, the hind
 # thigh a big mass that is part of the rump down to the knee, the shank about 12 px at the
 # knee and 8 at the hock; the feet short and blunt.
-FORE_R = [7.4, 5.6, 3.9, 3.4]
-HIND_R = [13.5, 7.0, 4.6, 3.9, 3.4]
+FORE_R = [7.6, 5.8, 4.2, 3.2]
+HIND_R = [13.5, 7.2, 4.4, 3.2, 2.8]
 FORE_LEN = (19.0, 18.0)  # upper arm, forearm
 HIND_LEN = (18.5, 20.0)  # thigh, shank
 SHOULDER = (54.0, 54.0)  # standing, world: in the chest, behind the throat
 HIP = (112.0, 51.0)  # in front of the rump's round end, which bulges behind the hind legs (028)
-SEATED_HIP = (117.0, 50.0)
+SEATED_HIP = (106.0, 57.0)  # sitting: low in the haunch, so the thigh stays inside the rump
 FORE_S = SHOULDER[0] - BARREL_U0  # the stations they hang from
 HIND_S = HIP[0] - BARREL_U0
-HIND_META = 10.0  # hock to the ball: the long hind foot, about a seventh of the body (028)
-HIND_TOE = 3.2  # the ball to the toes' middle
+HIND_META = 6.5  # hock to the ball (round 4: the round-3 judges saw long flat slabs; small
+# feet barely wider than the leg, standing under it)
+HIND_TOE = 2.4  # the ball to the toes' middle
+HOCK_UP = 6.5  # the standing hock's height over the ground
 LEG_DL = 7.5  # how far the near legs sit toward the viewer (the far ones away)
 THIGH_DL = 19.0  # the near thigh's hip, out at the body's side so it shows on the flank
 # standing, the head hangs this much lower than traced and the neck's top slopes down to it
@@ -378,14 +391,16 @@ class Leg:
             # shadow, only the paws dark
             f = self.furred if self.near else max(self.furred - 2.5, 1.0)
             return [(f, f), (f, f - 1.2)] + [(1.0, 0.4)] * (n - 2)
+        # round 4 (the round-3 judges: legs barely darker than the body): the lower legs
+        # and the feet nearly black, the far ones darker still
         if self.near and self.hind:
             # the thigh in the coat, the shank near-black from the knee (028)
-            return [(5.0, 4.4), (1.3, 0.3)] + [(0.3, 0.2)] * (n - 2)
+            return [(4.8, 4.2), (1.0, 0.5)] + [(0.5, 0.4)] * (n - 2)
         if self.near:
-            return [(4.6, 3.6), (2.4, 0.3)] + [(0.3, 0.2)] * (n - 2)
+            return [(4.6, 3.4), (1.2, 0.5)] + [(0.5, 0.4)] * (n - 2)
         if self.hind:
-            return [(3.4, 2.8), (1.0, 0.3)] + [(0.3, 0.2)] * (n - 2)
-        return [(3.4, 3.0), (1.5, 0.4)] + [(0.3, 0.2)] * (n - 2)
+            return [(3.2, 2.6), (0.4, 0.0)] + [(0.0, 0.0)] * (n - 2)
+        return [(3.2, 2.6), (0.4, 0.0)] + [(0.0, 0.0)] * (n - 2)
 
 
 class Pose:
@@ -588,17 +603,18 @@ class Canvas:
 DITHER = np.random.default_rng(12).random((RH, RW))
 
 
-# the barrel's fur by where on the tube it is (0 on the ridge .. pi on the belly), after
-# the colours sampled off 028: a darker, greyer brown along the back, the coat's red-brown
-# brightest on the upper flank, darker again toward the belly
-BARREL_FUR = [(0.0, 2.5), (0.55, 2.8), (0.85, 3.4), (1.1, 4.4), (1.4, 5.5), (1.75, 5.5),
-              (2.2, 4.8), (2.6, 4.2), (math.pi, 3.9)]
+# the barrel's fur by where on the tube it is (0 on the ridge .. pi on the belly): round 4
+# (the round-3 judges: a light stripe along the middle of the flank with a dark band under
+# it, a dull grey-brown) a darker saddle along the back shading evenly down the flank to a
+# little paler belly, with no band anywhere
+BARREL_FUR = [(0.0, 2.6), (0.45, 2.8), (0.9, 3.5), (1.35, 4.3), (1.8, 4.9), (2.3, 5.4),
+              (2.8, 5.8), (math.pi, 6.0)]
 
 
-RUMP_RIM = 1.0  # bands darker where the rump's surface faces straight back
+RUMP_RIM = 0.8  # bands darker where the rump's surface faces straight back
 LIGHT_UP = 0.15  # sun from above: a surface facing straight up this many bands lighter
-SHADE = 2.2  # the underside's shadow (bands) where the tube faces straight down (028: the
-# lower flank and the belly deep in shadow, the darkest fur on the body)
+SHADE = 0.35  # the underside's shadow (bands) where the tube faces straight down: a hint
+# only (a dark belly against the dark pane read as a high belly, the round-3 judges)
 
 
 def light_of(up):
@@ -845,12 +861,12 @@ def hind_on_ground(p, near, x, lift=0.0):
     if lift < 0.5:
         # the long hind foot (028's far hind leg): the heel raised in a clear hock, the foot
         # sloping down forward to the ball, the short blunt toes flat on the ground
-        hock = (x + 0.5, GROUND - 9.0)
-        ball = (hock[0] - math.sqrt(HIND_META ** 2 - 4.6 ** 2), GROUND - 4.4)
-        toe = (ball[0] - HIND_TOE, GROUND - 3.8)
+        hock = (x + 0.5, GROUND - HOCK_UP)
+        ball = (hock[0] - math.sqrt(HIND_META ** 2 - (HOCK_UP - 3.4) ** 2), GROUND - 3.4)
+        toe = (ball[0] - HIND_TOE, GROUND - 2.8)
     else:
         # lifted, the foot hangs down forward from the hock, the toes down
-        hock = (x + 1.0, GROUND - 9.0 - lift)
+        hock = (x + 1.0, GROUND - HOCK_UP - lift)
         a = math.radians(55.0)
         ball = (hock[0] - HIND_META * math.cos(a), hock[1] + HIND_META * math.sin(a))
         toe = (ball[0] - HIND_TOE * 0.6, ball[1] + HIND_TOE * 0.8)
@@ -1016,7 +1032,7 @@ def lie():
     folded with the knee forward under the flank, the shank back to the hock and the long
     foot flat along the ground beside the belly, toes forward."""
     p = Pose("lie", K(2, 2))
-    p.knots = [(0.0, -0.13), (30.0, -0.05), (70.0, 0.03), (BARREL_LEN, 0.16)]
+    p.knots = [(0.0, 0.24), (30.0, 0.14), (70.0, 0.05), (BARREL_LEN, 0.22)]
     p.ground, p.sink, p.clamp = True, LIE_SINK, True
     p.head_a = LIE_HEAD_A
     p.head_off = LIE_HEAD_OFF
@@ -1048,16 +1064,18 @@ def lie():
     return p
 
 
-LIE_SINK = 4.0  # a soft belly flattens this much on the ground
-LIE_HEAD_A = 0.28  # resting on the chin, the nose tipped down
-LIE_HEAD_OFF = (-3.0, 0.0)
-LIE_ELBOW = (58.0, GROUND - 5.0)
-LIE_WRIST = (40.0, GROUND - 3.6)
-LIE_TOE = (35.0, GROUND - 3.0)
+LIE_SINK = 11.0  # a soft belly spreads this much on the ground: the back a low level mound
+# about as high as the crown of the big head resting on its chin (the side-view sleeping photo;
+# the round-3 judges: a small low head under a ramp of a body)
+LIE_HEAD_A = 0.24  # resting on the chin, the nose tipped down
+LIE_HEAD_OFF = (-4.0, 0.0)
+LIE_ELBOW = (50.0, GROUND - 5.0)
+LIE_WRIST = (33.0, GROUND - 3.6)
+LIE_TOE = (25.0, GROUND - 3.0)  # the paw out under the chin, filling the throat's notch
 LIE_KNEE = (104.0, GROUND - 7.0)
 LIE_HOCK = (124.0, GROUND - 3.6)
-LIE_BALL = (112.0, GROUND - 3.2)
-LIE_HTOE = (105.0, GROUND - 2.9)
+LIE_BALL = (104.0, GROUND - 3.2)
+LIE_HTOE = (95.0, GROUND - 2.9)  # the long foot stretched forward along the ground
 
 
 ROLL_TIP, ROLL_SIDE, ROLL_BACK, ROLL_TIPBACK = 0.85, 1.5, math.pi, 1.2
@@ -1163,40 +1181,42 @@ def tip_back():
 
 
 def seated():
-    """Sitting upright (the seated photo, traced: IoU 0.9 before the belly is drawn up): the
-    spine bends from the upright chest down into the haunch, so the back is one convex line
-    from behind the ears to the round rump on the ground and the throat runs straight from
-    the jaw into the chest; the belly drawn up behind the elbows so the forelegs stand as
-    straight pillars under the chest; the near thigh a big oval on the haunch (its edge in
-    shadow), the knee forward, the long hind foot flat on the ground; the head at home."""
+    """Sitting (round 4; the round-3 judges: a narrow slab tipped up steeply like a sitting
+    frog, the thigh a separate ball): the deep barrel only gently raised at the front, a
+    bulky mound sloping from the shoulders behind the big head down to the round rump on
+    the ground; the throat drops from the jaw straight into the chest and the forelegs, the
+    belly drawn up behind them so they stand as short stout columns; the hind leg folded
+    under the rump, the thigh inside the body's outline, the dark hind foot flat on the
+    ground in front of the haunch; the head at home (its ear tip on the seated grid's
+    second row, SEAT_TOP rows down the world)."""
     p = Pose("seated", K(0, 0))
-    p.knots = [(0.0, 1.30), (30.0, 1.02), (60.0, 0.62), (85.0, 0.18), (BARREL_LEN, -0.30)]
-    p.len_k = 0.96  # folded up a little, so the round haunch stays inside the grid
-    p.depth_k = 1.176
-    p.anchor = (30.16, 9.56)
-    p.tuck, p.tuck_at = 0.5, (35.0, 60.0, 85.0)
-    p.head_hp = (0.0, 1.0, 1.0, float(HEAD_PIVOT[0]), float(HEAD_PIVOT[1]))
-    p.scruff = 0.0  # upright, the neck as traced off the seated photo
+    p.knots = [(0.0, 1.35), (20.0, 1.05), (45.0, 0.7), (75.0, 0.45), (BARREL_LEN, 0.1)]
+    p.len_k = 0.80  # the spine bunched up, so the rump comes under the hips (and the sit is no
+    # wider than the bank right of a 60-column pane's pool holds at the cat's height)
+    p.depth_k = 1.0
+    p.tuck, p.tuck_at = 0.3, (5.0, 25.0, 55.0)
+    p.anchor = (0.0, 0.0)
+    _, v, _, _ = barrel_points(p)
+    # the rump on the ground, the neck's front under the back of the head
+    p.anchor = (30.0, GROUND - 0.01 - v.max())
+    p.head_hp = (0.0, 1.0, 1.0, float(HEAD_PIVOT[0]), float(HEAD_PIVOT[1] + SEAT_TOP))
+    p.scruff = 0.0
     p.clamp = True
     sh = shoulder_of(p)
-    legs = []
-    # the haunch's hip where the seated photo was traced (the standing hip moved forward in
-    # round 3, under the rump's front; the seated haunch keeps its traced oval)
     hip = world_of(p, SEATED_HIP[0] - BARREL_U0, SPINE_V - SEATED_HIP[1])
+    legs = []
     for near in (False, True):
-        dx = 0.0 if near else -5.5
-        fx = 38.24 + dx
+        dx = 0.0 if near else -4.0
+        fx = 33.0 + dx
         top = (sh[0] + dx, sh[1])
-        legs.append(leg_world(p, False, near, [top, (fx + 1.0, (top[1] + GROUND) / 2),
-                                               (fx, GROUND - 3.0), (fx - 5.5, GROUND - 1.9)]))
-        # the thigh lies along the haunch (in front of the barrel on the near side), the
-        # shank comes down the front of the haunch and the foot lies flat along the ground
-        hx = 57.99 + dx
-        leg = leg_world(p, True, near, [hip, (hx + 4, GROUND - 14), (hx + 8, GROUND - 4),
-                                        (hx - 1, GROUND - 2.2), (hx - 8, GROUND - 1.9)],
-                        dls=[30.0, 30.0, 24.0, 24.0, 24.0] if near else [LEG_DL, 16.0, 22.0, 23.0, 23.0])
-        if near:
-            leg.rim = 2.5
+        legs.append(leg_world(p, False, near, [top, (fx + 0.5, (top[1] + GROUND) / 2),
+                                               (fx, GROUND - 3.0), (fx - 3.5, GROUND - 1.6)]))
+        # the thigh along the haunch inside the body, the shank down the haunch's front and
+        # the foot flat on the ground ahead of it
+        hx = 50.0 + dx
+        leg = leg_world(p, True, near, [hip, (hx + 12, GROUND - 14), (hx + 5, GROUND - 3.6),
+                                        (hx - 1, GROUND - 2.2), (hx - 4, GROUND - 1.6)],
+                        dls=[30.0, 30.0, 36.0, 36.0, 36.0] if near else [LEG_DL, 16.0, 22.0, 23.0, 23.0])
         legs.append(leg)
     p.legs = legs
     return p
@@ -1206,8 +1226,9 @@ SOAK_TILT = (0.42, 0.85)  # swimming: the chest up and the rump bent further dow
 SOAK_BACK = 12.0  # pixels of back above the water just behind the head: a wedge that
 # slopes from below the ears into the water within a head length, as in the swimming photo
 SOAK_HEAD_A = -0.05  # the head carried about level, the nose a little up
-SOAK_NOSE = 10.0  # the nostril this many pixels (about a row) above the water: the chin and
-# the jaw are under it, the eye, the ears and the top of the muzzle out
+SOAK_NOSE = 18.0  # the nostril this many pixels above the water (the swimming photo): the
+# water at the mouth line, the chin and the jaw under it, the muzzle's front, the eye and the
+# ears out
 
 
 def soak():
@@ -1357,7 +1378,7 @@ def ramp(m, tone):
 
 def preview(px, hp, w=96, h=22, hh=16, x0=10.0, gy=18):
     """Cells as the pet draws them at w x h: sextant bits and colour per cell."""
-    s = 2 * hh / TH
+    s = 2 * hh / TH_OUT
     rpp = s / 2
     tone = tones()
 
@@ -1466,6 +1487,11 @@ def emit():
         if p.name == "seated":
             continue
         u0, v0, rows = rows_of(px)
+        # the seated grid's rows: the world less SEAT_TOP (the pet's window is rows -48 ..
+        # TH_OUT + 60 of it)
+        v0 -= SEAT_TOP
+        assert -48 <= v0 and v0 + len(rows) <= TH_OUT + 60, (p.name, v0, len(rows))
+        hp = (hp[0], hp[1], hp[2], hp[3], hp[4] - SEAT_TOP, hp[5])
         # a half turn of roll is written as PI (clippy refuses 3.142)
         h = ", ".join("PI" if abs(float(x) - math.pi) < 5e-4 else f"{float(x):.3f}"
                       for x in hp)
@@ -1473,12 +1499,13 @@ def emit():
         out.append((p.key, f"    Tpl {{ key: {rs_key(p.key)}, head: ({h}), u0: {u0}, v0: {v0}, "
                     f"rows: &[\n{body}\n    ] }},"))
     out.sort(key=lambda e: e[0])
-    # the seated grid: TW x TH, the head at home
+    # the seated grid: TW x TH_OUT (the world's bottom rows), the head at home
     spx, shp = frames["seated"]
-    grid = spx[-RV0:-RV0 + TH, -RU0:-RU0 + TW]
+    grid = spx[-RV0 + SEAT_TOP:-RV0 + TH, -RU0:-RU0 + TW]
     lost = (spx >= 0).sum() - (grid >= 0).sum()
     if lost:
-        print(f"warning: {lost} seated pixels fall outside the {TW} x {TH} grid", file=sys.stderr)
+        print(f"warning: {lost} seated pixels fall outside the {TW} x {TH_OUT} grid",
+              file=sys.stderr)
     # cut the empty columns behind the rump, so the template's middle is the body's middle
     # (the game centres the seated sprite on its column and keeps it clear of the pool)
     used = np.nonzero((grid >= 0).any(axis=0))[0]
@@ -1486,12 +1513,12 @@ def emit():
     gw = grid.shape[1]
     seated_rows = ["".join("." if b < 0 else str(b) for b in row) for row in grid]
     # landmarks
-    top = [int(np.nonzero(grid[:, u] >= 0)[0][0]) if (grid[:, u] >= 0).any() else TH
+    top = [int(np.nonzero(grid[:, u] >= 0)[0][0]) if (grid[:, u] >= 0).any() else TH_OUT
            for u in range(gw)]
-    back = [u for u in range(HEAD_LEN + 4, gw) if top[u] < TH - 12]
+    back = [u for u in range(HEAD_LEN + 4, gw) if top[u] < TH_OUT - 12]
     breath = (back[0], back[0] + (back[-1] - back[0]) * 3 // 4)
     rump_u = back[0] + (back[-1] - back[0]) * 3 // 4
-    legs = [u for u in range(gw) if (grid[TH - 8, u] >= 0)]
+    legs = [u for u in range(gw) if (grid[TH_OUT - 8, u] >= 0)]
     runs = []
     for u in legs:
         if runs and u == runs[-1][1] + 1:
@@ -1504,7 +1531,7 @@ def emit():
     consts = f"""
 /// The seated capybara (the parts sitting upright, the head at home): `TH` rows of `TW`
 /// pixels, the ear tip on row 0 and the feet on row `TH - 1`, the snout in column 0.
-pub const SEATED: [&str; {TH}] = [
+pub const SEATED: [&str; {TH_OUT}] = [
 {chr(10).join(f'    "{r}",' for r in seated_rows)}
 ];
 /// The head's pivot (head pixels): the back of the skull where it meets the chest.
@@ -1531,16 +1558,19 @@ pub const JAW: i32 = {JAW};
 pub const MUZZLE: i32 = {MUZZLE};
 /// Seated: the back's columns that rise when it breathes in, above row `BREATH_V`.
 pub const BREATH_U: (i32, i32) = {breath};
-pub const BREATH_V: i32 = {TH - 30};
+pub const BREATH_V: i32 = {TH_OUT - 30};
 /// Seated: the top of the rump, where the bird perches.
 pub const RUMP_AT: (i32, i32) = ({rump_u}, {top[rump_u]});
 /// Seated: the front leg and the hind foot (columns) and the row they start on.
 pub const LEG_A: (i32, i32) = {leg_a};
 pub const LEG_B: (i32, i32) = {leg_b};
-pub const LEG_ROW: i32 = {TH - 12};
+pub const LEG_ROW: i32 = {TH_OUT - 12};
 /// Template pixels of back the swimming capybara shows above the water just behind its
 /// head (the wading one goes down until its back is as thin a strip).
 pub const SOAK_BACK: f32 = {SOAK_BACK:.1f};
+/// Template pixels the swimming capybara's nostril is above the water (the water at the
+/// mouth line; the settling head stops there).
+pub const SOAK_NOSE: f32 = {SOAK_NOSE:.1f};
 /// Template pixels the body moves on over the 8 walk frames (feet planted, not sliding).
 pub const STRIDE: f32 = {STRIDE:.2};
 """
@@ -1577,7 +1607,7 @@ pub static TEMPLATES: &[Tpl] = &[
 
 # ------------------------------------------------------------------ measure (R3)
 
-CELL_U, CELL_V = 34 / 96, 16 / 93  # cells across / rows down per template pixel at 96x22
+CELL_U, CELL_V = 32 / TH_OUT, 16 / TH_OUT  # cells across / rows down per template pixel at 96x22
 
 
 def part_sizes(p):

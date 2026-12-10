@@ -1508,7 +1508,7 @@ mod tests {
     }
 
     #[test]
-    fn the_eye_is_a_sideways_slit_and_a_big_capybara_has_no_lone_tone_specks() {
+    fn the_eye_is_a_small_dot_and_a_big_capybara_has_no_lone_tone_specks() {
         for (w, h) in [(60, 20), (86, 22), (96, 22), (120, 40)] {
             let mut a = capy(w, h, 2);
             run(&mut a, 0.3);
@@ -1517,9 +1517,9 @@ mod tests {
             let c = capy_cells(&a);
             let fg = |x: i32, y: i32| cv.cells[y as usize * cv.w + x as usize].fg;
             let set: std::collections::HashSet<_> = c.iter().copied().collect();
-            // the open eye is a sideways slit of sextant pixels left out of the fur, 3 pixels
-            // wide by 1 high (6 by 2 on a capybara twice as big): a small eye set high in
-            // the box of the head, as in the photos
+            // the open eye is a small dot of sextant pixels left out of the fur, 2 pixels
+            // square (4 on a capybara twice as big): a small eye set high in the box of the
+            // head, as in the photos (a 3-pixel slit read as a dash, the round-3 judges)
             let holes = eye_holes(&cv, &c);
             assert!(!holes.is_empty(), "{w}x{h}: no eye");
             let (x0, x1) = (
@@ -1532,7 +1532,7 @@ mod tests {
             );
             let (ew, eh) = (x1 - x0 + 1, y1 - y0 + 1);
             assert!(
-                ew == 3 * eh && eh <= 2 && holes.len() as i32 == ew * eh,
+                ew == eh && eh <= 4 && holes.len() as i32 == ew * eh,
                 "{w}x{h}: eye pixels {holes:?}"
             );
             // fur above it: the eye is not a notch in the crown
