@@ -913,6 +913,13 @@ impl Sprite {
         };
         let x0 = if seated {
             cx + f as f32 * (width / 2.0).round()
+        } else if p.sil.0 == Sil::Stand && p.sil.1 == Sil::Soak {
+            // wading: the standing body's snout walks in to where the swimming one's lies
+            // over the first `WADE_IN` of the wade, then stays put while it settles (a
+            // standing snout set on the swimming body's middle went past the pane's edge)
+            let t = (p.sil.2 / WADE_IN).clamp(0.0, 1.0);
+            let m = mid(Sil::Stand) + (mid(Sil::Soak) - mid(Sil::Stand)) * t;
+            cx + f as f32 * (m * s).round()
         } else {
             let m = mid(sa) + (mid(sb) - mid(sa)) * if sa == sb { 0.0 } else { sk };
             cx + f as f32 * (m * s).round()
@@ -1326,11 +1333,12 @@ fn put_feature(sc: &mut Canvas, x: i32, y: i32, full: char, col: Rgb) {
     }
 }
 
-/// Wet fur, `k` (0..1) of the way wet: darker and redder, its green and blue going down more
-/// than its red (the round-4 judges: a swimmer's coat is dark and red with water).
+/// Wet fur, `k` (0..1) of the way wet: darker, a dull dark brown (round 7: the round-6
+/// judges, all three, saw the wet coat too red; the round-4 judges wanted it dark with
+/// water), its red going down a little more than its green and blue.
 fn wet_fur(c: Rgb, k: f32) -> Rgb {
     let f = |x: u8, m: f32| (x as f32 * (1.0 - k * m)).round() as u8;
-    (f(c.0, 0.22), f(c.1, 0.42), f(c.2, 0.5))
+    (f(c.0, 0.38), f(c.1, 0.34), f(c.2, 0.28))
 }
 
 /// The muzzle's pink-grey of the same lightness as fur colour `c` (round 6: the round-5
@@ -1385,7 +1393,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     // napping: the whole capybara dims a little
     let dim = 0.3 * p.flop;
     let night = (0x10, 0x10, 0x18);
-    // in the water the fur is wet: darker and redder as the body goes in (round 5)
+    // in the water the fur is wet: darker as the body goes in (round 5; round 7 duller)
     let wet = p.sink.clamp(0.0, 1.0);
     let tone = tones(coat0, v).map(|c| lerp(wet_fur(c, wet), night, dim));
     let back_c = tone[1];
