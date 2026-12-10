@@ -11,8 +11,8 @@ const GRASS_D: Rgb = (0x2E, 0x70, 0x34);
 const REED: Rgb = (0x5A, 0x94, 0x3C);
 const WATER: Rgb = (0x5C, 0xA4, 0xC4);
 /// A submerged body: a deeper blue than the water, with a little of its own colour.
-const SUNK: Rgb = (0x3E, 0x80, 0xA6);
-const UNDER: f32 = 0.12;
+const SUNK: Rgb = (0x4D, 0x92, 0xB5);
+const UNDER: f32 = 0.08;
 const RIPPLE: Rgb = (0xC8, 0xF0, 0xF8);
 const STONE: Rgb = (0x9A, 0x96, 0x90);
 const STONE_D: Rgb = (0x6E, 0x6A, 0x66);
@@ -172,7 +172,9 @@ pub fn home_x(w: u16, h: u16, scale: f32) -> f32 {
     // and room to stand up where it sits without its snout over the water
     let stand = sil_half(Sil::Stand, capy_h(w, h, scale));
     let lo = pool(w, h).x1 as f32 + (3.0 + back).max(2.0 + stand);
-    let hi = w as f32 - 2.0 - front;
+    // `front` has a column of margin in it: the seated body ends a column short of the
+    // right edge, as every other frame does
+    let hi = w as f32 - 1.0 - front;
     (w as f32 * 0.62).max(lo).min(hi).max(back)
 }
 
@@ -420,12 +422,16 @@ pub fn yuzu_spots(app: &App) -> [(i32, i32); 3] {
     s
 }
 
-/// Rows the wading capybara goes down by over the deep part of the pool: until only the
-/// standing back's top, as tall as the soaking ridge, is above the water line.
-pub fn wade_depth(pl: &Pool, s: f32, feet: i32) -> i32 {
-    let deep = soak_line(pl) - 1 + ((STAND_GROUND - SOAK_WATER) as f32 * s / 2.0).round() as i32;
-    (deep - feet).max(0)
-}
+/// Head pixels behind the skull over which the settling neck stretches down after the body.
+const WADE_NECK: i32 = 16;
+/// Template pixels the settling rump ends deeper than the chest, all the way down: the
+/// walking back's rise to the hips turned into the swimming back's slope into the water.
+const WADE_TILT: f32 = 60.0;
+/// The share of the wade spent walking from the pool's edge into its shallows; the rest
+/// settles down into the water where it stands (or, wading out, rises out of it).
+pub const WADE_IN: f32 = 0.4;
+/// Seconds the capybara takes to settle down into the water, or to rise out of it.
+pub const SETTLE_SECS: f32 = 1.6;
 
 /// A glyph floating on the pool has the water behind it, not the night.
 fn wet(cv: &mut Canvas, x: i32, y: i32) {
@@ -519,8 +525,9 @@ fn draw_rim(cv: &mut Canvas, pl: &Pool, ring: f32) {
 // lying:     the three lying photos listed in plans/r8/README.md
 
 use crate::capybara_frames::{
-    BREATH_U, BREATH_V, CHEEK_AT, EAR_AT, EYE as EYE_PX, HEAD_LEN, HEAD_PIVOT, JAW, LEG_A, LEG_B,
-    LEG_ROW, MOUTH_AT, MUZZLE, NOSTRIL, RUMP_AT, SEATED, SOAK_WATER, STAND_GROUND, STRIDE,
+    BREATH_U, BREATH_V, CHEEK_AT, EAR_AT, EAR_Z, EYE as EYE_PX, HEAD_AXIS_V, HEAD_LEN, HEAD_PIVOT,
+    HEAD_SLICE0, HEAD_SLICES, JAW, LEG_A, LEG_B, LEG_ROW, MOUTH_AT, MUZZLE, NOSTRIL, RUMP_AT,
+    SEATED, SOAK_BACK, STRIDE,
 };
 
 /// Where the nostril cell is sampled: the one head every frame shares.
@@ -645,19 +652,52 @@ const RV0: i32 = -48;
 /// Room under the ground row for the soaking body under the water.
 const RH: i32 = TH + 60 - RV0;
 
-/// Where the head sits in a template: turned `a` radians nose down after squashing it
-/// across by `sx` and flipping it by `sy`, with its pivot at `at`.
+/// Where the head sits in a template: rolled `roll` radians about its long axis with the
+/// body, then turned `a` radians nose down after squashing it across by `sx` and flipping it
+/// by `sy`, with its pivot at `at`.
 #[derive(Clone, Copy, Debug)]
 struct HeadP {
     a: f32,
     sx: f32,
     sy: f32,
     at: (f32, f32),
+    roll: f32,
 }
 
 impl HeadP {
+    /// Head pixel (u, v) on the head's surface after the roll: the face is on the side that
+    /// turns toward the viewer (the near cheek, or the far one once it is over on its back);
+    /// above the crown it is the ear, out at the side.
+    fn rolled(&self, u: f32, v: f32) -> (f32, f32) {
+        if self.roll.abs() < 1e-3 {
+            return (u, v);
+        }
+        let i = u.floor() as i32 - HEAD_SLICE0;
+        let (t, b, wmax) = usize::try_from(i)
+            .ok()
+            .and_then(|i| HEAD_SLICES.get(i))
+            .copied()
+            .unwrap_or((0.0, 0.0, 0.0));
+        let w = if v < t {
+            EAR_Z
+        } else {
+            let (mid, half) = ((t + b) / 2.0, ((b - t) / 2.0).max(1.0));
+            let rel = ((v - mid).abs() / half).min(1.0);
+            wmax * (1.0 - rel.powi(3)).cbrt()
+        };
+        let (s, c) = self.roll.sin_cos();
+        let z = if c >= 0.0 { w } else { -w };
+        (u, HEAD_AXIS_V + (v - HEAD_AXIS_V) * c - z * s)
+    }
+
+    /// The ears show: not while the head lies on its side, ears away from the viewer.
+    fn ears_show(&self) -> bool {
+        self.roll.sin().abs() < 0.8
+    }
+
     /// Frame point of head pixel (u, v).
     fn map(&self, u: f32, v: f32) -> (f32, f32) {
+        let (u, v) = self.rolled(u, v);
         let (s, c) = self.a.sin_cos();
         let m = [c * self.sx, s * self.sy, -s * self.sx, c * self.sy];
         let (du, dv) = (u - HEAD_PIVOT.0 as f32, v - HEAD_PIVOT.1 as f32);
@@ -774,6 +814,7 @@ impl Frame {
                 sx: h.1,
                 sy: h.2,
                 at: (h.3, h.4),
+                roll: h.5,
             },
             ext,
         }
@@ -823,6 +864,9 @@ pub struct Sprite {
     turn: f32,
     /// The put-together silhouette, for every pose but the plain seated one.
     rig: Option<std::rc::Rc<Frame>>,
+    /// Rows each screen column is taken down by (settling into the water while wading;
+    /// empty otherwise), sampled between the columns' middles.
+    drop: Vec<f32>,
 }
 
 /// How much of a seated head shift template pixel (u, v) takes: all of it on the head (in
@@ -927,7 +971,20 @@ impl Sprite {
                 0.0
             },
             rig,
+            drop: vec![],
         }
+    }
+
+    /// Rows the column under screen x (continuous) is taken down by.
+    fn drop_at(&self, x: f32) -> f32 {
+        let n = self.drop.len();
+        if n == 0 {
+            return 0.0;
+        }
+        let c = (x - 0.5).clamp(0.0, (n - 1) as f32);
+        let i = (c.floor() as usize).min(n - 1);
+        let j = (i + 1).min(n - 1);
+        self.drop[i] + (self.drop[j] - self.drop[i]) * (c - i as f32)
     }
 
     /// Rows per template pixel.
@@ -982,6 +1039,7 @@ impl Sprite {
 
     /// Template pixel (u, v) under screen point (x, y) (continuous, cells).
     fn uv(&self, x: f32, y: f32) -> (i32, i32) {
+        let y = y - self.drop_at(x);
         let vb = (self.gy as f32 + 1.0 - y) / self.rpp();
         let v = TH as f32 - vb;
         let u = (self.x0 - x) * self.f as f32 / self.s;
@@ -994,8 +1052,8 @@ impl Sprite {
     }
 
     fn xyf(&self, u: f32, v: f32) -> (i32, i32) {
-        let y = self.gy as f32 + 1.0 - (TH as f32 - v) * self.rpp();
         let x = self.x0 - self.f as f32 * u * self.s;
+        let y = self.gy as f32 + 1.0 - (TH as f32 - v) * self.rpp() + self.drop_at(x);
         (x.floor() as i32, y.floor() as i32)
     }
 
@@ -1023,13 +1081,21 @@ impl Sprite {
             }
             None => ((u - self.hf) as f32 + 0.5, (v + self.hd) as f32 + 0.5),
         };
-        let y = self.gy as f32 + 1.0 - (TH as f32 - fv) * self.rpp();
-        (self.x0 - self.f as f32 * fu * self.s, y)
+        let x = self.x0 - self.f as f32 * fu * self.s;
+        let y = self.gy as f32 + 1.0 - (TH as f32 - fv) * self.rpp() + self.drop_at(x);
+        (x, y)
     }
 
     /// The head is upside down (on its back).
     fn flipped(&self) -> bool {
-        self.rig.as_ref().is_some_and(|fr| fr.head.sy < 0.0)
+        self.rig
+            .as_ref()
+            .is_some_and(|fr| fr.head.sy * fr.head.roll.cos() < 0.0)
+    }
+
+    /// The ears show (not while the head lies on its side, ears turned away).
+    fn ears_show(&self) -> bool {
+        self.rig.as_ref().is_none_or(|fr| fr.head.ears_show())
     }
 
     /// Template column of the top of the rump, where the bird lands.
@@ -1051,7 +1117,8 @@ impl Sprite {
         let top = self.gy - ((TH - vt) as f32 * self.s / 2.0).ceil() as i32;
         // the soaking body goes on down under the water
         let under = ((vb - TH).max(0) as f32 * self.s / 2.0).ceil() as i32;
-        (a.min(b), a.max(b), top, self.gy + 1 + under)
+        let low = self.drop.iter().fold(0.0f32, |m, &d| m.max(d)).ceil() as i32;
+        (a.min(b), a.max(b), top, self.gy + 1 + under + low)
     }
 
     /// Cells (across and down) of the patch a cell's tone is averaged over: 1 up to a
@@ -1066,11 +1133,11 @@ impl Sprite {
         let mut bits = 0u8;
         for j in 0..3 {
             for i in 0..2 {
-                let (u, v) = self.uv(
+                let (sx, sy) = (
                     x as f32 + (i as f32 + 0.5) / 2.0,
                     y as f32 + (j as f32 + 0.5) / 3.0,
                 );
-                if self.cell(u, v) != b'.' {
+                if self.lit(sx, sy) && !self.spike(sx, sy) {
                     bits |= 1 << (j * 2 + i);
                 }
             }
@@ -1113,6 +1180,27 @@ impl Sprite {
         }
         let sum = sum as f32;
         (bits, (n > 0).then(|| sum / n as f32))
+    }
+
+    /// The sextant block centred on screen point (x, y) is fur.
+    fn lit(&self, x: f32, y: f32) -> bool {
+        let (u, v) = self.uv(x, y);
+        self.cell(u, v) != b'.'
+    }
+
+    /// The lit sextant block at (x, y) is a lone block sticking up out of the outline,
+    /// with nothing beside it or on the row above (where a rotated or settling outline's
+    /// stepped edge just reaches a block's middle): left out, as it would show as a pin.
+    fn spike(&self, x: f32, y: f32) -> bool {
+        if self.rig.is_none() {
+            return false;
+        }
+        let (dx, dy) = (0.5, 1.0 / 3.0);
+        !self.lit(x, y - dy)
+            && !self.lit(x - dx, y)
+            && !self.lit(x + dx, y)
+            && !self.lit(x - dx, y - dy)
+            && !self.lit(x + dx, y - dy)
     }
 
     /// Top and bottom halves of cell (x, y) filled, for the half-block fallback.
@@ -1194,34 +1282,34 @@ pub fn tones(coat: Rgb, v: &Variant) -> [Rgb; 5] {
     ]
 }
 
-/// Tone index (0..4) for a cell whose fur is band `m` (0..9): a band between two tones
-/// is a checkerboard of both, so the blends are dithered.
-fn tone_at(m: f32, x: i32, y: i32, k: f32) -> usize {
-    let t = (m / 9.0 * 4.0).clamp(0.0, 4.0);
-    let lo = t.floor();
-    let fr = t - lo;
-    // the dithered band narrows as the shading spreads over more cells (`k`), so the
-    // checkerboard stays about one cell wide at any size
-    let half = 0.15 / (k * k);
-    let up = if fr < 0.5 - half {
-        false
-    } else if fr > 0.5 + half {
-        true
-    } else {
-        (x + y).rem_euclid(2) == 0
-    };
-    (lo as usize + up as usize).min(4)
+/// The colour of a cell whose fur averages band `m` (0..9): the legs' near-black at 0,
+/// then the five tones at bands 1, 3, 5, 7 and 9, graded in between, so the coat shades
+/// smoothly from the dark back and belly to the lit flank with no edge between tones.
+fn ramp(m: f32, tone: &[Rgb; 5], leg: Rgb) -> Rgb {
+    let keys = [
+        (0.0, leg),
+        (1.0, tone[0]),
+        (3.0, tone[1]),
+        (5.0, tone[2]),
+        (7.0, tone[3]),
+        (9.0, tone[4]),
+    ];
+    let m = m.clamp(0.0, 9.0);
+    for w in keys.windows(2) {
+        let ((a, ca), (b, cb)) = (w[0], w[1]);
+        if m <= b {
+            return lerp(ca, cb, (m - a) / (b - a));
+        }
+    }
+    tone[4]
 }
 
-/// The legs' tone index (past the five coat tones), for fur under `LEG_BAND`.
-const LEG_TONE: usize = 5;
-const LEG_BAND: f32 = 0.6;
-
 /// Paint the sprite for `body` on scratch canvas `sc`.
-fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
+fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &[f32]) {
     let v = variant(body.breed);
     let p = &body.cpose;
-    let sp = Sprite::new(body, w, h);
+    let mut sp = Sprite::new(body, w, h);
+    sp.drop = drop.to_vec();
     // napping: the whole capybara dims a little
     let dim = 0.3 * p.flop;
     let night = (0x10, 0x10, 0x18);
@@ -1244,10 +1332,6 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     let (x0, x1, y0, y1) = sp.bounds();
     let (xa, xb) = (x0.max(0), x1.min(sc.w as i32 - 1));
     let (ya, yb) = (y0.max(0), y1.min(sc.h as i32 - 1));
-    // first pass: each cell's tone index (None off the body)
-    let gw = (xb - xa + 1).max(0) as usize;
-    let gh = (yb - ya + 1).max(0) as usize;
-    let mut grid: Vec<Option<usize>> = vec![None; gw * gh];
     for y in ya..=yb {
         for x in xa..=xb {
             let (bits, m) = sp.sample(x, y);
@@ -1261,48 +1345,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
             if u < MUZZLE && w < JAW {
                 m = m.min(6.75);
             }
-            // every frame's cells take their nearest tone (a checkerboard along the ridge's
-            // edge reads as stripes across the back), and the legs their own dark tone, so
-            // seated, walking and rolling show the same coat
-            let ti = if m < LEG_BAND {
-                LEG_TONE
-            } else {
-                tone_at(m, x, y, 1e3)
-            };
-            grid[(y - ya) as usize * gw + (x - xa) as usize] = Some(ti);
-        }
-    }
-    // a capybara taller than TONE_ROWS: a lone cell whose tone none of its four
-    // neighbours share takes theirs when they agree (no stray specks of light or dark)
-    if sp.tone_k() > 1.0 {
-        let at = |g: &Vec<Option<usize>>, x: i32, y: i32| {
-            if (xa..=xb).contains(&x) && (ya..=yb).contains(&y) {
-                g[(y - ya) as usize * gw + (x - xa) as usize]
-            } else {
-                None
-            }
-        };
-        let old = grid.clone();
-        for y in ya..=yb {
-            for x in xa..=xb {
-                let Some(t) = at(&old, x, y) else { continue };
-                let n: Vec<usize> = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-                    .iter()
-                    .filter_map(|&(a, b)| at(&old, x + a, y + b))
-                    .collect();
-                if n.len() == 4 && !n.contains(&t) && n.iter().all(|&q| q == n[0]) {
-                    grid[(y - ya) as usize * gw + (x - xa) as usize] = Some(n[0]);
-                }
-            }
-        }
-    }
-    for y in ya..=yb {
-        for x in xa..=xb {
-            let Some(ti) = grid[(y - ya) as usize * gw + (x - xa) as usize] else {
-                continue;
-            };
-            let bits = sp.sample(x, y).0;
-            let col = if ti == LEG_TONE { leg_c } else { tone[ti] };
+            let col = ramp(m, &tone, leg_c);
             let full = bits == 63;
             let ch = if sc.ascii {
                 if full { fill } else { '\u{2593}' }
@@ -1378,6 +1421,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb) {
     });
     if let Some(ey) = fold
         && !(sp.rig.is_some() && p.sink > 0.5)
+        && sp.ears_show()
     {
         // (soaking, the ear is the nub on the crown: a dark cell beside the eye's would
         // read as a second bar)
@@ -1634,12 +1678,17 @@ pub fn mud_flecks(sc: &mut Canvas, k: f32) {
 
 /// Paint the capybara's body on `sc` (a scratch canvas the size of the pane).
 pub fn draw_capy(sc: &mut Canvas, body: &Body, w: u16, h: u16) {
+    draw_capy_dropped(sc, body, w, h, &[]);
+}
+
+/// `draw_capy` with each screen column taken down by `drop` rows (see `Sprite::drop`).
+fn draw_capy_dropped(sc: &mut Canvas, body: &Body, w: u16, h: u16, drop: &[f32]) {
     let v = variant(body.breed);
     let from = variant(body.breed_from);
     let coat = lerp(from.coat, v.coat, body.bfade);
     let coat = lerp(coat, (255, 255, 255), 0.3 * body.bright);
     let coat = lerp(coat, (0x30, 0x30, 0x38), 0.8 * body.dark);
-    draw_sprite(sc, body, w, h, coat);
+    draw_sprite(sc, body, w, h, coat, drop);
     mud_flecks(sc, body.mud);
     ruffle_puffs(sc, body, coat);
 }
@@ -1702,7 +1751,7 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     };
     let in_pool = sink > 0.3;
     // the nostril and the eye are notches in their fur cells: left as they are
-    let marks = if sp.rig.is_some() {
+    let mut marks = if sp.rig.is_some() {
         [
             sp.head_xy(nostril_at(&sp).0, nostril_at(&sp).1),
             sp.head_xy(eye_at(&sp).0, eye_at(&sp).1),
@@ -1710,39 +1759,64 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     } else {
         [(-1, -1); 2]
     };
-    // wading: the standing body goes down the pool's side level, keeping its outline (a
-    // column-by-column tilt bent the back into a hump), as deep as the share of it over
-    // the water; the legs left on the bank go down the bank out of sight
+    // wading: it walks into the pool's shallows (the feet under the water line), then
+    // settles down where it stands until only a thin strip of back is above the water, as
+    // the swimming one's (`SOAK_BACK`), the rump going lower than the chest (the swimming
+    // back's slope into the water). The head stops with its nostril a row above the water
+    // and the neck stretches down after the body.
     if let Some(pl) = pool
-        && sink > 0.0
+        && sink > WADE_IN
         && sink < 1.0
+        && sp.rig.is_some()
     {
-        let depth = wade_depth(&pl, sp.s, sp.gy) as f32;
         let tops: Vec<Option<usize>> = (0..sc.w)
             .map(|x| (0..sc.h).find(|&y| sc.cells[y * sc.w + x].fg.is_some()))
             .collect();
         let cols: Vec<usize> = (0..sc.w).filter(|&x| tops[x].is_some()).collect();
         if let (Some(&x0), Some(&x1)) = (cols.first(), cols.last()) {
-            let len = (x1 - x0).max(1) as f32;
-            let past = ((pl.x1 + 1 - x0 as i32) as f32 / len).clamp(0.0, 1.0);
-            let drop = |_: usize| depth * past;
-            // never so deep that a column's top (the head's, at the front) goes under: it
-            // keeps three rows above the water line, as the soaking head does
-            let mut scale = 1.0f32;
-            for &x in &cols {
-                let room = (soak_line(&pl) - 3 - tops[x].unwrap_or(0) as i32).max(0) as f32;
-                if drop(x) > room {
-                    scale = scale.min(room / drop(x));
+            let k = ((sink - WADE_IN) / (1.0 - WADE_IN)).clamp(0.0, 1.0);
+            let k = 1.0 - (1.0 - k) * (1.0 - k);
+            let line = soak_line(&pl) as f32;
+            // the back of the head, the end of the neck (head pixels past the skull) and
+            // the rump's end
+            let mid = HEAD_PIVOT.1;
+            let xa = sp.head_xyf(HEAD_LEN, mid).0;
+            let xb = sp.head_xyf(HEAD_LEN + WADE_NECK, mid).0;
+            let xr = if xb > xa { x1 as f32 + 1.0 } else { x0 as f32 };
+            let neck = |x: f32| ((x - xa) / (xb - xa)).clamp(0.0, 1.0);
+            let slope = |x: f32| ((x - xb) / (xr - xb)).clamp(0.0, 1.0);
+            let tilt = WADE_TILT * sp.rpp();
+            let back = (SOAK_BACK * sp.rpp()).max(1.0);
+            // all the way down, as deep as leaves the highest point of the back `SOAK_BACK`
+            // above the line
+            let high = cols
+                .iter()
+                .map(|&x| x as f32 + 0.5)
+                .filter(|&x| neck(x) >= 1.0)
+                .map(|x| tops[x as usize].unwrap_or(sc.h) as f32 + tilt * slope(x))
+                .fold(f32::MAX, f32::min);
+            let deep = (line - back - high).max(0.0);
+            let sunk = |x: f32| k * (deep + tilt * slope(x));
+            // the head goes no lower than its nostril a row above the water
+            let nose = sp.head_xyf(nostril_at(&sp).0, nostril_at(&sp).1).1;
+            let lid = (line - 1.0 - nose.floor()).max(0.0);
+            // whole rows for the head, so its face marks land in the cells its fur went to
+            let head = sunk(xa).min(lid).round();
+            let drop: Vec<f32> = (0..sc.w)
+                .map(|x| {
+                    let x = x as f32 + 0.5;
+                    (head + (sunk(x) - head) * neck(x)).max(0.0)
+                })
+                .collect();
+            sc = Canvas::new(w, h, cv.ascii);
+            draw_capy_dropped(&mut sc, body, w, h, &drop);
+            // the face marks go down with the head
+            let dy = head as i32;
+            for m in marks.iter_mut() {
+                if m.0 >= 0 {
+                    m.1 += dy;
                 }
             }
-            let mut moved = Canvas::new(w, h, cv.ascii);
-            for &x in &cols {
-                let dy = (drop(x) * scale).round() as usize;
-                for y in 0..sc.h.saturating_sub(dy) {
-                    moved.cells[(y + dy) * sc.w + x] = sc.cells[y * sc.w + x];
-                }
-            }
-            sc = moved;
         }
     }
     for y in 0..sc.h {

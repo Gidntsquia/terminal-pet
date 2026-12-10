@@ -515,7 +515,11 @@ def next_round():
 
 def commit(n, msg):
     run(["git", "add", "--"] + [p for p in SOURCES if os.path.exists(os.path.join(ROOT, p))])
-    run(["git", "commit", "--allow-empty", "-q", "-m", f"Capybara r12 panel round {n}: {msg}"])
+    # CAPY_COMMIT_TRAILER: the attribution lines the session that runs the round must end
+    # its commits with (they name that session, so the caller passes them)
+    trailer = os.environ.get("CAPY_COMMIT_TRAILER", "").strip()
+    run(["git", "commit", "--allow-empty", "-q", "-m", f"Capybara r12 panel round {n}: {msg}"]
+        + (["-m", trailer] if trailer else []))
     return run(["git", "rev-parse", "--short", "HEAD"], capture_output=True).stdout.strip()
 
 

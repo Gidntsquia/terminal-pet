@@ -43,11 +43,12 @@ pub struct Variant {
     pub extra: Extra,
 }
 
-// sampled from the reference photo: a red-brown flank, a grey-tan muzzle and cheek (the
-// light tone the belly band lerps to), near-black legs
-const BROWN: Rgb = (0x8A, 0x4E, 0x34);
-const LIGHT: Rgb = (0xB6, 0x97, 0x7F);
-const DARK: Rgb = (0x2E, 0x25, 0x1C);
+// sampled from photo 028 at the pet's size: a muted red-brown flank, a paler grey-brown
+// crown and muzzle (the light tone), red-brown shadows on the back, the lower flank and the
+// belly, near-black legs
+const BROWN: Rgb = (0x7C, 0x4E, 0x3B);
+const LIGHT: Rgb = (0xA8, 0x94, 0x80);
+const DARK: Rgb = (0x2A, 0x18, 0x10);
 
 const fn v(name: &'static str, extra: Extra) -> Variant {
     Variant {
@@ -505,6 +506,23 @@ impl App {
         art::walk_range(self.w, self.h, self.capy_size())
     }
 
+    /// Where the wading capybara stands: it walks from the pool's edge (`edge`) to the
+    /// middle of the pool over the first `art::WADE_IN` of the wade, then settles there.
+    fn wade_x(&self, edge: f32) -> f32 {
+        edge + (self.pool_x() - edge) * (self.capy.sink / art::WADE_IN).min(1.0)
+    }
+
+    /// How fast the wade moves on per second: at walking pace while it walks in or out,
+    /// then over `art::SETTLE_SECS` while it settles into the water or rises out of it.
+    fn wade_rate(&self, edge: f32) -> f32 {
+        let dist = (edge - self.pool_x()).max(1.0);
+        if self.capy.sink < art::WADE_IN {
+            art::WADE_IN * WALK / dist
+        } else {
+            (1.0 - art::WADE_IN) / art::SETTLE_SECS
+        }
+    }
+
     /// Where the capybara soaks: its soaking body over the middle of the pool.
     fn pool_x(&self) -> f32 {
         art::soak_x(self.w, self.h, self.capy_size())
@@ -683,18 +701,18 @@ impl App {
             if !stay && self.capy.sink >= 1.0 {
                 self.capy.soak_done = true;
             }
-            let dist = (edge - self.pool_x()).max(1.0);
+            let rate = self.wade_rate(edge);
             let was = self.capy.sink;
             if want_in || (self.capy.sink > 0.0 && !self.capy.soak_done) {
-                self.capy.sink = (self.capy.sink + dt * WALK / dist).min(1.0);
+                self.capy.sink = (self.capy.sink + dt * rate).min(1.0);
                 self.capy.face = -1.0;
             } else if self.capy.sink > 0.0 {
-                self.capy.sink = (self.capy.sink - dt * WALK / dist).max(0.0);
+                self.capy.sink = (self.capy.sink - dt * rate).max(0.0);
                 self.capy.face = 1.0;
             }
             if self.capy.sink > 0.0 {
-                self.capy.x = edge + (self.pool_x() - edge) * self.capy.sink;
-                if self.capy.sink < 1.0 {
+                self.capy.x = self.wade_x(edge);
+                if self.capy.sink < art::WADE_IN {
                     self.capy.step += self.capy_steps(WALK * dt);
                 }
             }
@@ -713,11 +731,12 @@ impl App {
         } else if self.capy.sink > 0.0 {
             // the soak was cut short: wade out the way it came
             let edge = self.capy_walk_range().0;
-            let dist = (edge - self.pool_x()).max(1.0);
-            self.capy.sink = (self.capy.sink - dt * WALK / dist).max(0.0);
+            self.capy.sink = (self.capy.sink - dt * self.wade_rate(edge)).max(0.0);
             self.capy.face = 1.0;
-            self.capy.x = edge + (self.pool_x() - edge) * self.capy.sink;
-            self.capy.step += self.capy_steps(WALK * dt);
+            self.capy.x = self.wade_x(edge);
+            if self.capy.sink < art::WADE_IN {
+                self.capy.step += self.capy_steps(WALK * dt);
+            }
             if self.capy.sink == 0.0 {
                 self.capy.drip = art::DRIP_SECS;
             }
@@ -2338,10 +2357,10 @@ mod tests {
         }
     }
 
-    /// The standing body has a real capybara's proportions (round 9 A4; rotoscoped off
-    /// photo 028, see scripts/capy_roto.py): nose to rump about 4 times as long as the
-    /// barrel is deep (back to belly), with legs below the belly about a third of its
-    /// height; at 96x22 it still has 2 s of bank to walk between turns.
+    /// The standing body has a real capybara's proportions (photo 028 and Plate 746):
+    /// nose to rump 2.2 to 4 times as long as the barrel is deep (back to belly), with
+    /// legs below the belly about a third of its height; at 96x22 it still has 2 s of bank
+    /// to walk between turns.
     #[test]
     fn standing_body_has_real_proportions_and_room_to_walk() {
         for (w, h) in [(96u16, 22u16), (120, 40)] {
@@ -2375,10 +2394,11 @@ mod tests {
             let len = (r - l + 1) as f32;
             let depth = (belly - top + 1) as f32 * 2.0; // rows are twice as tall as columns
             let legs = (b - belly) as f32 / (b - t + 1) as f32;
-            // round 9 A4: the barrel ~3x as long as deep with the head 1/4 of the length on
-            // top, so nose to rump about 4x (the judged r44 sprite is 3.7x)
+            // round 12: nose to rump measures 3.0x the barrel's depth on photo 028 and
+            // about 2.2x on Plate 746's frames, and the round-1 panel asked for a deeper
+            // barrel with a lower belly than the round-9 bound (2.8-4.3) allowed
             assert!(
-                (2.8..=4.3).contains(&(len / depth)),
+                (2.2..=4.3).contains(&(len / depth)),
                 "{w}x{h}: length {len} cols vs depth {depth} (half-rows)"
             );
             // round 11 R4: legs (belly to feet) about 0.3 of the shoulder height; the back
