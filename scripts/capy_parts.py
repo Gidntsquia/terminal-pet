@@ -2011,6 +2011,7 @@ SEAT_TUCK = (0.35, (-20.0, 5.0, 35.0))
 # on the ground; they want the chest propped up on straight forelegs with a clear gap
 # under it, the sitting photo): the chest's underside drawn up half its depth around the
 # forelegs (round 12: (0, (4.5, 52.7, 68.1)), the body full down to the haunch)
+SEAT_HEAD_A = -0.14  # round-13 loop round 5: the seated head turned this much nose-up of home
 SEAT_AT = 31.4  # station 0 (the neck) at this column
 SEAT_FORE = (30.0, 70.0)  # the near forefoot's wrist column and the elbow's row (round 13: 70, under the raised chest; 74 before)
 # round 18 (the round-17 judges, all three, seated, getting up and sitting up: the head
@@ -2022,8 +2023,8 @@ SEAT_FORE = (30.0, 70.0)  # the near forefoot's wrist column and the elbow's row
 # thigh's edge darker, the belly less drawn up (0.5), the hind foot longer (1.15), from
 # further back, a dark brown rather than near-black
 SEAT_THROAT = (3.0, 1.3, 16.0)
-SEAT_FORE_R = [8.0, 5.6, 4.0, 3.6]  # the seated forelegs' radii: elbow, wrist, paw
-SEAT_FAR = -13.0  # the far foreleg this far ahead of the near one (round 9, the round-8 judges: one dark stub; two legs with a gap)
+SEAT_FORE_R = [7.0, 4.9, 3.5, 3.1]  # the seated forelegs' radii: elbow, wrist, paw
+SEAT_FAR = -8.8  # the far foreleg this far ahead of the near one (round 9, the round-8 judges: one dark stub; two legs with a gap)
 SEAT_FAR_HIND = 0.0  # the far hind foot hidden behind the near one
 SEAT_HIP_W = (66.0, 68.0)  # the hip, world: in the middle of the haunch
 SEAT_KNEE = (52.0, 80.0)  # the near knee: forward and low on the haunch
@@ -2049,7 +2050,7 @@ def seated():
     _, v, _, _ = barrel_points(p)
     # the rump on the ground, the neck's front under the back of the head
     p.anchor = (SEAT_AT, GROUND - 0.01 - v.max())
-    p.head_hp = (0.0, 1.0, 1.0, float(HEAD_PIVOT[0]), float(HEAD_PIVOT[1] + SEAT_TOP))
+    p.head_hp = (SEAT_HEAD_A, 1.0, 1.0, float(HEAD_PIVOT[0]), float(HEAD_PIVOT[1] + SEAT_TOP))
     p.scruff = 0.0
     p.clamp = True
     p.throat = SEAT_THROAT
@@ -2068,8 +2069,8 @@ def seated():
         fore.r_list = list(SEAT_FORE_R)
         # round 12 (the round-11 judges, all three: a dark column down the chest from the
         # jaw): the far foreleg's top, ahead of the chest, in the coat like the near one's
-        fore.band_list = ([(4.6, 4.2), (3.8, 0.8), (0.5, 0.0)] if near
-                          else [(4.3, 3.9), (3.4, 0.7), (0.4, 0.0)])
+        fore.band_list = ([(4.6, 4.3), (4.2, 3.2), (2.2, 1.0)] if near
+                          else [(4.3, 4.0), (3.8, 2.8), (1.9, 0.8)])
         legs.append(fore)
         hdx = dx * SEAT_FAR_HIND  # the far hind foot hides behind the near one
         knee = (SEAT_KNEE[0] + hdx, SEAT_KNEE[1])
