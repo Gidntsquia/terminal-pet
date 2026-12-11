@@ -1367,6 +1367,27 @@ fn dull(c: Rgb, k: f32) -> Rgb {
     lerp(c, (g(6.0), g(0.0), g(-8.0)), k)
 }
 
+/// How far a lying capybara's coat goes to `sandy` (round 18: the round-17 judges, all
+/// three, in the nap, the roll, lying down and sitting up: a saturated red-brown beside the
+/// sleeping photos' dull grey-tan to sandy coat with a darker grey-brown spine and paler
+/// flanks; the standing photo stays red-brown).
+const LIE_DRY: f32 = 0.6;
+
+/// How much of the pose is lying down (on its belly or its back): 0..1.
+fn lying(p: &CapyPose) -> f32 {
+    let (a, b, k) = sil(p);
+    let on = |s: Sil| f32::from(u8::from(matches!(s, Sil::Lie | Sil::Back)));
+    on(a) * (1.0 - k) + on(b) * k
+}
+
+/// Fur colour `c` as the sleeping photos' sun-dried coat: a duller sandy grey-tan of about
+/// its own lightness, a little paler.
+fn sandy(c: Rgb) -> Rgb {
+    let lum = 0.30 * c.0 as f32 + 0.59 * c.1 as f32 + 0.11 * c.2 as f32;
+    let g = |d: f32| (lum + d).round().clamp(0.0, 255.0) as u8;
+    shade(lerp(c, (g(10.0), g(2.0), g(-14.0)), 0.55), 0.7)
+}
+
 /// How much greyer than the flank the back's tones are (round 8: 0.3; round 17: 0.38, the
 /// round-16 judges, all three, wanting a darker, greyer saddle over a redder flank).
 const BACK_DULL: f32 = 0.38;
@@ -1421,7 +1442,9 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     let night = (0x10, 0x10, 0x18);
     // in the water the fur is wet: darker as the body goes in (round 5; round 7 duller)
     let wet = p.sink.clamp(0.0, 1.0);
-    let tone = tones(coat0, v).map(|c| lerp(wet_fur(c, wet), night, dim));
+    // lying, the coat is the sleeping photos' dry sandy grey-tan (round 18)
+    let dry = LIE_DRY * lying(p);
+    let tone = tones(coat0, v).map(|c| lerp(wet_fur(lerp(c, sandy(c), dry), wet), night, dim));
     let back_c = tone[1];
     let belly_c = tone[3];
     let dark_c = shade(lerp(back_c, v.dark, 0.7), -0.4);
@@ -2015,12 +2038,14 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
         // walking in it goes down level as it goes (the legs on the bank go down its
         // slope out of sight), then each column settles onto the swimming line, easing
         // in, the hindquarters ahead of the chest (so the settling body never lies out
-        // past the pool's end over the bank)
+        // past the pool's end over the bank); round 18 (the round-17 judges, all three:
+        // half way in, a short tall head standing well out of the water): faster, so the
+        // head is nearly down to the swimming one's height half way through the settle
         let walk_in = WADE_DIP * deep * (sink / WADE_IN).min(1.0);
         let u_neck = (HEAD_LEN + WADE_NECK) as f32;
         let ease = |x: f32| {
             let rear = ((u_at(x) - u_neck) / (n as f32 - u_neck)).clamp(0.0, 1.0);
-            1.0 - (1.0 - k).powf(2.0 + 3.0 * rear)
+            1.0 - (1.0 - k).powf(3.5 + 2.5 * rear)
         };
         let sunk = |x: f32| walk_in.max(ease(x) * full(x));
         // the head goes no lower than its nostril `SOAK_NOSE` above the water (the
