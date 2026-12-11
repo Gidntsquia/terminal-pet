@@ -117,9 +117,9 @@ HEAD_K = 1.22  # round 14: 1.12 (the round-13 judges, all three: small; 028: 1.0
 # behind the ear, so with the head raised (`HEAD_DROP`) the ear stands clear over a dip
 HEAD_028 = [
     (39.6, 46.0), (37.0, 42.5), (33.5, 39.0), (30.0, 36.0), (26.5, 33.6), (22.0, 33.6),
-    (18.0, 34.4), (14.0, 35.3), (10.0, 36.3), (6.5, 37.5), (3.6, 39.0), (1.6, 41.0),
-    (0.4, 43.4), (0.0, 46.0), (0.0, 49.5), (0.2, 52.4), (0.9, 54.6), (2.2, 56.2), (4.2, 57.2),
-    (7.0, 57.6), (10.0, 57.7), (14.0, 57.5), (18.0, 57.0), (22.0, 56.2), (26.0, 55.4),
+    (18.0, 34.4), (14.0, 35.3), (10.0, 36.2), (6.5, 36.9), (3.2, 37.5), (1.2, 38.4),
+    (0.3, 39.8), (0.0, 43.0), (0.0, 47.0), (0.0, 51.5), (0.3, 54.6), (1.2, 56.5), (3.2, 57.4),
+    (7.0, 57.7), (10.0, 57.7), (14.0, 57.5), (18.0, 57.0), (22.0, 56.2), (26.0, 55.4),
     (30.0, 54.6), (33.5, 53.8), (36.5, 52.4), (38.8, 50.2), (40.3, 47.5), (40.8, 44.0),
 ]
 # round 19 (the round-18 judges, all three, every standing animation: a deep level box with
@@ -127,6 +127,9 @@ HEAD_028 = [
 # want the top sloping to a blunt rounded muzzle and the jaw well above the chest; overlaid
 # on 028 the jaw hung about 6 px low with a 15 px upright front against the photo's 9): the
 # jaw about 2.5 trace units higher and both front corners rounded as 028's
+# round 20 (the round-19 judges, all three: a rounded dome tapering to a soft point like a
+# hamster's; they want a flat top and a tall blunt upright square muzzle): the front upright
+# again with tight corners, the jaw kept at round 19's height
 # round 11 (the round-10 judges, all three: a narrow head tapering to a small rounded snout,
 # the chin cut back and a notch under the jaw; they want a deep box with a tall, blunt,
 # nearly upright muzzle, a full chin reaching nearly as far forward as the nose and the jaw
@@ -183,7 +186,7 @@ EAR_STAND = (*_k((23.2, 32.5)), 3.8, 3.3)  # round 8 (the round-7 judges: a poin
 # a cell behind the eye at 60x20 (the seated-head test)
 # round 7 (the round-6 judges: low and forward, close behind the nose): just under the top
 # line, about two thirds of the way back to the ear
-EYE_STAND = _k((16.0, 41.0))  # round 18 (the round-17 judges: the eye on the top outline; they want it about a third of the way down): 1.6 lower; round 13 (the round-12 judges: on the top edge of the head;
+EYE_STAND = _k((17.3, 40.8))  # round 20 (the round-19 judges, all three: the eye forward, a third of the way back; they want it far back by the ear): 1.3 further back (any more and the seated-head test finds it within a cell of the ear at 60x20);  # round 18 (the round-17 judges: the eye on the top outline; they want it about a third of the way down): 1.6 lower; round 13 (the round-12 judges: on the top edge of the head;
 # they want it high but inside the outline): 1.7 px lower, 0.8 further back; round 12 (the round-11 judges: low and toward the middle;
 # they want it high, about 0.6 of the way from the nose to the ear, as 028's): forward  # round 8 (the round-7 judges: close to the ear, on the flat
 # top): about 0.6 of the way from the nose to the ear, under the brow
@@ -211,7 +214,7 @@ HEAD_STAND_AT = _k(PIVOT_028)  # the pivot (back of the skull at mid-depth), wor
 # round 15 (the round-14 judges, all three: held level, its top in line with the shoulders;
 # they want it carried lower than the back, nose-down): 0.09, between round 13's drooping
 # 0.16 and round 14's level 0.03, the head hung 3 px (`HEAD_DROP`)
-HEAD_WALK_A = HEAD_STAND_A + 0.14  # round 17: 0.14 with the head raised; round 16 (the round-15 judges: level, the muzzle level with the eye; they want the face nearly upright): 0.17; round 14 (the round-13 judges, all three: low, drooping below
+HEAD_WALK_A = HEAD_STAND_A + 0.2  # round 20 (the round-19 judges: held level; they want it nose-down): 0.2; round 17: 0.14 with the head raised; round 16 (the round-15 judges: level, the muzzle level with the eye; they want the face nearly upright): 0.17; round 14 (the round-13 judges, all three: low, drooping below
 # the chest line; 028 and Plate 746: carried forward, nearly level): about the trace's angle
 # round 13 (the round-12 judges, all three: held level at the
 # shoulders' height; they want it tilted down, the nose lower than the ears, 028)
@@ -304,8 +307,8 @@ BARREL_TOP = [
 # throat 1-2 px lower, down to the jaw's back
 BARREL_BOT = [
     (28, 46), (28.6, 51), (29.6, 54.0), (31.2, 55.6), (33.5, 56.8), (36.5, 58.6), (40.0, 61.6),
-    (44.0, 65.2), (48.0, 67.8), (54, 69.2), (62, 69.7), (70, 69.8), (78, 69.4), (86, 68.4),
-    (93, 67.0), (99, 65.4), (104.5, 63.4), (109.5, 61.6), (114.5, 59.8), (119.5, 58.0),
+    (44.0, 65.2), (48.0, 67.8), (54, 70.0), (62, 71.0), (70, 71.3), (78, 70.8), (86, 69.4),
+    (93, 67.6), (99, 65.6), (104.5, 63.4), (109.5, 61.6), (114.5, 59.8), (119.5, 58.0),
     (123.5, 55.8), (126.5, 54.0), (128.2, 52.6),
 ]  # round 9 (the round-8 judges, all three: a flat high belly; they want it sagging lowest
 # just behind the forelegs, 028): about 2.5 px lower from the elbows to mid-body  # round 6: the belly sags 3-4 px lower mid-body (the round-5 judges: a flat, high belly);
@@ -383,8 +386,8 @@ def _stand_of(X, Y):
 
 # round 19 (the round-18 judges J1, J2: a pale grey-tan face; they want the body's colour,
 # only the muzzle greyer): 4.85 and 0.4 before
-FACE_BAND = 4.55
-FACE_NOSE = 0.25
+FACE_BAND = 4.3  # round 20 (the round-19 judges, all three: still a pale greyish-tan head): 4.3 and 0.1, the cheek 0.15
+FACE_NOSE = 0.1
 
 
 def head_shade(X, Y):
@@ -418,7 +421,7 @@ def head_shade(X, Y):
     behind = np.clip((su - EAR_STAND[0] - 1.0) / 5.0, 0, 1)
     band -= 0.8 * np.clip((7.0 - (sv - top)) / 5.0, 0, 1) * behind
     # a paler cheek under and behind the eye (028, the sleeping photos)
-    band += 0.35 * np.exp(-((su - CHEEK_STAND[0]) ** 2 / 70.0 + (sv - CHEEK_STAND[1]) ** 2 / 24.0))
+    band += 0.15 * np.exp(-((su - CHEEK_STAND[0]) ** 2 / 70.0 + (sv - CHEEK_STAND[1]) ** 2 / 24.0))
     return band - head_jaw(X + HEAD_PIVOT[0], Y + HEAD_PIVOT[1])
 
 
@@ -577,8 +580,8 @@ def head_half_width(u, v):
 # thick, sturdy legs, a heavy thigh and broad feet): thicker all the way down
 # round 12 (the round-11 judges, all three: thin legs, the hind pair one lump): thicker
 # below the elbow and the stifle, the feet broader
-FORE_R = [9.5, 6.0, 3.8, 2.8]  # round 18 (the round-17 judges: thin stubs; they want a heavy forearm): the forearm and the wrist thicker; round 17 (the round-16 judges: the feet small round blobs; they want them long and flat): the paw 2.8 thick (3.6 before), FORE_TOE 5; round 13: slimmer below the elbow (the round-12 judges: stubs)
-HIND_R = [10.5, 6.6, 3.8, 3.4, 2.6]  # round 18 (the round-17 judges, all three: the rump a ball bulging behind the hind legs; the hip's 13.5 stood 7 px past the rump's end): the hip 10.5; round 17: the sole and toes flatter (3.6, 3.3 before)
+FORE_R = [10.0, 7.0, 4.6, 3.2]  # round 20 (the round-19 judges, all three: thin straight posts): thicker;  # round 18 (the round-17 judges: thin stubs; they want a heavy forearm): the forearm and the wrist thicker; round 17 (the round-16 judges: the feet small round blobs; they want them long and flat): the paw 2.8 thick (3.6 before), FORE_TOE 5; round 13: slimmer below the elbow (the round-12 judges: stubs)
+HIND_R = [10.5, 7.8, 4.8, 3.8, 2.8]  # round 20: thicker below the hip;  # round 18 (the round-17 judges, all three: the rump a ball bulging behind the hind legs; the hip's 13.5 stood 7 px past the rump's end): the hip 10.5; round 17: the sole and toes flatter (3.6, 3.3 before)
 FORE_LEN = (19.0, 18.0)  # upper arm, forearm
 HIND_LEN = (18.5, 20.0)  # thigh, shank
 SHOULDER = (41.0, 55.0)  # standing, world: in the chest, behind the throat (round 8: the
@@ -1762,7 +1765,7 @@ LIE_TUCK = (-0.6, (-30.0, 6.0, 38.0))  # round 9 (the round-8 judges, all three:
 # round 13 (the round-12 judges, all three: faint dark smudges): the paw and the long sole
 # darker, against the coat (round 12: the paw 2.6 to 1.8, the sole 2.6 to 1.5)
 LIE_FORE_BANDS = [(5.0, 4.6), (4.4, 3.4), (2.8, 2.0)]  # round 16 (the round-15 judges: the lying feet dark blocks; the sleeping photos: grey, near the coat): lighter
-LIE_HIND_BANDS = [(5.0, 4.6), (4.6, 3.6), (2.2, 1.6), (1.6, 1.2)]  # round 19 (the round-18 judges: no feet lying): the sole darker
+LIE_HIND_BANDS = [(4.2, 4.0), (4.0, 3.4), (2.2, 1.6), (1.6, 1.2)]  # round 19 (the round-18 judges: no feet lying): the sole darker
 LIE_HIND_RIM = 0.0
 
 
