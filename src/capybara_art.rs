@@ -1371,7 +1371,7 @@ fn dull(c: Rgb, k: f32) -> Rgb {
 /// three, in the nap, the roll, lying down and sitting up: a saturated red-brown beside the
 /// sleeping photos' dull grey-tan to sandy coat with a darker grey-brown spine and paler
 /// flanks; the standing photo stays red-brown).
-const LIE_DRY: f32 = 0.6;
+const LIE_DRY: f32 = 0.35;
 
 /// How much of the pose is lying down (on its belly or its back): 0..1.
 fn lying(p: &CapyPose) -> f32 {
