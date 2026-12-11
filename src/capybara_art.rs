@@ -1736,6 +1736,27 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     } else if sp.open {
         let (mx, my) = sp.head_xy(MOUTH_AT.0, MOUTH_AT.1);
         put_feature(sc, mx, my, g(sc, '\u{2588}', 'o'), shade(NOSE, 0.1));
+    } else if !sc.ascii && blocks() == Blocks::Sextant && sp.ears_show() && !sp.flipped() {
+        // round 13 (the round-12 judges, all three: no mouth or chin on the blunt muzzle):
+        // the shut mouth is a line of night one sextant pixel high along the mouth line from
+        // the corner forward, stopping two head pixels short of the muzzle's front so the
+        // outline stays whole (cut through the front it read as an open beak), so the deep
+        // upper lip and the chin read apart (not in the water, where the muzzle's lower half
+        // is under it)
+        if p.sink <= 0.0 {
+            let (cx, cy) = sp.head_xyf(MOUTH_AT.0 + 1, MOUTH_AT.1);
+            let (lx, ly) = sp.head_xyf(2, MOUTH_AT.1);
+            let (cx, cy, lx, ly) = (cx * 2.0, cy * 3.0, lx * 2.0, ly * 3.0);
+            let n = ((lx - cx).abs().max((ly - cy).abs()).ceil() as i32).max(1);
+            for k in 0..=n {
+                let t = k as f32 / n as f32;
+                cut_px(
+                    sc,
+                    (cx + (lx - cx) * t).floor() as i32,
+                    (cy + (ly - cy) * t).floor() as i32,
+                );
+            }
+        }
     }
     if body.blush > 0.2 {
         let (bx, by) = sp.head_xy(CHEEK_AT.0, CHEEK_AT.1);
