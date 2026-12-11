@@ -97,16 +97,21 @@ ROOT = os.path.dirname(HERE)
 # round 14 (the round-13 judges, all three: a short low wedge whose top runs into the back;
 # overlaid on 028 at 1.15 nose-down the chin hung 8 px under the photo's and the nose top
 # 4 px low): 1.08, held at the trace's angle so it overlays 028's head
-HEAD_K = 1.12  # round 14: 1.12 (the round-13 judges, all three: small; 028: 1.0); round 13: 1.15 (the round-12 judges read the 1.3 head as merged into the body,
+# round 15 (the round-14 judges, all three, every animation: a short rounded lump with a
+# bulb snout, its top flush with the neck; they want a large, long, deep box with a tall
+# flat blunt muzzle, about a third of the body's length, nose-down and clearly set apart):
+# 1.22, the top line from the eye forward raised so the muzzle is nearly as deep as the
+# cheek, the front upright with tight corners
+HEAD_K = 1.22  # round 14: 1.12 (the round-13 judges, all three: small; 028: 1.0); round 13: 1.15 (the round-12 judges read the 1.3 head as merged into the body,
 # not small: overlaid on 028 it overran the photo's crown and jaw)
 # round 13 (the round-12 judges, all three, every animation: no neck, the chin line running
 # straight back into the chest; the head merged into the body): the jaw rises from the chin
 # to the throat as 028's, so a throat shows under the jaw's back
 HEAD_028 = [
-    (39.6, 37.2), (37.0, 34.6), (33.5, 33.3), (30.0, 32.6), (26.0, 33.0), (22.0, 33.7),
-    (18.0, 34.7), (14.0, 35.9), (10.0, 37.2), (6.5, 38.4), (3.6, 39.4), (1.8, 40.5),
-    (0.6, 42.0), (0.0, 44.0), (0.0, 47.0), (0.2, 50.5), (0.7, 54.0), (1.8, 56.6), (3.6, 58.0),
-    (6.0, 58.6), (9.0, 59.0), (13.0, 58.8), (17.0, 58.2), (21.0, 57.0), (25.0, 55.9),
+    (39.6, 37.2), (37.0, 34.6), (33.5, 33.3), (30.0, 32.6), (26.0, 33.0), (22.0, 33.6),
+    (18.0, 34.4), (14.0, 35.3), (10.0, 36.2), (6.5, 37.0), (3.6, 37.7), (1.6, 38.6),
+    (0.5, 40.0), (0.0, 42.0), (0.0, 47.0), (0.1, 51.0), (0.5, 54.5), (1.5, 57.0), (3.4, 58.4),
+    (6.0, 58.9), (9.0, 59.0), (13.0, 58.8), (17.0, 58.2), (21.0, 57.0), (25.0, 55.9),
     (29.0, 55.0), (33.0, 53.8), (36.0, 52.0), (38.5, 49.8), (40.2, 47.0), (40.8, 44.0),
 ]
 # round 11 (the round-10 judges, all three: a narrow head tapering to a small rounded snout,
@@ -147,7 +152,7 @@ HEAD_TOP = sorted(_k(q) for q in HEAD_028[:9])
 # tall, low at the back of the crown, barely above the outline
 # round 7 (the round-6 judges: a tiny point lying down, a spike seated): a rounded cup
 # about as tall as it is wide above the crown, as in the photos
-EAR_STAND = (*_k((22.5, 33.1)), 3.8, 3.3)  # round 8 (the round-7 judges: a pointed peak or
+EAR_STAND = (*_k((23.2, 32.5)), 3.8, 3.3)  # round 8 (the round-7 judges: a pointed peak or
 # a tall block): wider than it is tall, a rounded cup; round 10 (overlaid on 028: twice the
 # photo's width and 7 px behind it): a small round cup at the crown's front, rising about 4
 # px over it; round 11: 0.7 px higher, so it still rises two sextant rows over the crown of
@@ -160,16 +165,19 @@ EAR_STAND = (*_k((22.5, 33.1)), 3.8, 3.3)  # round 8 (the round-7 judges: a poin
 # round 14 (the round-13 judges, all three: a tiny flat bump far back on the head; they
 # want a distinct rounded flap just behind the eye): where it was (further forward put it
 # within a cell of the eye at 60x20), narrower and 0.3 px taller, 3.8 by 3.3
+# round 15: 0.6 px higher and 0.7 px further back, so it still rises two sextant rows over
+# the boxier head's raised forehead (`HEAD_028`'s top line from the eye forward) and stays
+# a cell behind the eye at 60x20 (the seated-head test)
 # round 7 (the round-6 judges: low and forward, close behind the nose): just under the top
 # line, about two thirds of the way back to the ear
 EYE_STAND = _k((16.0, 39.4))  # round 13 (the round-12 judges: on the top edge of the head;
 # they want it high but inside the outline): 1.7 px lower, 0.8 further back; round 12 (the round-11 judges: low and toward the middle;
 # they want it high, about 0.6 of the way from the nose to the ear, as 028's): forward  # round 8 (the round-7 judges: close to the ear, on the flat
 # top): about 0.6 of the way from the nose to the ear, under the brow
-NOSTRIL_STAND = _k((1.6, 41.4))  # at the top front corner of the blunt muzzle (round 6;
+NOSTRIL_STAND = _k((1.6, 39.8))  # at the top front corner of the blunt muzzle (round 6;
 # round 12, the round-11 judges: halfway down the front; they want it near the top;
 # round 13, the round-12 judges again: mid-height on the front): 1.3 px higher
-EAR_AT_STAND = _k((22.3, 32.7))  # the shadow inside the ear
+EAR_AT_STAND = _k((23.0, 32.1))  # the shadow inside the ear
 CHEEK_STAND = _k((16.0, 49.0))
 MOUTH_STAND = _k((6.0, 53.0))  # the mouth corner, under the muzzle's front
 EAR_N = 3.0  # the ear's superellipse power: a round leaf (round 12: 2.0's top was one pixel,
@@ -187,7 +195,10 @@ HEAD_STAND_AT = _k(PIVOT_028)  # the pivot (back of the skull at mid-depth), wor
 # standing and walking, the head turned this much further nose-down than traced (round 8:
 # the round-7 judges, all three: the nose straight forward; they want the muzzle below the
 # eye line, as in 028 and Plate 746)
-HEAD_WALK_A = HEAD_STAND_A + 0.03  # round 14 (the round-13 judges, all three: low, drooping below
+# round 15 (the round-14 judges, all three: held level, its top in line with the shoulders;
+# they want it carried lower than the back, nose-down): 0.09, between round 13's drooping
+# 0.16 and round 14's level 0.03, the head hung 3 px (`HEAD_DROP`)
+HEAD_WALK_A = HEAD_STAND_A + 0.09  # round 14 (the round-13 judges, all three: low, drooping below
 # the chest line; 028 and Plate 746: carried forward, nearly level): about the trace's angle
 # round 13 (the round-12 judges, all three: held level at the
 # shoulders' height; they want it tilted down, the nose lower than the ears, 028)
@@ -364,7 +375,10 @@ def head_shade(X, Y):
     # fading out by the ear, the cheek under the eye too
     # round 14 (the round-13 judges, all three: a greyer, paler muzzle; 028's muzzle
     # 87674F against an 6F4C33 cheek): 1.2 bands paler at the nose
-    band += 1.2 * np.clip((27.0 - su) / 19.0, 0, 1)
+    # round 15 (the round-14 judges, J1 in seven animations, J2: a pale pinkish-grey patch
+    # over the front third; they want the muzzle the head's brown, only a little greyer):
+    # 0.4 bands paler at the nose
+    band += 0.4 * np.clip((27.0 - su) / 19.0, 0, 1)
     top = np.interp(su, [u for u, _ in HEAD_TOP], [v for _, v in HEAD_TOP])
     # round 7 (the round-6 judges: the head read as only its pale front, the back's dark
     # band running over the crown): the crown the head's own brown in front of the ear,
@@ -554,7 +568,7 @@ THIGH_DL = 19.0  # the near thigh's hip, out at the body's side so it shows on t
 # from the shoulders (028, Plate 746: a thick neck sloping down, the head below the back;
 # the round-2 judges: no neck, the head stuck straight out at the back's height); the slope
 # runs from just behind the head to NECK_SLOPE_TO along the spine
-HEAD_DROP = 1.0  # round 14 (the round-13 judges: low): 1; round 13 (the round-12 judges: the head at the shoulders' height): 3; round 9 (the round-8 judges: the chin at the belly line): 1; round 8 (the round-7 judges, all three: the head held high, level with
+HEAD_DROP = 3.0  # round 15 (the round-14 judges: the top flush with the neck): 3; round 14 (the round-13 judges: low): 1; round 13 (the round-12 judges: the head at the shoulders' height): 3; round 9 (the round-8 judges: the chin at the belly line): 1; round 8 (the round-7 judges, all three: the head held high, level with
 # the shoulders): 4.5 px lower, the neck's top sloping down to it; round 6: 0
 NECK_SLOPE_TO = 45.0
 # round 10 (the round-9 judges, all three: the head's top runs straight up into the back
@@ -562,7 +576,7 @@ NECK_SLOPE_TO = 45.0
 # top lowered 3 px behind the head and rising back to the shoulders by NECK_SLOPE_TO, so it
 # runs nearly level from the crown to mid-neck before the back rises (028); the head itself
 # hangs only HEAD_DROP
-NECK_SCRUFF = 3.0
+NECK_SCRUFF = 4.0  # round 15 (the round-14 judges: no step where the head meets the neck): 4
 
 
 class Leg:
@@ -629,9 +643,12 @@ class Leg:
             return [(4.4, 3.4), (0.2, 0.0)] + [(0.0, 0.0)] * (n - 2)
         # round 13 (the round-12 judges: four equal dark stubs): the far pair a dark brown,
         # not near-black, so the near legs stand out in front of them
+        # round 15 (the round-14 judges J1, J3: the lower legs mid-brown, close to the body's
+        # colour; the standing photo: all four lower legs near-black): the far pair black
+        # below the elbow and the knee too, a shade off the near pair's
         if self.hind:
-            return [(3.2, 2.9), (1.5, 1.2)] + [(1.0, 0.8)] * (n - 2)
-        return [(3.2, 2.6), (1.5, 1.2)] + [(1.0, 0.8)] * (n - 2)
+            return [(3.2, 2.9), (0.6, 0.45)] + [(0.45, 0.35)] * (n - 2)
+        return [(3.2, 2.6), (0.6, 0.45)] + [(0.45, 0.35)] * (n - 2)
 
 
 class Pose:
@@ -1504,8 +1521,14 @@ def lie():
     return p
 
 
-LIE_KNOTS = [(0.0, -0.45), (20.0, -0.22), (40.0, -0.06), (60.0, 0.08), (80.0, 0.26),
-             (BARREL_LEN, 0.95)]
+LIE_KNOTS = [(0.0, -0.6), (18.0, -0.3), (36.0, -0.06), (56.0, 0.14), (76.0, 0.36),
+             (BARREL_LEN, 1.15)]
+# round 15 (the round-14 judges, all three: a long low slab about 3:1, highest at the rear,
+# the head's top far below the back with no ears; they want a bulky mound about 2:1, high
+# over the shoulders and the middle, the head's top near the back's and the ears up): the
+# spine arched more so the peak moves forward to mid-back and the rump curls down sooner,
+# the body a little deeper (`LIE_DEPTH_K` 1.04) and barely sunk (`LIE_SINK` 1.5), the head
+# raised 4 px, tipped 0.16 nose-down, the nape no longer raised over the ear (`LIE_SCRUFF`)
 # round 14 (the round-13 judges, all three: a long low slab barely taller than the head;
 # they want a high rounded mound, tallest over the middle and the hips, much taller than
 # the resting head, the rump rounding down): the spine rising from behind the head and
@@ -1527,13 +1550,13 @@ LIE_KNOTS = [(0.0, -0.45), (20.0, -0.22), (40.0, -0.06), (60.0, 0.08), (80.0, 0.
 # than the shoulders): lying, the haunch spreads on the ground and the body is shallower
 # toward the rump (`Pose.depth_k`), so the top is an even loaf, highest at mid-back, about
 # a row over the crown of the resting head (the side-view sleeping photo)
-LIE_DEPTH_K = 0.95  # round 14: 0.95; round 13 (the round-12 judges: a tall loaf; long and low): 0.88; round 12 (the round-11 judges, all three: a long low wedge; they want a
+LIE_DEPTH_K = 1.04  # round 15: 1.04; round 14: 0.95; round 13 (the round-12 judges: a tall loaf; long and low): 0.88; round 12 (the round-11 judges, all three: a long low wedge; they want a
 # tall rounded loaf about twice the head's height): nearly the standing depth (0.88 before)
 # round 7: the arched mound's rump curls out behind, so its spine is a little shorter and
 # the lying body measures the standing one's length (`measure`; the round-6 judges: the
 # body's length changes between poses)
 LIE_LEN_K = 0.945  # round 8: 0.945 with the round-8 mound (it measured 1.25 cells long at 0.97)
-LIE_SINK = 2.5  # round 14: 2.5; round 13 (the round-12 judges: long, low): 6.5; round 12 (the round-11 judges: a long low wedge): 4.5; round 9 (the round-8 judges: the head small, its top well below the back): 6; round 7: 3 (taller); round 6: the belly spreads a little, the crown nearly as high as the back
+LIE_SINK = 1.5  # round 15: 1.5; round 14: 2.5; round 13 (the round-12 judges: long, low): 6.5; round 12 (the round-11 judges: a long low wedge): 4.5; round 9 (the round-8 judges: the head small, its top well below the back): 6; round 7: 3 (taller); round 6: the belly spreads a little, the crown nearly as high as the back
 # (the side-view sleeping photo); round 5: the belly barely spreads, so the body keeps its depth as a mound
 # (round 4 sank it 11 and the judges saw a flat slab); before that: a low level mound
 # about as high as the crown of the big head resting on its chin (the side-view sleeping photo;
@@ -1542,17 +1565,17 @@ LIE_SINK = 2.5  # round 14: 2.5; round 13 (the round-12 judges: long, low): 6.5;
 # round 8, the round-7 judges: the back of that tipped skull rose as a second bump behind
 # the ear, a block apart from the back): tipped 0.25, the long head low and flat on the
 # ground with its top running into the back (the kilby and resting photos)
-LIE_HEAD_A = HEAD_STAND_A + 0.24
+LIE_HEAD_A = HEAD_STAND_A + 0.16  # round 15: 0.16 (the crown up toward the back's line)
 # round 13 (the round-12 judges, all three: the lying head held level with the nose off the
 # ground; they want it resting chin-down with the nose on the ground, the sleeping photo):
 # tipped 0.24 nose-down
 # round 9 (the round-8 judges: the lying head small with its top well below the back and a
 # drooping snout): tipped 0.12, the top nearly level with the shoulders, the chin down
-LIE_HEAD_OFF = (-2.0, 0.0)
+LIE_HEAD_OFF = (-2.0, -4.0)  # round 15: 4 px higher (the round-14 judges: the top far below the back)
 # round 8 (the round-7 judges, all three: the head a separate block with a step down behind
 # it): the neck's top raised behind the resting head, so the back runs from the crown up
 # into the mound (the kilby and resting photos)
-LIE_SCRUFF = -6.0
+LIE_SCRUFF = 1.5  # round 15 (the round-14 judges: no ears lying): the ear clear of the nape; -6 before
 # round 13 (the round-12 judges, all three: the feet only dark smudges; they want the
 # forefoot tucked forward under the chin): the forearm along the ground further forward
 LIE_ELBOW = (50.0, GROUND - 5.5)
@@ -1901,7 +1924,10 @@ def seated():
 # and falls away behind it, the back starting under the crown and bent sooner, so it meets
 # the water about 0.9 of the nose-to-ear length behind the ear (the swimming photo: 0.86;
 # round 12: 1.5), and the nostril lower (the photo: about 6.5 px above the water)
-SOAK_KNOTS = [(0.0, 0.3), (16.0, 0.7), (36.0, 1.05), (BARREL_LEN, 1.3)]
+# round 15 (the round-14 judges, all three: the back drops steeply behind the ear): bent
+# less at first, so the back slopes evenly from the ear and meets the water about one
+# nose-to-ear length behind it (round 14: level for a short way, then a steep drop at 0.85)
+SOAK_KNOTS = [(0.0, 0.2), (16.0, 0.55), (36.0, 0.95), (BARREL_LEN, 1.3)]
 SOAK_BACK = 12.0  # round 14 (the round-13 judges: a hump behind the head): 12 (round 13: 15); pixels of the back's highest point (the neck) above the water
 SOAK_HEAD_A = HEAD_STAND_A - 0.2  # round 13: nose-up (round 9: -0.08, nearly level)
 SOAK_NOSE = 10.5  # round 14 (the round-13 judges, all three: the head above the water short and squat, the eye at mid-height and the nostril low; the swimming photo: the water at the chin): 10.5; round 13: 8; round 9 (the round-8 judges: the whole head out, the chin and cheek too): 10; the nostril this many pixels above the water (the swimming photo): the
@@ -2107,7 +2133,7 @@ def grey_of(c):
 
 MUZZLE_TINT = (2, 0, -2)  # round 14: the fur's own lightness, a neutral warm grey; round 9: (-8,
 # -10, -10), a darker grey, not a pale pink tip (the round-8 judges)
-MUZZLE_MIX = 0.45  # round 14: 0.45; 0.4 before
+MUZZLE_MIX = 0.35  # round 15 (the round-14 judges: a pale pinkish-grey muzzle): 0.35; round 14: 0.45; 0.4 before
 
 
 def ramp(m, tone):

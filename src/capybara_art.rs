@@ -1349,12 +1349,13 @@ fn wet_fur(c: Rgb, k: f32) -> Rgb {
 /// all three, wanted the snout greyer than the red-brown coat, as in 028 and the sleeping
 /// photos; round 9: the round-8 judges read a pale pink tip and want it greyer and darker,
 /// not paler; round 14: the round-13 judges, all three, saw the muzzle the head's colour,
-/// so a neutral grey of the fur's own lightness, mixed a little more); the sprite mixes it
-/// in by how much of a cell is muzzle.
+/// so a neutral grey of the fur's own lightness, mixed a little more; round 15: the
+/// round-14 judges read a pale pinkish-grey patch, so mixed less, 0.35); the sprite mixes
+/// it in by how much of a cell is muzzle.
 fn muzzle_grey(c: Rgb) -> Rgb {
     let lum = 0.30 * c.0 as f32 + 0.59 * c.1 as f32 + 0.11 * c.2 as f32;
     let g = |d: f32| (lum + d).round().clamp(0.0, 255.0) as u8;
-    lerp(c, (g(2.0), g(0.0), g(-2.0)), 0.45)
+    lerp(c, (g(2.0), g(0.0), g(-2.0)), 0.35)
 }
 
 /// `c` moved `k` of the way to a warm grey of its own lightness (round 8: the round-7
