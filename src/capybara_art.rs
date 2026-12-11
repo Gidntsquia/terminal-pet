@@ -1367,8 +1367,12 @@ fn dull(c: Rgb, k: f32) -> Rgb {
     lerp(c, (g(6.0), g(0.0), g(-8.0)), k)
 }
 
-/// How much greyer than the flank the back's tones are (round 8: 0.3).
-const BACK_DULL: f32 = 0.3;
+/// How much greyer than the flank the back's tones are (round 8: 0.3; round 17: 0.38, the
+/// round-16 judges, all three, wanting a darker, greyer saddle over a redder flank).
+const BACK_DULL: f32 = 0.38;
+
+/// How far the back's tone is toward the dark (round 17: 0.48; 0.42 before).
+const BACK_DARK: f32 = 0.48;
 
 /// The five fur tones of a look, dark to light: shadow, back, flank, belly, highlight
 /// (round 6: the back's tone darker, so the saddle reads against the flank; round 8: the
@@ -1376,7 +1380,7 @@ const BACK_DULL: f32 = 0.3;
 pub fn tones(coat: Rgb, v: &Variant) -> [Rgb; 5] {
     [
         shade(dull(lerp(coat, v.dark, 0.6), BACK_DULL), -0.25),
-        dull(lerp(coat, v.dark, 0.42), BACK_DULL),
+        dull(lerp(coat, v.dark, BACK_DARK), BACK_DULL),
         coat,
         lerp(coat, v.light, 0.55),
         lerp(v.light, (0xFF, 0xF6, 0xE8), 0.3),
@@ -1411,8 +1415,9 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     let p = &body.cpose;
     let mut sp = Sprite::new(body, w, h);
     sp.drop = drop.to_vec();
-    // napping: the whole capybara dims a little
-    let dim = 0.3 * p.flop;
+    // napping: the whole capybara dims a little (round 17: 0.12; the round-16 judges, all
+    // three, read the nap a dark even red-brown beside the pale sleeping photos at 0.3)
+    let dim = 0.12 * p.flop;
     let night = (0x10, 0x10, 0x18);
     // in the water the fur is wet: darker as the body goes in (round 5; round 7 duller)
     let wet = p.sink.clamp(0.0, 1.0);

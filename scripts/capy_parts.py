@@ -111,8 +111,12 @@ HEAD_K = 1.22  # round 14: 1.12 (the round-13 judges, all three: small; 028: 1.0
 # the throat stepping in under it; they want a deep box with a tall square front and a deep
 # jaw running smoothly into the chest): the front's corners tighter and the jaw level and
 # about 1-3 px deeper back to the throat
+# round 17 (the round-16 judges, all three: the head's top runs straight into the back with
+# the ear a notch inside the outline and no dip behind it; overlaid on the standing photo the
+# head sat about 9 px low, its chin at the belly line): the back of the skull rounded down
+# behind the ear, so with the head raised (`HEAD_DROP`) the ear stands clear over a dip
 HEAD_028 = [
-    (39.6, 37.2), (37.0, 34.6), (33.5, 33.3), (30.0, 32.6), (26.0, 33.0), (22.0, 33.6),
+    (39.6, 46.0), (37.0, 42.5), (33.5, 39.0), (30.0, 36.0), (26.5, 33.6), (22.0, 33.6),
     (18.0, 34.4), (14.0, 35.3), (10.0, 36.2), (6.5, 37.0), (3.0, 37.6), (1.0, 38.2),
     (0.2, 39.2), (0.0, 42.0), (0.0, 47.0), (0.0, 52.0), (0.2, 56.0), (0.8, 58.2), (2.4, 59.4),
     (6.0, 59.8), (10.0, 60.0), (14.0, 60.0), (18.0, 59.7), (22.0, 59.1), (26.0, 58.3),
@@ -202,7 +206,7 @@ HEAD_STAND_AT = _k(PIVOT_028)  # the pivot (back of the skull at mid-depth), wor
 # round 15 (the round-14 judges, all three: held level, its top in line with the shoulders;
 # they want it carried lower than the back, nose-down): 0.09, between round 13's drooping
 # 0.16 and round 14's level 0.03, the head hung 3 px (`HEAD_DROP`)
-HEAD_WALK_A = HEAD_STAND_A + 0.17  # round 16 (the round-15 judges: level, the muzzle level with the eye; they want the face nearly upright): 0.17; round 14 (the round-13 judges, all three: low, drooping below
+HEAD_WALK_A = HEAD_STAND_A + 0.14  # round 17: 0.14 with the head raised; round 16 (the round-15 judges: level, the muzzle level with the eye; they want the face nearly upright): 0.17; round 14 (the round-13 judges, all three: low, drooping below
 # the chest line; 028 and Plate 746: carried forward, nearly level): about the trace's angle
 # round 13 (the round-12 judges, all three: held level at the
 # shoulders' height; they want it tilted down, the nose lower than the ears, 028)
@@ -559,8 +563,8 @@ def head_half_width(u, v):
 # thick, sturdy legs, a heavy thigh and broad feet): thicker all the way down
 # round 12 (the round-11 judges, all three: thin legs, the hind pair one lump): thicker
 # below the elbow and the stifle, the feet broader
-FORE_R = [9.0, 5.2, 3.4, 3.6]  # round 13: slimmer below the elbow (the round-12 judges: stubs)
-HIND_R = [13.5, 6.6, 3.8, 3.6, 3.3]
+FORE_R = [9.0, 5.2, 3.4, 2.8]  # round 17 (the round-16 judges: the feet small round blobs; they want them long and flat): the paw 2.8 thick (3.6 before), FORE_TOE 5; round 13: slimmer below the elbow (the round-12 judges: stubs)
+HIND_R = [13.5, 6.6, 3.8, 3.4, 2.6]  # round 17: the sole and toes flatter (3.6, 3.3 before)
 FORE_LEN = (19.0, 18.0)  # upper arm, forearm
 HIND_LEN = (18.5, 20.0)  # thigh, shank
 SHOULDER = (41.0, 55.0)  # standing, world: in the chest, behind the throat (round 8: the
@@ -574,7 +578,7 @@ HIND_S = HIP[0] - BARREL_U0
 HIND_META = 8.5  # round 14 (the round-13 judges, all three: long flat dark paddles sticking
 # forward; 028: the hock well up, the foot slanting down to short toes): 8.5; round 9: 10, a long narrow sole (the round-8 judges: round blobs; the lying photo's long hind foot); hock to the ball (round 8: short, the round-7 judges) (round 4: the round-3 judges saw long flat slabs; round
 # 6: the round-5 judges saw nubs and want the long plantigrade hind foot)
-HIND_TOE = 3.0  # the ball to the toes' middle (round 14: 3.0; 3.8 before)
+HIND_TOE = 4.5  # the ball to the toes' middle (round 17: 4.5, the round-16 judges reading small round blobs; round 14: 3.0; 3.8 before)
 HOCK_UP = 9.5  # the standing hock's height over the ground (round 14, 028: about 10.7; 6.8 before)
 LEG_DL = 7.5  # how far the near legs sit toward the viewer (the far ones away)
 THIGH_DL = 19.0  # the near thigh's hip, out at the body's side so it shows on the flank
@@ -582,7 +586,7 @@ THIGH_DL = 19.0  # the near thigh's hip, out at the body's side so it shows on t
 # from the shoulders (028, Plate 746: a thick neck sloping down, the head below the back;
 # the round-2 judges: no neck, the head stuck straight out at the back's height); the slope
 # runs from just behind the head to NECK_SLOPE_TO along the spine
-HEAD_DROP = 4.0  # round 16 (the round-15 judges: the head held high, its top in line with the back): 4; round 15 (the round-14 judges: the top flush with the neck): 3; round 14 (the round-13 judges: low): 1; round 13 (the round-12 judges: the head at the shoulders' height): 3; round 9 (the round-8 judges: the chin at the belly line): 1; round 8 (the round-7 judges, all three: the head held high, level with
+HEAD_DROP = -5.0  # round 17 (the round-16 judges, all three: no neck, the chin at the belly line and the ear a notch inside the outline; the standing photo's crown 9 px higher): -5, the head raised over the chest; round 16 (the round-15 judges: the head held high, its top in line with the back): 4; round 15 (the round-14 judges: the top flush with the neck): 3; round 14 (the round-13 judges: low): 1; round 13 (the round-12 judges: the head at the shoulders' height): 3; round 9 (the round-8 judges: the chin at the belly line): 1; round 8 (the round-7 judges, all three: the head held high, level with
 # the shoulders): 4.5 px lower, the neck's top sloping down to it; round 6: 0
 NECK_SLOPE_TO = 45.0
 # round 10 (the round-9 judges, all three: the head's top runs straight up into the back
@@ -590,7 +594,7 @@ NECK_SLOPE_TO = 45.0
 # top lowered 3 px behind the head and rising back to the shoulders by NECK_SLOPE_TO, so it
 # runs nearly level from the crown to mid-neck before the back rises (028); the head itself
 # hangs only HEAD_DROP
-NECK_SCRUFF = 0.0  # round 16 (the round-15 judges, all three: the outline steps up behind the ear; they want one smooth line from the nape to the back): 0; round 15 (the round-14 judges: no step where the head meets the neck): 4
+NECK_SCRUFF = 8.0  # round 17 (the round-16 judges, all three: no dip behind the ear): 8, the nape low behind the raised head and rising into the back; round 16 (the round-15 judges, all three: the outline steps up behind the ear; they want one smooth line from the nape to the back): 0; round 15 (the round-14 judges: no step where the head meets the neck): 4
 
 
 class Leg:
@@ -1089,6 +1093,9 @@ def resolve(p):
     return p, hp
 
 
+SUNK_DROP = 2.0  # see `render`
+
+
 def render(p, grey=False):
     """The frame's template pixels (window grid) and its head placement (and, with `grey`,
     which pixels are the grey muzzle)."""
@@ -1107,6 +1114,10 @@ def render(p, grey=False):
             cv.capsule(w[k], w[k + 1], r[k], r[k + 1], b[k], cut, rim=leg.rim if k == 0 else 0.0)
     u, v, z, band = barrel_points(p)
     if floor is not None:
+        # round 17: fur sunk deeper than `SUNK_DROP` is under the ground, out of sight
+        # (clamped, the low lying loaf's sunk rump spread back along the ground)
+        keep = v < GROUND + SUNK_DROP
+        u, v, z, band = u[keep], v[keep], z[keep], band[keep]
         v = np.minimum(v, GROUND - 0.01)
     cv.splat(u, v, z, band)
     fu, fv, fb, fz = head_points(hp)
@@ -1325,7 +1336,7 @@ def four(p, fore_x, hind_x, fore_lift=(0, 0), hind_lift=(0, 0), reach=(0, 0)):
 
 
 FORE_X = SHOULDER[0] + 7.0  # the forefoot's heel at rest: under the elbow, the forearm upright
-HIND_X = HIP[0] - 3.0  # round 9: the hock 3 px further back under the rump (6 px in all); round 8 (the round-7 judges: the hind feet trail behind the rump,
+HIND_X = HIP[0] - 9.0  # round 17 (the round-16 judges, all three, in walk, graze and stretch: the hind legs slant back and the feet trail behind the rump; they want the shin near upright under the rump): the hock 6 px further forward, the shank 8 degrees off upright (26 before); round 9: the hock 3 px further back under the rump (6 px in all); round 8 (the round-7 judges: the hind feet trail behind the rump,
 # the shin slants back): the hock under the knee, the shin upright under the rump;
 # before: the hock under the hip, the shank nearly upright (round 6: the
 # round-5 judges saw the hind feet swing out behind the rump; the back-most foot now stops at
@@ -1333,7 +1344,7 @@ HIND_X = HIP[0] - 3.0  # round 9: the hock 3 px further back under the rump (6 p
 THIGH_RIM = 1.3  # bands darker at the near thigh's edge
 FAR_DX = 3.0  # the far feet sit a little behind the near ones, so both read
 FORE_SCAP = 0.4  # how much of a forefoot's swing the shoulder joint follows
-FORE_TOE = 3.6  # round 14 (the round-13 judges: long flat paddles): 3.6; 4.3 before; the standing forefoot, wrist to toe (round 9: a little longer than wide; round 8: short and blunt; round 6: long)
+FORE_TOE = 5.0  # round 17 (the round-16 judges: small round blobs): 5.0, the paw flatter (`FORE_R`); round 14 (the round-13 judges: long flat paddles): 3.6; 4.3 before; the standing forefoot, wrist to toe (round 9: a little longer than wide; round 8: short and blunt; round 6: long)
 
 
 # ------------------------------------------------------------------ the poses
@@ -1354,7 +1365,7 @@ WALK_DUTY = 0.75
 WALK_PHASE = {"LH": 0.0, "LF": 0.25, "RH": 0.5, "RF": 0.75}
 STRIDE = 2 * WALK_A / WALK_DUTY  # pixels the body moves per 8 frames
 WALK_LIFT = (8.0, 9.0)  # a swinging forefoot's and hind foot's lift (the elbow and the hock fold)
-WALK_AH = 15.0  # round 9 (the round-8 judges: the legs should swing well forward and back): 15; the hind feet's swing either side (round 8: the round-7 judges saw the hind
+WALK_AH = 12.0  # round 17 (the round-16 judges: the hind feet behind the rump): 12; round 9 (the round-8 judges: the legs should swing well forward and back): 15; the hind feet's swing either side (round 8: the round-7 judges saw the hind
 # feet reach behind the rump)
 
 
@@ -1504,6 +1515,10 @@ def lie():
     p.depth_k = LIE_DEPTH_K
     p.len_k = LIE_LEN_K
     p.tuck, p.tuck_at = LIE_TUCK
+    if LIE_LIFT[0]:
+        # the belly over the long hind foot lifted off the ground, so the foot shows
+        # under it (the lower sleeping photo)
+        p.tuck_s = tuck_of(p) + LIE_LIFT[0] * np.interp(PROF_S, LIE_LIFT[1], [0.0, 1.0, 1.0, 0.0])
     p.ground, p.sink, p.clamp = True, LIE_SINK, True
     p.head_a = LIE_HEAD_A
     p.head_off = LIE_HEAD_OFF
@@ -1523,12 +1538,14 @@ def lie():
         leg_pose(p, False, True, [sh, LIE_ELBOW, LIE_WRIST, LIE_TOE], dls=[LEG_DL, 15, 19, 19]),
         # the near hind leg folded: thigh forward and down along the flank, shank back to
         # the hock on the ground at the rump, the foot forward along the ground
-        leg_pose(p, True, True, [hip, ik(hip, LIE_HOCK, *stand_bones(True)[:2], 1), LIE_HOCK,
+        leg_pose(p, True, True, [hip, lie_knee(hip), LIE_HOCK,
                                  (LIE_HOCK[0] - HIND_META, GROUND - 3.3),
                                  (LIE_HOCK[0] - HIND_META - HIND_TOE, GROUND - 3.0)],
                  dls=[THIGH_DL, 20.0, 26.0, 26.0, 26.0]),
     ]
     fore, hind = p.legs[2], p.legs[3]
+    if LIE_HIND_R:
+        p.legs[1].r_list = hind.r_list = LIE_HIND_R
     # the forearm along the ground under the chest darkening to the paw, as the standing
     # legs (the round-2 judges took a pale forearm for a patch); the hind foot's sole dark
     # along the ground
@@ -1538,8 +1555,14 @@ def lie():
     return p
 
 
-LIE_KNOTS = [(0.0, -0.75), (18.0, -0.42), (36.0, -0.12), (50.0, 0.08), (70.0, 0.45),
-             (BARREL_LEN, 1.4)]
+LIE_KNOTS = [(0.0, -0.45), (20.0, -0.12), (40.0, 0.06), (60.0, 0.16), (80.0, 0.42),
+             (BARREL_LEN, 1.2)]
+# round 17 (the round-16 judges, all three: a tall dome peaking over the rear, about twice
+# the head's height, the head held off the ground; they want a long low loaf, its back
+# nearly level from the head's top to the rump, only a little higher than the head, the
+# chin and muzzle flat on the ground): the spine bent less behind the head and over the
+# rump, the body shallower and sunk lower (`LIE_DEPTH_K` 0.92, `LIE_SINK` 4.5), the head
+# 0.06 nose-down so its underside lies flat on the ground
 # round 16 (the round-15 judges, all three: a tall dome highest near the rump, the chin
 # held off the ground; they want an even mound highest over the middle, the chin on the
 # ground): the spine rising more behind the head and curling down sooner over the rump, a
@@ -1572,13 +1595,13 @@ LIE_KNOTS = [(0.0, -0.75), (18.0, -0.42), (36.0, -0.12), (50.0, 0.08), (70.0, 0.
 # than the shoulders): lying, the haunch spreads on the ground and the body is shallower
 # toward the rump (`Pose.depth_k`), so the top is an even loaf, highest at mid-back, about
 # a row over the crown of the resting head (the side-view sleeping photo)
-LIE_DEPTH_K = 0.98  # round 16: 0.98; round 15: 1.04; round 14: 0.95; round 13 (the round-12 judges: a tall loaf; long and low): 0.88; round 12 (the round-11 judges, all three: a long low wedge; they want a
+LIE_DEPTH_K = 0.92  # round 17: 0.92; round 16: 0.98; round 15: 1.04; round 14: 0.95; round 13 (the round-12 judges: a tall loaf; long and low): 0.88; round 12 (the round-11 judges, all three: a long low wedge; they want a
 # tall rounded loaf about twice the head's height): nearly the standing depth (0.88 before)
 # round 7: the arched mound's rump curls out behind, so its spine is a little shorter and
 # the lying body measures the standing one's length (`measure`; the round-6 judges: the
 # body's length changes between poses)
 LIE_LEN_K = 0.945  # round 8: 0.945 with the round-8 mound (it measured 1.25 cells long at 0.97)
-LIE_SINK = 2.0  # round 16: 2; round 15: 1.5; round 14: 2.5; round 13 (the round-12 judges: long, low): 6.5; round 12 (the round-11 judges: a long low wedge): 4.5; round 9 (the round-8 judges: the head small, its top well below the back): 6; round 7: 3 (taller); round 6: the belly spreads a little, the crown nearly as high as the back
+LIE_SINK = 13.0  # round 17: 13, the back a few rows over the crown as the lower sleeping photo (4.5 still stood 14 rows over it), the dark belly band under the ground; round 16: 2; round 15: 1.5; round 14: 2.5; round 13 (the round-12 judges: long, low): 6.5; round 12 (the round-11 judges: a long low wedge): 4.5; round 9 (the round-8 judges: the head small, its top well below the back): 6; round 7: 3 (taller); round 6: the belly spreads a little, the crown nearly as high as the back
 # (the side-view sleeping photo); round 5: the belly barely spreads, so the body keeps its depth as a mound
 # (round 4 sank it 11 and the judges saw a flat slab); before that: a low level mound
 # about as high as the crown of the big head resting on its chin (the side-view sleeping photo;
@@ -1587,7 +1610,7 @@ LIE_SINK = 2.0  # round 16: 2; round 15: 1.5; round 14: 2.5; round 13 (the round
 # round 8, the round-7 judges: the back of that tipped skull rose as a second bump behind
 # the ear, a block apart from the back): tipped 0.25, the long head low and flat on the
 # ground with its top running into the back (the kilby and resting photos)
-LIE_HEAD_A = HEAD_STAND_A + 0.22  # round 16: 0.22, the chin on the ground; round 15: 0.16 (the crown up toward the back's line)
+LIE_HEAD_A = HEAD_STAND_A - 0.06  # round 17: -0.06, the underside flat on the ground; round 16: 0.22, the chin on the ground; round 15: 0.16 (the crown up toward the back's line)
 # round 13 (the round-12 judges, all three: the lying head held level with the nose off the
 # ground; they want it resting chin-down with the nose on the ground, the sleeping photo):
 # tipped 0.24 nose-down
@@ -1597,7 +1620,7 @@ LIE_HEAD_OFF = (-2.0, 0.0)  # round 16 (the round-15 judges, all three: the chin
 # round 8 (the round-7 judges, all three: the head a separate block with a step down behind
 # it): the neck's top raised behind the resting head, so the back runs from the crown up
 # into the mound (the kilby and resting photos)
-LIE_SCRUFF = 1.5  # round 15 (the round-14 judges: no ears lying): the ear clear of the nape; -6 before
+LIE_SCRUFF = -3.0  # round 17: -3, the nape raised a little so no notch parts the head from the low back; round 15 (the round-14 judges: no ears lying): the ear clear of the nape; -6 before
 # round 13 (the round-12 judges, all three: the feet only dark smudges; they want the
 # forefoot tucked forward under the chin): the forearm along the ground further forward
 LIE_ELBOW = (50.0, GROUND - 5.5)
@@ -1607,7 +1630,15 @@ LIE_TOE = (28.0, GROUND - 3.4)  # the paw out under the chin, filling the throat
 # haunch; the lower sleeping photo): the near hind leg stretched forward under the flank,
 # the knee forward, the shank down and forward, the long foot flat along the ground
 # beside the belly, toes forward
-LIE_HOCK = (101.0, GROUND - 3.6)  # the heel on the ground under the haunch's front; the
+def lie_knee(hip):
+    """The folded near hind knee forward of the hip (round 17: with the hip sunk below the
+    hock the knee would fold out behind the rump)."""
+    return min((ik(hip, LIE_HOCK, *stand_bones(True)[:2], sd) for sd in (1, -1)), key=lambda q: q[0])
+
+
+LIE_LIFT = (0.0, (40.0, 52.0, 80.0, 92.0))  # the belly lifted this fraction of its lower half-depth over these stations
+LIE_HIND_R = [11.0, 6.0, 3.8, 3.4, 2.6]  # round 17: the lying haunch a little smaller (13.5 standing), so the sunk thigh does not fill the flank down to the ground
+LIE_HOCK = (105.0, GROUND - 3.6)  # round 17: 105 (101 before), under the haunch of the lower, longer loaf; the heel on the ground under the haunch's front; the
 # knee found from it (folded up inside the flank), the long foot forward of it
 # round 11 (the round-10 judges, all three: a notch under the jaw, the neck a thin strip
 # with the chin lifted off the ground; they want the throat filling down to the ground):
@@ -2025,6 +2056,9 @@ def blend(name, key, a, b, f, front=None, rear=None, head=None):
             pts = planted(pa, pb, p, la, lb, k, pts)
         leg = Leg(la.hind, la.near, true_bones(la.hind, pts),
                   furred=(lb if k >= 0.5 else la).furred)
+        if la.r_list is not None or lb.r_list is not None:
+            # round 17: the lying haunch's own radii (`LIE_HIND_R`) reached gradually
+            leg.r_list = [lerp1(x, y, k) for x, y in zip(la.radii, lb.radii)]
         # the bands and the thigh's outline graded from one end's to the other's
         ba, bb = la.bands, lb.bands
         leg.band_list = [tuple(lerp1(x, y, k) for x, y in zip(qa, qb)) for qa, qb in zip(ba, bb)]
@@ -2058,7 +2092,10 @@ def planted(pa, pb, p, la, lb, k, pts):
         du, dv = nu - low[0], nv - low[1]
         w = w[:2] + [(x + du, y + dv, z) for x, y, z in w[2:]]
         low = (nu, nv)
-    mid = ik((tu, tv), low, l1, l2, +1 if la.hind else -1)
+    # round 17: the knee or the elbow on the side the two ends' joints lie (the sunk lying
+    # hip under its hock folds the knee forward; the default side put it behind the rump)
+    mid = min((ik((tu, tv), low, l1, l2, sd) for sd in (+1, -1)),
+              key=lambda q: math.dist(q, w[1][:2]))
     out = [pts[0]]
     for i, (u, v) in enumerate([mid] + [(x, y) for x, y, _ in w[2:]], start=1):
         out.append((*from_world(p, s, (u, v)), dl[i]))
@@ -2068,10 +2105,10 @@ def planted(pa, pb, p, la, lb, k, pts):
 # lying down, (rump, chest, head) fractions at the quarter steps: the rump goes down first,
 # the chest follows and the head comes down last, so no step moves more than a third or so
 # of the body's cells as the pet places them (searched against its no-pop test)
-LIE_STEPS = ((0.54, 0.0, 0.0), (0.9, 0.13, 0.24), (1.0, 0.63, 0.50))
+LIE_STEPS = ((0.54, 0.0, 0.0), (0.92, 0.3, 0.3), (1.0, 0.64, 0.52))
 # standing up from sitting, the fraction at each quarter step: the first step is the rump
 # leaving the ground, the biggest change of outline, so it is the shortest
-SIT_STEPS = (0.26, 0.53, 0.80)  # round 8: later (the last step changed 42% of the cells)
+SIT_STEPS = (0.26, 0.55, 0.84)  # round 8: later (the last step changed 42% of the cells)
 
 
 def changes():
@@ -2113,7 +2150,7 @@ def roll_strip():
 
 # ------------------------------------------------------------------ preview (as the pet draws it)
 
-BROWN, LIGHT, DARK = (0x70, 0x4C, 0x3C), (0xBC, 0x84, 0x66), (0x2C, 0x22, 0x1C)
+BROWN, LIGHT, DARK = (0x76, 0x48, 0x34), (0xC4, 0x84, 0x64), (0x2C, 0x22, 0x1C)  # round 17: redder
 NIGHT = (0x10, 0x10, 0x18)
 BG = (0x10, 0x12, 0x18)
 
@@ -2132,14 +2169,15 @@ def dull(c, k):
     return lerp(c, tuple(max(0, min(255, round(lum + d))) for d in (6, 0, -8)), k)
 
 
-BACK_DULL = 0.3  # the back's tones this much greyer than the flank (round 8: 0.3; the
-# round-13 judges, all three: darker and greyer along the back)
+BACK_DULL = 0.38  # the back's tones this much greyer than the flank (round 8: 0.3; the
+# round-13 judges, all three: darker and greyer along the back; round 17: 0.38)
+BACK_DARK = 0.48  # the back's tone this far toward the dark (round 17: 0.48; 0.42 before)
 LEG_DARK = 0.8  # round 11: 0.8; the legs' near-black: this far from the shadow tone to the dark (round 8)
 
 
 def tones(coat=BROWN, light=LIGHT, dark=DARK):
     t = [rshade(dull(lerp(coat, dark, 0.6), BACK_DULL), -0.25),
-         dull(lerp(coat, dark, 0.42), BACK_DULL), coat,
+         dull(lerp(coat, dark, BACK_DARK), BACK_DULL), coat,
          lerp(coat, light, 0.55), lerp(light, (0xFF, 0xF6, 0xE8), 0.3)]
     leg = lerp(t[0], lerp(dark, NIGHT, 0.5), LEG_DARK)
     return t + [leg]

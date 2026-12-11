@@ -63,8 +63,11 @@ pub struct Variant {
 // round 16 (the round-15 judges, all three: an orange-brown or orange-red body; they want a
 // muted reddish-brown to grey-tan): less saturated and a little redder, the light tone less
 // orange
-const BROWN: Rgb = (0x70, 0x4C, 0x3C);
-const LIGHT: Rgb = (0xBC, 0x84, 0x66);
+// round 17 (the round-16 judges with the standing photo, all three: a dull, greyish brown
+// nearly one tone; they want a warm red-brown, richer on the flanks): the same lightness,
+// redder and more saturated (028's flank: hue 18, saturation 0.68), the light tone warmer
+const BROWN: Rgb = (0x76, 0x48, 0x34);
+const LIGHT: Rgb = (0xC4, 0x84, 0x64);
 const DARK: Rgb = (0x2C, 0x22, 0x1C);
 
 const fn v(name: &'static str, extra: Extra) -> Variant {
