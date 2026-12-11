@@ -1348,11 +1348,13 @@ fn wet_fur(c: Rgb, k: f32) -> Rgb {
 /// The muzzle's grey, a little darker than fur colour `c` (round 6: the round-5 judges,
 /// all three, wanted the snout greyer than the red-brown coat, as in 028 and the sleeping
 /// photos; round 9: the round-8 judges read a pale pink tip and want it greyer and darker,
-/// not paler); the sprite mixes it in by how much of a cell is muzzle.
+/// not paler; round 14: the round-13 judges, all three, saw the muzzle the head's colour,
+/// so a neutral grey of the fur's own lightness, mixed a little more); the sprite mixes it
+/// in by how much of a cell is muzzle.
 fn muzzle_grey(c: Rgb) -> Rgb {
     let lum = 0.30 * c.0 as f32 + 0.59 * c.1 as f32 + 0.11 * c.2 as f32;
     let g = |d: f32| (lum + d).round().clamp(0.0, 255.0) as u8;
-    lerp(c, (g(-8.0), g(-10.0), g(-10.0)), 0.4)
+    lerp(c, (g(2.0), g(0.0), g(-2.0)), 0.45)
 }
 
 /// `c` moved `k` of the way to a warm grey of its own lightness (round 8: the round-7
@@ -1364,13 +1366,16 @@ fn dull(c: Rgb, k: f32) -> Rgb {
     lerp(c, (g(6.0), g(0.0), g(-8.0)), k)
 }
 
+/// How much greyer than the flank the back's tones are (round 8: 0.3).
+const BACK_DULL: f32 = 0.3;
+
 /// The five fur tones of a look, dark to light: shadow, back, flank, belly, highlight
 /// (round 6: the back's tone darker, so the saddle reads against the flank; round 8: the
-/// shadow and the back greyer than the flank).
+/// shadow and the back greyer than the flank, `BACK_DULL`).
 pub fn tones(coat: Rgb, v: &Variant) -> [Rgb; 5] {
     [
-        shade(dull(lerp(coat, v.dark, 0.6), 0.3), -0.25),
-        dull(lerp(coat, v.dark, 0.42), 0.3),
+        shade(dull(lerp(coat, v.dark, 0.6), BACK_DULL), -0.25),
+        dull(lerp(coat, v.dark, 0.42), BACK_DULL),
         coat,
         lerp(coat, v.light, 0.55),
         lerp(v.light, (0xFF, 0xF6, 0xE8), 0.3),
@@ -1736,28 +1741,9 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     } else if sp.open {
         let (mx, my) = sp.head_xy(MOUTH_AT.0, MOUTH_AT.1);
         put_feature(sc, mx, my, g(sc, '\u{2588}', 'o'), shade(NOSE, 0.1));
-    } else if !sc.ascii && blocks() == Blocks::Sextant && sp.ears_show() && !sp.flipped() {
-        // round 13 (the round-12 judges, all three: no mouth or chin on the blunt muzzle):
-        // the shut mouth is a line of night one sextant pixel high along the mouth line from
-        // the corner forward, stopping two head pixels short of the muzzle's front so the
-        // outline stays whole (cut through the front it read as an open beak), so the deep
-        // upper lip and the chin read apart (not in the water, where the muzzle's lower half
-        // is under it)
-        if p.sink <= 0.0 {
-            let (cx, cy) = sp.head_xyf(MOUTH_AT.0 + 1, MOUTH_AT.1);
-            let (lx, ly) = sp.head_xyf(2, MOUTH_AT.1);
-            let (cx, cy, lx, ly) = (cx * 2.0, cy * 3.0, lx * 2.0, ly * 3.0);
-            let n = ((lx - cx).abs().max((ly - cy).abs()).ceil() as i32).max(1);
-            for k in 0..=n {
-                let t = k as f32 / n as f32;
-                cut_px(
-                    sc,
-                    (cx + (lx - cx) * t).floor() as i32,
-                    (cy + (ly - cy) * t).floor() as i32,
-                );
-            }
-        }
     }
+    // round 14: no shut-mouth line (round 13 drew one; the round-13 judges, all three, read
+    // it as a long slit or an open smile cutting the chin off the muzzle)
     if body.blush > 0.2 {
         let (bx, by) = sp.head_xy(CHEEK_AT.0, CHEEK_AT.1);
         put_feature(sc, bx, by, '\u{2588}', FLUSH);
