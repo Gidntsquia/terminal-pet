@@ -186,11 +186,11 @@ EAR_STAND = (*_k((23.2, 32.5)), 3.8, 3.3)  # round 8 (the round-7 judges: a poin
 # a cell behind the eye at 60x20 (the seated-head test)
 # round 7 (the round-6 judges: low and forward, close behind the nose): just under the top
 # line, about two thirds of the way back to the ear
-EYE_STAND = _k((17.3, 40.8))  # round 20 (the round-19 judges, all three: the eye forward, a third of the way back; they want it far back by the ear): 1.3 further back (any more and the seated-head test finds it within a cell of the ear at 60x20);  # round 18 (the round-17 judges: the eye on the top outline; they want it about a third of the way down): 1.6 lower; round 13 (the round-12 judges: on the top edge of the head;
+EYE_STAND = _k((17.3, 39.7))  # round 20 (the round-19 judges, all three: the eye forward, a third of the way back; they want it far back by the ear): 1.3 further back (any more and the seated-head test finds it within a cell of the ear at 60x20);  # round 18 (the round-17 judges: the eye on the top outline; they want it about a third of the way down): 1.6 lower; round 13 (the round-12 judges: on the top edge of the head;
 # they want it high but inside the outline): 1.7 px lower, 0.8 further back; round 12 (the round-11 judges: low and toward the middle;
 # they want it high, about 0.6 of the way from the nose to the ear, as 028's): forward  # round 8 (the round-7 judges: close to the ear, on the flat
 # top): about 0.6 of the way from the nose to the ear, under the brow
-NOSTRIL_STAND = _k((1.2, 43.0))  # round 18 (the round-17 judges: a dot at the top front corner; they want it on the flat front, a quarter to half way down): 3.2 lower; at the top front corner of the blunt muzzle (round 6;
+NOSTRIL_STAND = _k((1.2, 41.6))  # round 18 (the round-17 judges: a dot at the top front corner; they want it on the flat front, a quarter to half way down): 3.2 lower; at the top front corner of the blunt muzzle (round 6;
 # round 12, the round-11 judges: halfway down the front; they want it near the top;
 # round 13, the round-12 judges again: mid-height on the front): 1.3 px higher
 EAR_AT_STAND = _k((23.0, 32.1))  # the shadow inside the ear
@@ -580,8 +580,8 @@ def head_half_width(u, v):
 # thick, sturdy legs, a heavy thigh and broad feet): thicker all the way down
 # round 12 (the round-11 judges, all three: thin legs, the hind pair one lump): thicker
 # below the elbow and the stifle, the feet broader
-FORE_R = [10.0, 7.0, 4.6, 3.2]  # round 20 (the round-19 judges, all three: thin straight posts): thicker;  # round 18 (the round-17 judges: thin stubs; they want a heavy forearm): the forearm and the wrist thicker; round 17 (the round-16 judges: the feet small round blobs; they want them long and flat): the paw 2.8 thick (3.6 before), FORE_TOE 5; round 13: slimmer below the elbow (the round-12 judges: stubs)
-HIND_R = [10.5, 7.8, 4.8, 3.8, 2.8]  # round 20: thicker below the hip;  # round 18 (the round-17 judges, all three: the rump a ball bulging behind the hind legs; the hip's 13.5 stood 7 px past the rump's end): the hip 10.5; round 17: the sole and toes flatter (3.6, 3.3 before)
+FORE_R = [9.8, 6.5, 4.2, 3.0]  # round 20 (the round-19 judges, all three: thin straight posts): thicker;  # round 18 (the round-17 judges: thin stubs; they want a heavy forearm): the forearm and the wrist thicker; round 17 (the round-16 judges: the feet small round blobs; they want them long and flat): the paw 2.8 thick (3.6 before), FORE_TOE 5; round 13: slimmer below the elbow (the round-12 judges: stubs)
+HIND_R = [10.5, 7.2, 4.3, 3.6, 2.7]  # round 20: thicker below the hip;  # round 18 (the round-17 judges, all three: the rump a ball bulging behind the hind legs; the hip's 13.5 stood 7 px past the rump's end): the hip 10.5; round 17: the sole and toes flatter (3.6, 3.3 before)
 FORE_LEN = (19.0, 18.0)  # upper arm, forearm
 HIND_LEN = (18.5, 20.0)  # thigh, shank
 SHOULDER = (41.0, 55.0)  # standing, world: in the chest, behind the throat (round 8: the
@@ -595,7 +595,7 @@ HIND_S = HIP[0] - BARREL_U0
 HIND_META = 8.5  # round 14 (the round-13 judges, all three: long flat dark paddles sticking
 # forward; 028: the hock well up, the foot slanting down to short toes): 8.5; round 9: 10, a long narrow sole (the round-8 judges: round blobs; the lying photo's long hind foot); hock to the ball (round 8: short, the round-7 judges) (round 4: the round-3 judges saw long flat slabs; round
 # 6: the round-5 judges saw nubs and want the long plantigrade hind foot)
-HIND_TOE = 4.5  # the ball to the toes' middle (round 17: 4.5, the round-16 judges reading small round blobs; round 14: 3.0; 3.8 before)
+HIND_TOE = 5.5  # the ball to the toes' middle (round 17: 4.5, the round-16 judges reading small round blobs; round 14: 3.0; 3.8 before)
 HOCK_UP = 9.5  # the standing hock's height over the ground (round 14, 028: about 10.7; 6.8 before)
 LEG_DL = 7.5  # how far the near legs sit toward the viewer (the far ones away)
 # round 19 (the round-18 judges, all three, nearly every animation: a lighter orange patch
@@ -1428,7 +1428,7 @@ HIND_X = HIP[0] - 6.0  # round 18 (the round-17 judges: the hind legs under the 
 THIGH_RIM = 1.3  # bands darker at the near thigh's edge
 FAR_DX = 3.0  # the far feet sit a little behind the near ones, so both read
 FORE_SCAP = 0.4  # how much of a forefoot's swing the shoulder joint follows
-FORE_TOE = 5.0  # round 17 (the round-16 judges: small round blobs): 5.0, the paw flatter (`FORE_R`); round 14 (the round-13 judges: long flat paddles): 3.6; 4.3 before; the standing forefoot, wrist to toe (round 9: a little longer than wide; round 8: short and blunt; round 6: long)
+FORE_TOE = 6.0  # round 17 (the round-16 judges: small round blobs): 5.0, the paw flatter (`FORE_R`); round 14 (the round-13 judges: long flat paddles): 3.6; 4.3 before; the standing forefoot, wrist to toe (round 9: a little longer than wide; round 8: short and blunt; round 6: long)
 
 
 # ------------------------------------------------------------------ the poses
@@ -1443,12 +1443,12 @@ def stand():
     return p
 
 
-WALK_A = 16.0  # each foot moves this far either side of its rest spot (pixels)
+WALK_A = 19.0  # each foot moves this far either side of its rest spot (pixels)
 WALK_DUTY = 0.75
 # lateral sequence: left hind, left fore, right hind, right fore (near = left)
 WALK_PHASE = {"LH": 0.0, "LF": 0.25, "RH": 0.5, "RF": 0.75}
 STRIDE = 2 * WALK_A / WALK_DUTY  # pixels the body moves per 8 frames
-WALK_LIFT = (8.0, 9.0)  # a swinging forefoot's and hind foot's lift (the elbow and the hock fold)
+WALK_LIFT = (11.0, 11.0)  # a swinging forefoot's and hind foot's lift (the elbow and the hock fold)
 WALK_AH = 12.0  # round 17 (the round-16 judges: the hind feet behind the rump): 12; round 9 (the round-8 judges: the legs should swing well forward and back): 15; the hind feet's swing either side (round 8: the round-7 judges saw the hind
 # feet reach behind the rump)
 
