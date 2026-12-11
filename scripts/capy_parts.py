@@ -1811,8 +1811,8 @@ ROLL_BACKS = {False: [(3.2, 2.8), (2.4, 1.2), (0.6, 0.4)],
 # 4.2, 4.6] and [13.0, 8.5, 4.8, 4.2, 4.0]), turned further toward the viewer (round 13:
 # (0.8, 1.3)), and on its back the legs folded over the belly, the forelegs back from the
 # head and the hind knees forward with the long feet pointing forward
-ROLL_R = {False: [11.0, 7.5, 5.0, 5.0], True: [14.0, 9.5, 5.6, 4.6, 4.4]}
-FLOP_FORESHORTEN = (0.58, 1.5)  # each flop leg offset's up and toward the viewer scaled so
+ROLL_R = {False: [10.0, 6.2, 3.9, 4.3], True: [13.0, 8.0, 4.3, 3.6, 3.9]}
+FLOP_FORESHORTEN = (0.8, 1.2)  # each flop leg offset's up and toward the viewer scaled so
 
 
 def sleg(p, hind, near, offs, front):
@@ -1867,16 +1867,16 @@ FLOP_TIP_PITCH = (-0.15, -0.25, -0.2)  # round 14: less thrown back, as the head
 # and all four legs folded shorter while the body tips (they want them folded close to the
 # body; round 13: the elbows 6 to 13 ahead of the shoulder, the paws forward over the neck,
 # the legs rising 14 to 20)
-TIP_LEGS = ([(-2, 4, -4), (-1, 9, -6), (-5, 10, -6)],
-            [(-4, 4, -4), (0, 10, -6), (-6, 12, -6), (-9, 12, -6)],
+TIP_LEGS = ([(-2, 1, -4), (-1, 3, -6), (-5, 3, -6)],
+            [(-4, 1, -4), (0, 3, -6), (-6, 4, -6), (-9, 4, -6)],
             [(-3, 4, 12), (-1, 9, 14), (-5, 10, 14)],
             [(-8, 4, 10), (-4, 10, 12), (-10, 12, 12), (-13, 12, 12)])
-SIDE_LEGS = ([(-2, 7, -4), (-1, 13, -6), (-5, 14, -6)],
-             [(-3, 6, -4), (1, 13, -6), (-6, 15, -6), (-9, 15, -6)],
+SIDE_LEGS = ([(-2, 2, -4), (-1, 4, -6), (-5, 4, -6)],
+             [(-3, 2, -4), (1, 4, -6), (-6, 5, -6), (-9, 5, -6)],
              [(-3, 7, 12), (-1, 13, 14), (-5, 14, 14)],
              [(-9, 6, 10), (-5, 13, 12), (-12, 15, 12), (-15, 15, 12)])
-TIPBACK_LEGS = ([(-2, 5, -4), (-1, 10, -6), (-5, 11, -6)],
-                [(-3, 5, -4), (1, 11, -6), (-5, 13, -6), (-8, 13, -6)],
+TIPBACK_LEGS = ([(-2, 1, -4), (-1, 3, -6), (-5, 3, -6)],
+                [(-3, 1, -4), (1, 3, -6), (-5, 4, -6), (-8, 4, -6)],
                 [(-3, 5, 12), (-1, 10, 14), (-5, 11, 14)],
                 [(-8, 5, 10), (-4, 11, 12), (-10, 13, 12), (-13, 13, 12)])
 
