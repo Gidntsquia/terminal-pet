@@ -1,5 +1,5 @@
 === INTRO
-You are one of three reviewers checking the drawings of a terminal pet, a program that draws an animal in a text terminal.
+You are reviewing the drawings of a terminal pet, a program that draws an animal in a text terminal.
 Each drawing is built from terminal character cells, each cell a 2 x 3 grid of square blocks, so outlines are stepped and nothing smaller than one block can be shown.
 Each drawing carries a 4-letter code in its top-left corner, which tells the script reading your replies which drawing you looked at.
 A script reads your replies, so give each reply line on a line of its own, in the format the step shows; notes you add after those lines are fine, and the script skips them.
@@ -12,27 +12,27 @@ A script reads your replies, so give each reply line on a line of its own, in th
 CODES=<the drawing's code>
 ANIMAL=<the animal's common English name, one word, lower case>
 
-=== REJECTED
-The owner of the program rejected this drawing as unlike the real animal.
-From here on your job is to find every place where the drawing differs from the real animal, so the next version can fix those parts.
-You will see the pet's animations one at a time, each next to uncaptioned photos of the animal the drawing is meant to be.
+=== COMPARE
+From here on you compare the pet's animations, one at a time, with uncaptioned photos of the animal the drawing is meant to be.
+You report each part of the drawing that differs from the photos, and the next version of the drawing is built from what you report.
 
 For each animation:
 1. Look at the animation's frames in the first picture and at the photos in the pictures after it.
-2. Compare the drawing with the photos part by part: back, neck, head, face, legs, feet and coat.
-3. For each part, note where its outline, size, angle, position or colour differs from the same part in the photos.
-4. Rate each difference major when you see it at a glance, without comparing closely, and minor when you see it only by comparing part by part.
-5. List the three worst differences at least, worst first, and every other major one as well.
+2. Say in one sentence what looks most wrong about the animation as a whole (its posture, its proportions, or how the body changes from frame to frame), because a body can look wrong as a whole while each part alone looks right; when nothing looks wrong, say "nothing".
+3. Compare the drawing with the photos part by part: back, neck, head, face, legs, feet and coat.
+4. For each part that differs, write what the photos show first and what the drawing shows instead second, because a difference stated from both pictures is one the next version can fix.
+5. Rate the difference major when you see it at a glance, without comparing closely, and minor when you see it only by comparing part by part.
+6. Give your confidence, from 1 to 5, that another person looking at the same pictures would see the same difference, 5 meaning certain.
+7. Report every difference you see and only those, because a reported difference that is not there sends the next version to change a part that was right; an animation where no part differs gets no FAULT line.
 
-What counts as a difference, so that the list helps the next version:
+What counts as a difference:
 - A difference is a part of the drawing that looks unlike the same part of the animal in the photos, because the owner wants the drawing to look like the real animal at a glance.
-- Drawing style is not a difference: the blocks, the stepped outlines, detail smaller than one block, the dark background and the lighting of the photos come from the medium, so leave them out of the list.
+- Drawing style is not a difference: the blocks, the stepped outlines, detail smaller than one block, the dark background and the lighting of the photos come from the medium, so leave them out.
 - Colour does count, both the coat's colours and where darker and lighter areas fall, because blocks can show both.
 - Where an animation shows a pose that no photo shows, judge each part by how the animal in the photos would look in that pose, because its build stays the same in every pose.
-- When you are unsure whether a difference is major or minor, rate it major, because the owner prefers to hear about it.
 
 The parts, so that every difference names one of them:
-- back: the outline of the body from the neck to the rump, the belly and rump included.
+- back: the outline of the body from the neck to the rump, the belly and rump included, and the body's length and depth.
 - neck: the neck's thickness and length and where it joins the head and body.
 - head: the head's outline, size, angle and place on the body, the ears included.
 - face: the eye, nose, nostrils, mouth, cheek and muzzle.
@@ -46,9 +46,20 @@ The first picture shows its {N} frames, numbered 1 to {N} under each frame; the 
 Reply with these lines:
 
 CODES=<the code in the first picture>
-FAULT=<part> | <major or minor> | <what the drawing shows> ; <what the photos show>
+OVERALL=<one sentence: what looks most wrong about the animation as a whole, or "nothing">
+FAULT=<what the photos show> | <what the drawing shows instead> | <part> | <major or minor> | <confidence, 1 to 5>
 
-Give one FAULT line per difference, three at least, worst first, with part being one of back, neck, head, face, legs, feet or coat.
+Give one FAULT line per difference, worst first, with part being one of back, neck, head, face, legs, feet or coat.
+Leave the FAULT lines out when no part differs.
+
+=== RANK
+This is the last step.
+The {K} pictures below show the same animations once more, in a new order, each with the code it had before.
+1. Compare how far each animation as a whole is from the real animal in the photos you saw.
+2. Order the animations from the one that looks most wrong to the one that looks most right, because the next version starts with the one that looks most wrong.
+3. Reply with this line, all {K} codes separated by commas, the most wrong first:
+
+RANK=<code>, <code>, <code>
 
 === RETRY
 The script could not read your last reply ({WHY}).

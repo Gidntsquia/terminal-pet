@@ -2713,7 +2713,69 @@ def measure():
         extra = sorted(bands - ref_b)
         print(f"{name:8} " + "  ".join(cells) + (f"  bands not in stand: {extra}" if extra else ""))
     print(f"largest difference {worst:.2f} cells")
+    posture()
     return worst
+
+
+SPINE_TOL = 0.10  # round-13 loop, R12: a spine within 10% of the standing one's length
+HIP_STEP = 1.0  # ... and the hip moving at most one cell between two frames of a sit change
+
+
+def posture():
+    """Round-13 loop, R12: the seated frame and every in-between against the standing
+    posture. The spine's drawn length must be within `SPINE_TOL` of the standing one's
+    (a body does not shrink when it sits), and between consecutive frames of sitting up
+    (lie to sit) and getting up (sit to stand) the near hip moves at most `HIP_STEP` cell
+    on screen, where the pet slides each frame by the two end silhouettes' interpolated
+    middles (`capybara_art::Sprite::new`). Prints one `posture FAIL` line per failing
+    frame and returns their number."""
+    def spine_len(q):
+        P = spine(q)[0]
+        return float(np.sqrt((np.diff(P, axis=0) ** 2).sum(1)).sum())
+
+    def mid(q):
+        px, _ = render(q)
+        cols = np.nonzero((px >= 0).any(axis=0))[0] + RU0
+        if q.name == "seated":
+            return (cols.max() + 2) / 2.0  # the seated template: columns 0 .. one past the rump
+        return (cols.min() + cols.max() + 1) / 2.0
+
+    def hip(q):
+        leg = next(l for l in q.legs if l.hind and l.near)
+        ((u, v, _),) = to_world(q, leg.s, [leg.pts[0]])
+        return u, v
+
+    ends = {0: seated, 1: stand, 2: lie}
+    ref = spine_len(resolve(stand())[0])
+    ch = {q.name: q for q in changes()}
+    fails = []
+    print(f"posture: spine length against standing ({ref:.1f} px, within {SPINE_TOL:.0%}); "
+          f"hip step in cells between frames (at most {HIP_STEP:g})")
+    frames = [("seated", seated())] + sorted(ch.items())
+    for name, q in frames:
+        q = resolve(q)[0]
+        k = spine_len(q) / ref
+        bad = abs(k - 1.0) > SPINE_TOL
+        print(f"posture {'FAIL' if bad else 'ok  '} {name:8} spine {k:.2f} of standing")
+        if bad:
+            fails.append(name)
+    for anim, (x, y) in (("situp", (2, 0)), ("getup", (0, 1))):
+        seq = [(1.0 * 0, ends[x]())] + [(q / 4, ch[f"{x}to{y}q{q}"]) for q in (1, 2, 3)] + [(1.0, ends[y]())]
+        ma, mb = mid(resolve(ends[x]())[0]), mid(resolve(ends[y]())[0])
+        at = []
+        for k, q in seq:
+            q = resolve(q)[0]
+            u, v = hip(q)
+            at.append(((u - (ma + (mb - ma) * k)) * CELL_U, v * CELL_V))
+        for i in range(1, len(at)):
+            du, dv = at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]
+            bad = max(abs(du), abs(dv)) > HIP_STEP
+            print(f"posture {'FAIL' if bad else 'ok  '} {anim} frame {i}-{i + 1} hip moves "
+                  f"{du:+.1f} cells across, {dv:+.1f} rows down")
+            if bad:
+                fails.append(f"{anim} {i}-{i + 1}")
+    print(f"posture failures {len(fails)}")
+    return len(fails)
 
 
 def main():

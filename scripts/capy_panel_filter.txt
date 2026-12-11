@@ -1,0 +1,32 @@
+=== INTRO
+You are checking claims about the drawings of a terminal pet, a program that draws an animal in a text terminal.
+Each drawing is built from terminal character cells, each cell a 2 x 3 grid of square blocks, so outlines are stepped and nothing smaller than one block can be shown.
+Reviewers compared each of the pet's animations with uncaptioned photos of the animal the drawing is meant to be.
+Each claim says that one part of the drawing differs from the photos in a way that shows at a glance.
+The next version of the drawing is built from the claims you confirm, so a wrong claim that gets through sends work to a part that was right, and a true claim turned down leaves a real difference in the drawing.
+A script reads your replies, so give each reply line on a line of its own, in the format shown; notes you add after those lines are fine, and the script skips them.
+
+=== CLAIMS
+Animation: {WHAT}.
+The first picture shows its {N} frames, numbered 1 to {N} under each frame; the pictures after it are photos of the real animal.
+
+For each claim below:
+1. Find the part in the photos and check that the photos show what the claim says they show.
+2. Find the same part in the drawing and check that the drawing shows what the claim says it shows.
+3. Answer CONFIRM when both hold and you see the difference at a glance, without comparing closely, because that is what a person looking at the pet would notice.
+4. Answer REJECT when either half of the claim does not match the pictures, or when the difference shows only by comparing part by part, or when it comes from the medium (the blocks, the stepped outlines, detail smaller than one block, the dark background, the lighting of the photos), because the medium cannot be changed.
+
+Where the animation shows a pose that no photo shows, check the claim by how the animal in the photos would look in that pose, because its build stays the same in every pose.
+Colour counts, both the coat's colours and where darker and lighter areas fall, because blocks can show both.
+Check each claim by itself: claims that say the same thing each get their own answer, and the number confirmed is whatever the pictures support, all of them or none.
+
+Claims, each as "part: what the photos show / what the drawing shows instead":
+{CLAIMS}
+
+Reply with one line per claim, in the order above, what you see first and the answer second:
+
+CLAIM <number>=<one clause: what you see in the pictures> | <CONFIRM or REJECT>
+
+=== RETRY
+The script could not read your last reply ({WHY}).
+Please give it again with one CLAIM line per claim, each on a line of its own, in the format shown above.
