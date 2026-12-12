@@ -32,6 +32,19 @@ def table(head, body):
     return "\n".join(out) + "\n"
 
 
+def passed(kept):
+    """The opening's last sentence: whether the kept best's own judging was a PASS."""
+    try:
+        d = json.load(open(os.path.join(ROOT, kept["result"], "result.json")))
+    except (OSError, KeyError, ValueError):
+        d = {}
+    if d.get("verdict") == "PASS":
+        return (f"The kept best passed at {d.get('time', '?')}: all three judges named the "
+                "animal blind and the second pass confirmed no major "
+                f"({d.get('raw_majors', '?')} claimed); it was judged once.")
+    return "No judged set passed: every judge marked every set FAIL."
+
+
 def main():
     note = sys.argv[1] if len(sys.argv) > 1 else ""
     res = [r for r in rows("results.tsv") if r["status"] != "old-prompt"]
@@ -44,7 +57,7 @@ def main():
     out.append(f"Kept best: `{kept['sha']}`, score {kept['score']} confirmed majors, "
                f"{kept['posture']} posture failures; the clock started {state['start_et']}. "
                "Score = majors the second pass confirmed, summed over three judges and ten "
-               "animations. No judged set passed: every judge marked every set FAIL.\n")
+               "animations. " + passed(kept) + "\n")
 
     out.append("## 1. Score by round\n")
     body, best = [], None

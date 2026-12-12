@@ -16,6 +16,8 @@
     capy_panel.sh --judge-round        judge this round's candidates, write their rows, keep
                                        the lowest score if it beats the kept best, else reset
     capy_panel.sh --status             the kept best, the round, the time left of the 8 hours
+    capy_panel.sh --rejudge            one more draw of judges on the baseline's frames and the
+                                       kept best's; rows in plans/r13/rejudge.tsv, nothing kept
     capy_panel.sh --no-judge           capture and build pictures only, into plans/r13/preview/
 
 A judged set's score is its count of confirmed majors over three judges and all animations.
@@ -1090,6 +1092,45 @@ def judge_round(rng):
         print_faults(kd, st["kept"]["target"])
 
 
+def rejudge(rng):
+    """One more draw of three judges and a second pass on the baseline's frames and on the
+    kept best's, for the report's question of how far a score moves between draws. Rows go to
+    plans/r13/rejudge.tsv and lines to plans/r13/rejudge/LOG.md; results.tsv, JUDGE_LOG.md,
+    faults.tsv and state.json are not touched, so a draw here keeps or discards nothing."""
+    need_calibration()
+    st = load(STATE) or sys.exit("run --baseline first")
+    kept = st["kept"]
+    base = [r for r in tsv_rows() if r["round"] == "0"][0]["commit"]
+    rd = os.path.join(R13, "rejudge")
+    k = max([int(m.group(1)) for d in (os.listdir(rd) if os.path.isdir(rd) else [])
+             if (m := re.match(r"run-(\d+)$", d))], default=0) + 1
+    what = [("baseline", base, BASE_FRAMES), ("kept", kept["sha"], os.path.join(ROOT, kept["result"], "ans"))]
+    sets = []
+    for i, (label, _, d) in enumerate(what):
+        out = os.path.join(rd, f"run-{k}", label)
+        os.makedirs(out, exist_ok=True)
+        sets.append((frames_in(d), out, 1000 + 2 * k + i))
+    tsv, log = os.path.join(R13, "rejudge.tsv"), os.path.join(rd, "LOG.md")
+    cols = ["draw", "set", "commit", "score", "majors_per_animation", "verdict", "judges",
+            "named", "raw_majors", "time"]
+    for (label, sha, _), d in zip(what, judge_sets(sets, rng)):
+        with open(log, "a") as f:
+            f.write(log_line(f"rejudge {k}, {label}", sha, d))
+        print_set(f"rejudge {k}, {label} {sha}", d)
+        if d["verdict"] == "ERROR":
+            continue
+        row = {"draw": k + 1, "set": label, "commit": sha, "score": d["score"],
+               "majors_per_animation": " ".join(f"{a}={c}" for a, c in d["per_anim"].items()),
+               "verdict": d["verdict"], "judges": " ".join(d["marks"]),
+               "named": sum(1 for x in d["named"] if x), "raw_majors": d["raw_majors"],
+               "time": d["time"]}
+        new = not os.path.exists(tsv)
+        with open(tsv, "a") as f:
+            if new:
+                f.write("\t".join(cols) + "\n")
+            f.write("\t".join(str(row[c]) for c in cols) + "\n")
+
+
 def status():
     st = load(STATE) or sys.exit("no baseline yet")
     used = (time.time() - st["start"]) / 3600
@@ -1116,6 +1157,8 @@ def main():
         judge_round(rng)
     elif args == ["--status"]:
         status()
+    elif args == ["--rejudge"]:
+        rejudge(rng)
     elif args == ["--no-judge"]:
         rd = os.path.join(R13, "preview")
         err = capture(os.path.join(rd, "ans"))
