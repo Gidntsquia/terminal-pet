@@ -2315,7 +2315,11 @@ def roll_strip():
 
 # ------------------------------------------------------------------ preview (as the pet draws it)
 
-BROWN, LIGHT, DARK = (0x76, 0x48, 0x34), (0xC4, 0x84, 0x64), (0x2C, 0x22, 0x1C)  # round 17: redder
+# round-13 loop round 12 (4 of the kept set's 5 majors: the photos a pale greyish to golden
+# tan, the drawing a reddish brown; round 11's golden tan drew no coat fault from any
+# judge, its paler grey-tan read too pale): a golden tan a little greyer than round 11's
+# (764834, C48464 before)
+BROWN, LIGHT, DARK = (0x8A, 0x5E, 0x44), (0xCA, 0x96, 0x72), (0x2C, 0x22, 0x1C)
 NIGHT = (0x10, 0x10, 0x18)
 BG = (0x10, 0x12, 0x18)
 

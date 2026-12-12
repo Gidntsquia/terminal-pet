@@ -66,8 +66,12 @@ pub struct Variant {
 // round 17 (the round-16 judges with the standing photo, all three: a dull, greyish brown
 // nearly one tone; they want a warm red-brown, richer on the flanks): the same lightness,
 // redder and more saturated (028's flank: hue 18, saturation 0.68), the light tone warmer
-const BROWN: Rgb = (0x76, 0x48, 0x34);
-const LIGHT: Rgb = (0xC4, 0x84, 0x64);
+// round-13 loop round 12 (4 of the kept set's 5 majors: the photos a pale greyish to golden
+// tan, the drawing a reddish brown; round 11's golden tan drew no coat fault from any
+// judge, its paler grey-tan read too pale): a golden tan a little greyer than round 11's
+// (764834, C48464 before)
+const BROWN: Rgb = (0x8A, 0x5E, 0x44);
+const LIGHT: Rgb = (0xCA, 0x96, 0x72);
 const DARK: Rgb = (0x2C, 0x22, 0x1C);
 
 const fn v(name: &'static str, extra: Extra) -> Variant {
