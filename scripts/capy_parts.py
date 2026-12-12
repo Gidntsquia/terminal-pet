@@ -2011,7 +2011,7 @@ def tip_back():
 SEAT_KNOTS = [(0.0, 1.611), (15.0, 0.352), (40.0, 1.269), (70.0, 1.45), (BARREL_LEN, 2.232)]
 SEAT_LEN_K = 0.562
 SEAT_DEPTH_K = 1.493
-SEAT_TUCK = (0.0, (-20.0, 5.0, 38.0))
+SEAT_TUCK = (0.15, (25.0, 45.0, 70.0))
 # round 13 (the round-12 judges, all three: the forelegs short stubs with the chest almost
 # on the ground; they want the chest propped up on straight forelegs with a clear gap
 # under it, the sitting photo): the chest's underside drawn up half its depth around the
@@ -2028,7 +2028,15 @@ SEAT_AT = 31.4  # station 0 (the neck) at this column
 # [7.0, 4.9, 3.5, 3.1], the far one -8.8, the belly (0.35, (-20.0, 5.0, 35.0)), the knee
 # (52.0, 80.0) before)
 SEAT_FORE_RIM = 1.2
-SEAT_FORE = (35.0, 76.0)  # the near forefoot's wrist column and the elbow's row (round 13: 70, under the raised chest; 74 before)
+# round-13 loop round 10 (the round-9 kept set, 3 judges on seated and 2 each on situp and
+# getup: no visible front leg, the chest runs straight down to the ground with a small
+# dark foot stub; the photo has a thin straight foreleg upright under the chest, clear of
+# the haunch, the foot flat in front): the near foreleg moved forward out of the body to
+# the chest's front edge and slimmer, the far one behind it, and the belly drawn up a
+# little behind the elbow (stations 25-70) so a narrow gap parts the leg from the haunch
+# ((35.0, 76.0), radii [6.0, 4.2, 3.0, 2.9], the far one -6.4, the belly
+# (0.0, (-20.0, 5.0, 38.0)) before)
+SEAT_FORE = (26.5, 70.0)  # the near forefoot's wrist column and the elbow's row (round 13: 70, under the raised chest; 74 before)
 # round 18 (the round-17 judges, all three, seated, getting up and sitting up: the head
 # perched on top as a separate block with the outline stepping in under the jaw, the
 # forelegs thin dark sticks behind a notch, no thigh or hind foot; they want the jaw
@@ -2038,12 +2046,12 @@ SEAT_FORE = (35.0, 76.0)  # the near forefoot's wrist column and the elbow's row
 # thigh's edge darker, the belly less drawn up (0.5), the hind foot longer (1.15), from
 # further back, a dark brown rather than near-black
 SEAT_THROAT = (3.0, 1.3, 16.0)
-SEAT_FORE_R = [6.0, 4.2, 3.0, 2.9]  # the seated forelegs' radii: elbow, wrist, paw
-SEAT_FAR = -6.4  # the far foreleg this far ahead of the near one (round 9, the round-8 judges: one dark stub; two legs with a gap)
+SEAT_FORE_R = [4.6, 3.0, 2.5, 2.6]  # the seated forelegs' radii: elbow, wrist, paw
+SEAT_FAR = 0.0  # the far foreleg this far ahead of the near one (round 9, the round-8 judges: one dark stub; two legs with a gap)
 SEAT_FAR_HIND = 0.0  # the far hind foot hidden behind the near one
 SEAT_HIP_W = (66.0, 68.0)  # the hip, world: in the middle of the haunch
 SEAT_KNEE = (41.5, 85.0)  # the near knee: forward and low on the haunch
-SEAT_HOCK = 76.0  # round 18: 76; the near hock's column, on the ground under the haunch
+SEAT_HOCK = 60.0  # round 18: 76; the near hock's column, on the ground under the haunch
 SEAT_SOLE = 1.45  # round 18: 1.45; round 14 (the round-13 judges: the hind foot a long dark bar): 1.15; 1.35 before
 SEAT_THIGH_DL = 30.0
 SEAT_RIM = 1.6  # round 18: 1.6, the thigh's edge darker so the folded thigh shows; the thigh's edge this many bands darker (round 7: none, the judges read a pale disc)
