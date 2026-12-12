@@ -1433,7 +1433,7 @@ FORE_TOE = 6.0  # round 17 (the round-16 judges: small round blobs): 5.0, the pa
 
 # ------------------------------------------------------------------ the poses
 
-K = lambda a, b, q=0, w=-1, st=0, kick=False, down=False, chin=False: (  # noqa: E731
+K = lambda a, b, q=0, w=-1, st=0, kick=False, down=0, chin=False: (  # noqa: E731
     a, b, q, w, st, kick, down, chin)
 
 
@@ -1447,7 +1447,8 @@ WALK_A = 19.0  # each foot moves this far either side of its rest spot (pixels)
 WALK_DUTY = 0.75
 # lateral sequence: left hind, left fore, right hind, right fore (near = left)
 WALK_PHASE = {"LH": 0.0, "LF": 0.25, "RH": 0.5, "RF": 0.75}
-STRIDE = 2 * WALK_A / WALK_DUTY  # pixels the body moves per 8 frames
+WALK_N = 16  # walk frames per stride (8 until the live-motion round; the even ones are those 8)
+STRIDE = 2 * WALK_A / WALK_DUTY  # pixels the body moves per stride (`WALK_N` frames)
 WALK_LIFT = (11.0, 11.0)  # a swinging forefoot's and hind foot's lift (the elbow and the hock fold)
 WALK_AH = 12.0  # round 17 (the round-16 judges: the hind feet behind the rump): 12; round 9 (the round-8 judges: the legs should swing well forward and back): 15; the hind feet's swing either side (round 8: the round-7 judges saw the hind
 # feet reach behind the rump)
@@ -1464,7 +1465,8 @@ def foot_at(ph):
 
 def walk(i):
     p = Pose(f"walk{i}", K(1, 1, 0, i))
-    ph = (i + 0.5) / 8
+    # frame 2k is the 8-frame walk's frame k (phase (k + 0.5) / 8), the odd ones half way on
+    ph = (i + 1) / WALK_N
     f = {k: foot_at(ph - v) for k, v in WALK_PHASE.items()}
     # forward is -u (the capybara faces left)
     reach = max(f["LF"][0] * (f["LF"][1] == 0), f["RF"][0] * (f["RF"][1] == 0))
@@ -1484,7 +1486,7 @@ def walk(i):
 
 
 def graze():
-    p = Pose("graze", K(1, 1, down=True))
+    p = Pose("graze", K(1, 1, down=3))
     # round 5 (the round-4 judges: the whole front sagged): the back stays high and level
     # back to the hips and only the neck bends down; the head hangs from it, tipped down,
     # with the muzzle on the grass (photo 073's young one); the far legs well behind the
@@ -1546,7 +1548,7 @@ def stretch(k):
     the far one further ahead so both read (round 18: the near one under the chest); the rump up on the straightened hind legs, the
     back dipping behind the withers and rising to it; the head pushed forward and a little
     up at its full size (round 5, the round-4 judges)."""
-    p = Pose(f"stretch{k}", K(1, 1, st=k))
+    p = Pose(f"stretch{k}", K(1, 1, st=2 * k))
     drop, reach, lift = STRETCH_DROP[k], STRETCH_REACH[k], STRETCH_LIFT[k]
 
     def bend(d):
@@ -1899,7 +1901,7 @@ def tip():
     """Tipping: the back rolls away, the belly turns to the viewer and the legs fold up off
     the ground, bent at the elbow and the hock, the paws flopped toward the head; the head
     turns less than the body, resting on its cheek."""
-    p = Pose("tip", K(2, 4, 1))
+    p = Pose("tip", K(2, 4, 2))
     p.roll = ROLL_TIP
     p.ground, p.sink, p.clamp = True, 2.0, True
     p.head_a, p.head_off, p.head_ground = HEAD_STAND_A + FLOP_TIP_PITCH[0], (5.0, -1.0), True
@@ -1920,7 +1922,7 @@ def side():
     """Halfway over, belly to the viewer: the legs folded up at the body's edge, the
     forearms and the shanks short and bent, the forepaws flopped forward and the long hind
     feet pointing forward; the far legs behind them."""
-    p = Pose("side", K(2, 4, 2))
+    p = Pose("side", K(2, 4, 4))
     p.roll = ROLL_SIDE
     p.ground, p.sink, p.clamp = True, 1.0, True
     p.head_a, p.head_off, p.head_ground = HEAD_STAND_A + FLOP_TIP_PITCH[1], (6.0, -2.0), True
@@ -2267,44 +2269,113 @@ def planted(pa, pb, p, la, lb, k, pts):
     return out
 
 
-# lying down, (rump, chest, head) fractions at the quarter steps: the rump goes down first,
+# lying down, (rump, chest, head) fractions at the sixth steps: the rump goes down first,
 # the chest follows and the head comes down last, so no step moves more than a third or so
-# of the body's cells as the pet places them (searched against its no-pop test)
-LIE_STEPS = ((0.54, 0.0, 0.0), (0.92, 0.3, 0.3), (1.0, 0.64, 0.52))
-# standing up from sitting, the fraction at each quarter step: the first step is the rump
+# of the body's cells as the pet places them (searched against its no-pop test). Steps 2, 4
+# and 6 are the three quarter steps the round-13 judges passed; the odd ones lie half way
+# between their neighbours and the ends (the live-motion round asked for 5 in-betweens
+# over 0.8 s; with 5 the first and the last step still moved the head 5 columns at 96x22,
+# over its own limit of 4, so there are 7)
+_LIE3 = ((0.54, 0.0, 0.0), (0.92, 0.3, 0.3), (1.0, 0.64, 0.52))
+_SIT3 = (0.26, 0.55, 0.84)
+
+
+def _seven(a, b, c):
+    half = lambda x, y: tuple((p + q) / 2 for p, q in zip(x, y)) if isinstance(x, tuple) else (x + y) / 2  # noqa: E731
+    lo, hi = ((0.0,) * 3, (1.0,) * 3) if isinstance(a, tuple) else (0.0, 1.0)
+    return (half(lo, a), a, half(a, b), b, half(b, c), c, half(c, hi))
+
+
+LIE_STEPS = _seven(*_LIE3)
+# standing up from sitting, the fraction at each step: the first step is the rump
 # leaving the ground, the biggest change of outline, so it is the shortest
-SIT_STEPS = (0.26, 0.55, 0.84)  # round 8: later (the last step changed 42% of the cells)
+SIT_STEPS = _seven(*_SIT3)  # round 8: later (the last step changed 42% of the cells)
+SIL_STEPS = 7  # in-betweens per change of silhouette
 
 
 def changes():
-    """The in-betweens: sit <-> stand, sit <-> lie, stand <-> lie, three quarter steps each
+    """The in-betweens: sit <-> stand, sit <-> lie, stand <-> lie, seven steps each
     way (lying down goes rump first, getting up chest first)."""
     out = []
     ends = {0: seated, 1: stand, 2: lie}
+    n = SIL_STEPS
     for x, y in ((0, 1), (1, 0), (0, 2), (2, 0), (1, 2), (2, 1)):
-        for q in (1, 2, 3):
-            f = q / 4
+        for q in range(1, n + 1):
+            # steps 2, 4, 6 are the old quarter steps
+            f = q / 8
             front = rear = None
             head = None
+            # sitting <-> lying: the in-between before the last quarter step nearer to it
+            # (half way, the head's front moved 5 columns in that one step at 60x20)
+            if (x, y, q) == (0, 2, 5):
+                f = 0.66
+            elif (x, y, q) == (2, 0, 3):
+                f = 0.34
             if (x, y) == (0, 1):
                 f = SIT_STEPS[q - 1]
             elif (x, y) == (1, 0):
                 # sitting down is standing up played backwards
-                f = 1.0 - SIT_STEPS[3 - q]
+                f = 1.0 - SIT_STEPS[n - q]
             if (x, y) == (1, 2):
                 rear, front, head = LIE_STEPS[q - 1]
             elif (x, y) == (2, 1):
                 # getting up is lying down played backwards
-                rear, front, head = (1.0 - v for v in LIE_STEPS[3 - q])
+                rear, front, head = (1.0 - v for v in LIE_STEPS[n - q])
             out.append(blend(f"{x}to{y}q{q}", K(x, y, q), ends[x](), ends[y](), f, front, rear,
                              head))
     return out
 
 
+def stand_chin():
+    """Standing, chin lifted for a scratch: the head turned nose-up and raised a little."""
+    p = stand()
+    p.name, p.key = "standchin", K(1, 1, chin=True)
+    p.head_a = HEAD_WALK_A - 0.34
+    p.head_off = (1.0, -3.5)
+    return p
+
+
+def lie_chin():
+    """Lying, chin lifted for a scratch: the head off the ground, nose-up."""
+    p = lie()
+    p.name, p.key = "liechin", K(2, 2, chin=True)
+    p.head_a = LIE_HEAD_A - 0.42
+    p.head_off = (LIE_HEAD_OFF[0] + 1.0, LIE_HEAD_OFF[1] - 6.0)
+    p.head_ground = False
+    p.head_sink = 0.0
+    return p
+
+
+def tweens():
+    """The live-motion round's in-betweens, each a `blend` of two existing poses: the
+    grazing head on its way down (2), the stretch half way to each of its two poses (2),
+    the wading body just before it is the swimming one (2), and one between each pair of
+    the roll's poses (6)."""
+    out = []
+    for q in (1, 2):
+        out.append(blend(f"graze{q}", K(1, 1, down=q), stand(), graze(), q / 3))
+    out.append(blend("stretch_a", K(1, 1, st=1), stand(), stretch(1), 0.5))
+    out.append(blend("stretch_b", K(1, 1, st=3), stretch(1), stretch(2), 0.5))
+    for q, f in ((1, WADE_TWEEN[0]), (2, WADE_TWEEN[1])):
+        p = blend(f"wade{q}", K(1, 3, q), stand(), soak(), f)
+        p.clamp, p.below = False, True
+        out.append(p)
+    roll = [("roll_a", K(2, 4, 1), lie, tip), ("roll_b", K(2, 4, 3), tip, side),
+            ("roll_c", K(2, 4, 5), side, on_back), ("roll_d", K(4, 4, 1), on_back, lambda: on_back(True)),
+            ("roll_e", K(4, 2, 1), lambda: on_back(True), tip_back), ("roll_f", K(4, 2, 3), tip_back, lie)]
+    for name, key, a, b in roll:
+        out.append(blend(name, key, a(), b(), 0.5))
+    return out
+
+
+WADE_TWEEN = (0.93, 0.96)  # how far from standing to swimming the two wading in-betweens are
+
+
 def poses():
-    out = [stand()] + [walk(i) for i in range(8)]
+    out = [stand()] + [walk(i) for i in range(WALK_N)]
     out += [lie(), tip(), side(), on_back(), on_back(True), tip_back()]
     out += [seated(), graze(), stretch(1), stretch(2), soak()]
+    out += [stand_chin(), lie_chin()]
     return out
 
 
@@ -2360,8 +2431,10 @@ def lying_of(name):
     quantizes it."""
     if name in ("lie", "tip", "side", "back", "kick", "tipback"):
         return 1.0
+    if name in ("liechin", "roll_a", "roll_b", "roll_c", "roll_d", "roll_e", "roll_f"):
+        return 1.0
     if len(name) == 6 and name[1:3] == "to" and name[4] == "q":
-        k = int(name[5]) / 4
+        k = int(name[5]) / 8
         return (name[0] == "2") * (1 - k) + (name[3] == "2") * k
     return 0.0
 
@@ -2521,7 +2594,7 @@ def emit():
     out = []
     frames = {}
     greys = {}
-    for p in poses() + changes():
+    for p in poses() + changes() + tweens():
         px, hp, gm = render(p, grey=True)
         frames[p.name] = (px, hp)
         greys[p.name] = gm
@@ -2647,8 +2720,14 @@ pub const WADE_SETTLE: [f32; {len(settle)}] = [
 /// Template pixels the swimming capybara's nostril is above the water (the water at the
 /// mouth line; the settling head stops there).
 pub const SOAK_NOSE: f32 = {SOAK_NOSE:.1f};
-/// Template pixels the body moves on over the 8 walk frames (feet planted, not sliding).
+/// Template pixels the body moves on over one stride, `WALK_N` walk frames (feet planted,
+/// not sliding).
 pub const STRIDE: f32 = {STRIDE:.2};
+pub const WALK_N: i32 = {WALK_N};
+/// In-between frames per change of silhouette (the key's step runs 1 to this).
+pub const SIL_STEPS: u8 = {SIL_STEPS};
+/// How far from standing to swimming the two wading in-betweens are.
+pub const WADE_TWEEN: (f32, f32) = {WADE_TWEEN};
 """
     head = """//! The capybara's drawn frames, all generated by `scripts/capy_parts.py` (round 12): one
 //! capybara defined once as parts (a barrel that bends and rolls, a box head, four legs
@@ -2659,14 +2738,15 @@ pub const STRIDE: f32 = {STRIDE:.2};
 //! Each template is a block of fur-tone rows (`0`-`9` dark to light, the same bands as
 //! letters `a`-`j` on the grey muzzle, `.` for none) in the seated grid's pixels (ground on row `TH - 1`), at columns `u0..` and rows `v0..`, with
 //! where the head went (turn, squash, flip, pivot x, y, roll) so the eye, ear and nostril
-//! land on it. The key is (from, to, quarter step, walk frame or -1, stretch halves, kick, head
-//! down, chin up). Nothing is blended at run time: the sprite shows one of these.
+//! land on it. The key is (from, to, step, walk frame or -1, stretch quarters, kick, head
+//! down thirds, chin up); the step counts sixths of a change of silhouette, or the roll's
+//! frames (lie to back 1-5, back to its kick 1, back to lie 1-3). Nothing is blended at run time: the sprite shows one of these.
 
 use std::f32::consts::PI;
 
 /// One drawn frame.
 pub struct Tpl {
-    pub key: (u8, u8, u8, i8, u8, bool, bool, bool),
+    pub key: (u8, u8, u8, i8, u8, bool, u8, bool),
     pub head: (f32, f32, f32, f32, f32, f32),
     pub u0: i32,
     pub v0: i32,
@@ -2722,7 +2802,7 @@ def measure():
     """R3: every walk and roll frame's head, barrel and legs against the standing frame's,
     in cells at 96x22; the frame's band set against the standing frame's."""
     ref, ref_b = part_sizes(stand())
-    frames = [(f"walk{i + 1}", walk(i)) for i in range(8)]
+    frames = [(f"walk{i + 1}", walk(i)) for i in range(WALK_N)]
     frames += [(f"roll{k + 1}", q) for k, q in enumerate(roll_strip())]
     print("part sizes in cells (across x rows); legs: bone length in rows; * = more than 1 off")
     print(f"{'stand':8} " + "  ".join(f"{k} {a:.1f}" + (f"x{b:.1f}" if b else "") for k, (a, b) in ref.items()))
@@ -2790,7 +2870,7 @@ def posture():
         if bad:
             fails.append(name)
     for anim, (x, y) in (("situp", (2, 0)), ("getup", (0, 1))):
-        seq = [(1.0 * 0, ends[x]())] + [(q / 4, ch[f"{x}to{y}q{q}"]) for q in (1, 2, 3)] + [(1.0, ends[y]())]
+        seq = [(1.0 * 0, ends[x]())] + [(q / 8, ch[f"{x}to{y}q{q}"]) for q in range(1, SIL_STEPS + 1)] + [(1.0, ends[y]())]
         ma, mb = mid(resolve(ends[x]())[0]), mid(resolve(ends[y]())[0])
         at = []
         for k, q in seq:
@@ -2816,7 +2896,7 @@ def main():
         os.makedirs(out, exist_ok=True)
         only = sys.argv[3:] or None
         imgs = []
-        for p in poses() + changes():
+        for p in poses() + changes() + tweens():
             if only and p.name not in only:
                 continue
             px, hp, gm = render(p, grey=True)

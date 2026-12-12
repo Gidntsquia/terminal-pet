@@ -225,7 +225,7 @@ pub fn walk_overhang(w: u16, h: u16, scale: f32) -> i32 {
 fn stand_side() -> f32 {
     let (ra, rb) = sil_span(Sil::Stand);
     let (mut a, mut b) = (ra, rb);
-    for k in 0..8 {
+    for k in 0..WALK_N {
         let f = Frame::cached(&CapyPose {
             sil: (Sil::Stand, Sil::Stand, 0.0),
             step: k as f32,
@@ -244,7 +244,7 @@ pub fn sil_half(s: Sil, hh: f32) -> f32 {
     let (mut a, mut b) = sil_span(s);
     if s == Sil::Stand {
         // the widest walk frame
-        for k in 0..8 {
+        for k in 0..WALK_N {
             let f = Frame::cached(&CapyPose {
                 sil: (s, s, 0.0),
                 step: k as f32,
@@ -443,8 +443,9 @@ const WADE_DIP: f32 = 0.2;
 /// The share of the wade spent walking from the pool's edge into its shallows; the rest
 /// settles down into the water where it stands (or, wading out, rises out of it).
 pub const WADE_IN: f32 = 0.4;
-/// Seconds the capybara takes to settle down into the water, or to rise out of it.
-pub const SETTLE_SECS: f32 = 1.6;
+/// Seconds the capybara takes to settle down into the water, or to rise out of it (1.6
+/// until the live-motion round: the rump's end then went under 5 columns in one frame).
+pub const SETTLE_SECS: f32 = 2.1;
 
 /// A glyph floating on the pool has the water behind it, not the night.
 fn wet(cv: &mut Canvas, x: i32, y: i32) {
@@ -540,7 +541,7 @@ fn draw_rim(cv: &mut Canvas, pl: &Pool, ring: f32) {
 use crate::capybara_frames::{
     BREATH_U, BREATH_V, CHEEK_AT, EAR_AT, EAR_Z, EYE as EYE_PX, HEAD_AXIS_V, HEAD_LEN, HEAD_PIVOT,
     HEAD_SLICE0, HEAD_SLICES, JAW, LEG_A, LEG_B, LEG_ROW, MOUTH_AT, MUZZLE, NOSTRIL, RUMP_AT,
-    SEATED, SOAK_NOSE, STRIDE, WADE_SETTLE,
+    SEATED, SIL_STEPS, SOAK_NOSE, STRIDE, WADE_SETTLE, WADE_TWEEN, WALK_N,
 };
 
 /// Where the nostril cell is sampled: the one head every frame shares.
@@ -559,7 +560,7 @@ fn eye_at(_sp: &Sprite) -> (i32, i32) {
     EYE_PX
 }
 
-/// Columns the body moves over the 8 walk frames on a `w` x `h` pane at size `scale`.
+/// Columns the body moves over one stride (`WALK_N` walk frames) on a `w` x `h` pane at size `scale`.
 pub fn stride_cols(w: u16, h: u16, scale: f32) -> f32 {
     STRIDE * 2.0 * capy_h(w, h, scale).max(4.0) / TH as f32
 }
@@ -623,26 +624,96 @@ pub fn sextant(bits: u8) -> char {
     }
 }
 
-/// Where a pose sits between two silhouettes: (from, to, how far). The change is cut into
-/// quarter steps, so it shows as three in-between frames; the roll-over has its own.
-pub fn sil(p: &CapyPose) -> (Sil, Sil, f32) {
-    if let Some((r, _)) = p.roll_pose() {
-        return match r {
-            RollPose::Belly | RollPose::Settle => (Sil::Lie, Sil::Lie, 0.0),
-            RollPose::Tip => (Sil::Lie, Sil::Back, 0.25),
-            RollPose::Side => (Sil::Lie, Sil::Back, 0.5),
-            RollPose::Back | RollPose::Twitch => (Sil::Back, Sil::Back, 0.0),
-            RollPose::TipBack => (Sil::Back, Sil::Lie, 0.5),
+/// Seconds each roll pose after the first starts with the in-between from the pose before.
+pub const ROLL_TWEEN: f32 = 0.1;
+
+fn smooth(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// Where a pose sits between two silhouettes, and the template step that shows it: (from,
+/// to, how far for placing it, the key's step, kick). A change is eased and cut into eighths,
+/// so it shows as `SIL_STEPS` (7) in-between frames, slower at its ends; steps 2, 4 and 6
+/// are the three quarter steps. The roll-over has its own frames, each
+/// pose after the first led in by the in-between from the pose before.
+fn sil_q(p: &CapyPose) -> (Sil, Sil, f32, u8, bool) {
+    if let Some((r, tween)) = p.roll_pose() {
+        let (l, b) = (Sil::Lie, Sil::Back);
+        return match (r, tween) {
+            (RollPose::Belly, _) | (RollPose::Settle, false) => (l, l, 0.0, 0, false),
+            (RollPose::Tip, true) => (l, b, 0.125, 1, false),
+            (RollPose::Tip, false) => (l, b, 0.25, 2, false),
+            (RollPose::Side, true) => (l, b, 0.375, 3, false),
+            (RollPose::Side, false) => (l, b, 0.5, 4, false),
+            (RollPose::Back, true) => (l, b, 0.75, 5, false),
+            (RollPose::Back, false) => (b, b, 0.0, 0, false),
+            (RollPose::Twitch, true) => (b, b, 0.0, 1, false),
+            (RollPose::Twitch, false) => (b, b, 0.0, 0, true),
+            (RollPose::TipBack, true) => (b, l, 0.25, 1, false),
+            (RollPose::TipBack, false) => (b, l, 0.5, 2, false),
+            (RollPose::Settle, true) => (b, l, 0.75, 3, false),
         };
     }
     let (a, b, k) = p.sil;
-    let k = (k * 4.0).floor() / 4.0;
-    if a == b || k <= 0.0 {
-        (a, a, 0.0)
-    } else if k >= 1.0 {
-        (b, b, 0.0)
+    if a != b && (a == Sil::Soak || b == Sil::Soak) {
+        // wading: the standing body going down (the sprite lowers it), in quarters
+        let k = (k * 4.0).floor() / 4.0;
+        return if k <= 0.0 {
+            (a, a, 0.0, 0, false)
+        } else if k >= 1.0 {
+            (b, b, 0.0, 0, false)
+        } else {
+            (a, b, k, 0, false)
+        };
+    }
+    let n = SIL_STEPS as f32 + 1.0;
+    let q = (smooth(k) * n + 0.5).floor();
+    if a == b || q <= 0.0 {
+        (a, a, 0.0, 0, false)
+    } else if q >= n {
+        (b, b, 0.0, 0, false)
     } else {
-        (a, b, k)
+        (a, b, q / n, q as u8, false)
+    }
+}
+
+/// The silhouette k at which in-between `q` of a change shows (0: the start, 8: the end).
+#[cfg(test)]
+pub fn step_k(q: u8) -> f32 {
+    let n = SIL_STEPS as f32 + 1.0;
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..30 {
+        let m = (lo + hi) / 2.0;
+        if smooth(m) * n < q as f32 {
+            lo = m;
+        } else {
+            hi = m;
+        }
+    }
+    hi
+}
+
+/// Where a pose sits between two silhouettes: (from, to, how far).
+pub fn sil(p: &CapyPose) -> (Sil, Sil, f32) {
+    let (a, b, k, _, _) = sil_q(p);
+    (a, b, k)
+}
+
+/// Which of the two wading in-betweens (1, 2) a pose shows, 0 for none: the last of the
+/// settle, keyed on its eased depth, between the lowered standing body and the swimming one.
+fn wade_tween(p: &CapyPose) -> u8 {
+    if p.sil.0 != Sil::Stand || p.sil.1 != Sil::Soak || p.sil.2 >= 1.0 {
+        return 0;
+    }
+    let k = ((p.sil.2 - WADE_IN) / (1.0 - WADE_IN)).clamp(0.0, 1.0);
+    let e = 1.0 - (1.0 - k).powf(3.5);
+    if e >= WADE_TWEEN.1 {
+        2
+    } else if e >= WADE_TWEEN.0 {
+        1
+    } else {
+        0
     }
 }
 
@@ -736,7 +807,7 @@ fn at(u: i32, v: i32) -> Option<usize> {
         .then(|| ((v - RV0) * RW + (u - RU0)) as usize)
 }
 
-type TplKey = (u8, u8, u8, i8, u8, bool, bool, bool);
+type TplKey = (u8, u8, u8, i8, u8, bool, u8, bool);
 
 thread_local! {
     /// The templates unpacked so far, by index.
@@ -747,26 +818,39 @@ thread_local! {
 impl Frame {
     /// The key of the template a pose shows.
     fn key(p: &CapyPose) -> TplKey {
-        let (a, b, k) = sil(p);
+        let (a, b, _, q, kick) = sil_q(p);
+        let wt = wade_tween(p);
+        if wt > 0 {
+            return (
+                Sil::Stand as u8,
+                Sil::Soak as u8,
+                wt,
+                -1,
+                0,
+                false,
+                0,
+                false,
+            );
+        }
         // wading in or out is the standing body going down under the water line (the sprite
         // lowers it)
-        let (a, b, k) = if a != b && (a == Sil::Soak || b == Sil::Soak) {
-            (Sil::Stand, Sil::Stand, 0.0)
+        let (a, b, q) = if a != b && (a == Sil::Soak || b == Sil::Soak) {
+            (Sil::Stand, Sil::Stand, 0)
         } else {
-            (a, b, k)
+            (a, b, q)
         };
         (
             a as u8,
             b as u8,
-            (k * 4.0).round() as u8,
+            q,
             if p.walking {
-                (p.step.floor() as i32).rem_euclid(8) as i8
+                (p.step.floor() as i32).rem_euclid(WALK_N) as i8
             } else {
                 -1
             },
-            (p.stretch * 2.0).round() as u8,
-            matches!(p.roll_pose(), Some((RollPose::Twitch, _))),
-            p.head_down > 0.5,
+            (p.stretch * 4.0).round() as u8,
+            kick,
+            (p.head_down * 3.0).round() as u8,
             p.chin > 0.5,
         )
     }
@@ -775,13 +859,15 @@ impl Frame {
     /// walk frame) one at a time when no template was drawn for the combination.
     fn find(key: TplKey) -> usize {
         let tpls = crate::capybara_frames::TEMPLATES;
-        let rest = (key.0, key.0, 0, -1, 0, false, false, false);
+        let rest = (key.0, key.0, 0, -1, 0, false, 0, false);
         let tries = [
             key,
-            (key.0, key.1, key.2, key.3, key.4, key.5, false, false),
+            (key.0, key.1, key.2, key.3, key.4, key.5, key.6, false),
+            (key.0, key.1, key.2, key.3, key.4, key.5, 0, false),
             (key.0, key.1, key.2, -1, key.4, key.5, key.6, key.7),
-            (key.0, key.1, key.2, -1, 0, key.5, false, false),
-            (key.0, key.1, key.2, -1, 0, false, false, false),
+            (key.0, key.1, key.2, -1, key.4, key.5, key.6, false),
+            (key.0, key.1, key.2, -1, 0, key.5, 0, false),
+            (key.0, key.1, key.2, -1, 0, false, 0, false),
             rest,
         ];
         for t in tries {
@@ -874,6 +960,12 @@ pub struct Sprite {
     open: bool,
     /// Breathing in: how many pixels the back rises.
     lift: i32,
+    /// The breath is the shallower second one, over the rear half of the back only.
+    rear: bool,
+    /// Swimming (the soak's template).
+    swim: bool,
+    /// One of the wading in-betweens: drawn on the water line like the swimming body.
+    tween: bool,
     /// 0..1 head turned toward the viewer (seated).
     turn: f32,
     /// The put-together silhouette, for every pose but the plain seated one.
@@ -904,7 +996,15 @@ impl Sprite {
         let s = 2.0 * hh / TH as f32;
         let f = if p.face < 0.0 { -1 } else { 1 };
         let width = TW as f32 * s;
-        let cx = (body.cx as f32 + body.dx).round() + 0.5;
+        let tween = wade_tween(p) > 0;
+        // walking, the body is placed to the sextant pixel (half a column), so each walk
+        // frame's planted feet stay where the frame before left them
+        let strolling = p.walking && sa == Sil::Stand && sb == Sil::Stand;
+        let cx = if strolling {
+            ((body.cx as f32 + body.dx) * 2.0).round() / 2.0 + 0.5
+        } else {
+            (body.cx as f32 + body.dx).round() + 0.5
+        };
         // the body's middle on its column: each silhouette's own middle, moving between
         // two of them in a change (the seated one is the template's)
         let mid = |s: Sil| {
@@ -968,9 +1068,12 @@ impl Sprite {
                 };
             }
         }
-        let lift = if seated && breath(body.t) { px } else { 0 };
+        // it breathes wherever it rests: seated, standing, grazing, lying, soaking
+        let resting = sa == sb && !p.walking && p.roll_pose().is_none() && p.stretch == 0.0;
+        let beat = if seated || resting { breath(body.t) } else { 0 };
+        let lift = if beat > 0 { px } else { 0 };
         let mut gy = feet_row(w, h) + body.dy.round() as i32;
-        if sa == Sil::Soak && sb == Sil::Soak {
+        if (sa == Sil::Soak && sb == Sil::Soak) || tween {
             // the soaking ridge's water line on the pool's
             gy = soak_line(&pool(w, h)) - 1;
         }
@@ -988,6 +1091,9 @@ impl Sprite {
             // keeps its mouth shut
             open: p.jaw > 0.5 || p.yawn > 0.3,
             lift,
+            rear: beat == 2,
+            swim: sa == Sil::Soak && sb == Sil::Soak,
+            tween,
             turn: if seated {
                 (p.turn * 2.0).round() / 2.0
             } else {
@@ -1018,6 +1124,27 @@ impl Sprite {
     /// The template pixel at (u, v) after the pose edits.
     fn cell(&self, u: i32, v: i32) -> u8 {
         if let Some(fr) = &self.rig {
+            if self.lift > 0 {
+                // breathing in: the top of the back rises behind the head (the swimming
+                // body's from further forward: only its front is out of the water)
+                let (u0, u1, v0, v1) = fr.ext;
+                let (w, soak) = ((u1 - u0) as f32, v1 > TH + 5);
+                let (ka, kb) = if soak { (0.3, 0.7) } else { (0.42, 0.9) };
+                // the second, shallower breath: the rear half of that stretch (swimming,
+                // the back just behind the head, the rest being under water)
+                let (ka, kb) = match (self.rear, self.swim) {
+                    (false, _) => (ka, kb),
+                    (true, false) => ((ka + kb) / 2.0, kb),
+                    (true, true) => (0.25, 0.45),
+                };
+                let (a, b) = (u0 as f32 + ka * w, u0 as f32 + kb * w);
+                let mid = v0 as f32 + 0.45 * (v1.min(TH) - v0) as f32;
+                if (u as f32) >= a && (u as f32) <= b && (v as f32) < mid {
+                    let k = (u as f32 - a) / (b - a);
+                    let d = (self.lift as f32 * 1.6 * (std::f32::consts::PI * k).sin()).round();
+                    return fr.get(u, v + (d as i32).min(self.lift));
+                }
+            }
             return fr.get(u, v);
         }
         // head turned toward the viewer: squashed toward the back of the skull
@@ -1052,8 +1179,13 @@ impl Sprite {
             }
         }
         // breathing in: the back's top edge rises, most in the middle of the back
-        if self.lift > 0 && (BREATH_U.0..=BREATH_U.1).contains(&u) && v < BREATH_V {
-            let k = (u - BREATH_U.0) as f32 / (BREATH_U.1 - BREATH_U.0) as f32;
+        let from = if self.rear {
+            (BREATH_U.0 + BREATH_U.1) / 2
+        } else {
+            BREATH_U.0
+        };
+        if self.lift > 0 && (from..=BREATH_U.1).contains(&u) && v < BREATH_V {
+            let k = (u - from) as f32 / (BREATH_U.1 - from) as f32;
             let d = (self.lift as f32 * 1.6 * (std::f32::consts::PI * k).sin()).round() as i32;
             return tmpl(u, v + d.min(self.lift));
         }
@@ -1279,9 +1411,18 @@ fn ear_flick(t: f32) -> bool {
     t >= at && t < at + 1.0
 }
 
-/// The back is raised (inhaling) for 0.8 s of every 3.2 s.
-fn breath(t: f32) -> bool {
-    t.rem_euclid(3.2) < 0.8
+/// The back is raised (inhaling) for 0.8 s of every 3.2 s: 1. Half a cycle later the
+/// breath shows once more, shallower, over the hindquarters only: 2 (so no resting pose is
+/// one unchanged drawing for over 1.5 s). 0 between them.
+fn breath(t: f32) -> u8 {
+    let k = t.rem_euclid(3.2);
+    if k < 0.8 {
+        1
+    } else if (1.6..2.4).contains(&k) {
+        2
+    } else {
+        0
+    }
 }
 
 /// The topmost painted cell in column `x` between rows `from` and `to`.
@@ -1294,6 +1435,20 @@ fn top_in(sc: &Canvas, x: i32, from: i32, to: i32) -> Option<i32> {
 }
 
 /// Sextant pixel (px, py) (two per cell across, three down) is fur.
+/// The light glint beside a dark coat's eye.
+const EYE_GLINT: Rgb = (0xE8, 0xDC, 0xC8);
+
+/// The sextant pixels a fur cell's glyph fills: a glyph that is no sextant or block (a
+/// look's shaded fill, a speck) counts as a full cell, so the eye, the nostril and the
+/// mouth are cut into any coat.
+fn fur_bits(c: char) -> Option<u8> {
+    if c == ' ' {
+        None
+    } else {
+        Some(sextant_bits(c).unwrap_or(63))
+    }
+}
+
 fn fur_px(sc: &Canvas, px: i32, py: i32) -> bool {
     let (x, y) = (px.div_euclid(2), py.div_euclid(3));
     if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
@@ -1301,7 +1456,7 @@ fn fur_px(sc: &Canvas, px: i32, py: i32) -> bool {
     }
     let c = &sc.cells[y as usize * sc.w + x as usize];
     let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
-    c.fg.is_some() && sextant_bits(c.ch).is_some_and(|b| b & bit != 0)
+    c.fg.is_some() && fur_bits(c.ch).is_some_and(|b| b & bit != 0)
 }
 
 /// Sextant pixel (px, py) left out of its fur cell (the last pixel of a cell stays: a blank
@@ -1313,7 +1468,7 @@ fn cut_px(sc: &mut Canvas, px: i32, py: i32) {
     }
     let i = y as usize * sc.w + x as usize;
     let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
-    if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
+    if let (Some(fur), Some(_)) = (fur_bits(sc.cells[i].ch), sc.cells[i].fg) {
         let left = fur & !bit;
         if left != 0 {
             sc.cells[i].ch = sextant(left);
@@ -1467,6 +1622,8 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     let (x0, x1, y0, y1) = sp.bounds();
     let (xa, xb) = (x0.max(0), x1.min(sc.w as i32 - 1));
     let (ya, yb) = (y0.max(0), y1.min(sc.h as i32 - 1));
+    // no speck lands on the eye's cells or the ones around them
+    let eye_cell = sp.head_xy(eye_at(&sp).0, eye_at(&sp).1);
     for y in ya..=yb {
         for x in xa..=xb {
             let (bits, m, grey) = sp.sample(x, y);
@@ -1508,7 +1665,13 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
                     .iter()
                     .all(|&(a, b)| sp.sample(x + a, y + b).0 == 63);
             let (ch, col) = match speck {
-                Some(s) if inner && hash(x, y).is_multiple_of(7) => (s, shade(col, -0.15)),
+                Some(s)
+                    if inner
+                        && hash(x, y).is_multiple_of(7)
+                        && ((x - eye_cell.0).abs() > 2 || (y - eye_cell.1).abs() > 1) =>
+                {
+                    (s, shade(col, -0.15))
+                }
                 _ => (ch, col),
             };
             sc.put(x, y, ch, col);
@@ -1570,7 +1733,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
             }
             let i = y as usize * sc.w + x as usize;
             let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
-            if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
+            if let (Some(fur), Some(_)) = (fur_bits(sc.cells[i].ch), sc.cells[i].fg) {
                 // a sliver of fur the notch would cut away entirely stays as it is: a blank
                 // cell in the snout reads as a hole, not a nostril
                 let left = fur & !bit;
@@ -1614,7 +1777,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     // the eye: one tall dark cell (wider on a huge capybara, with a light glint); shut (a dark lid
     // line) for a blink, a nap, a scratch and a yawn; open in the water (round 5: the round-4
     // judges read the shut eye of a swimmer as a dash; the swimming photo's eye is open)
-    let closed = body.closed || v.sleepy || body.blink || p.asleep || p.bliss || p.yawn > 0.3;
+    let closed = body.closed || body.blink || p.asleep || p.bliss || p.yawn > 0.3;
     let (ex, ey) = sp.head_xy(eye_at(&sp).0, eye_at(&sp).1);
     // the open eye's pixels are left out of the fur cells, so they show the dark night
     // behind. The half-block and ASCII fallbacks, and a shut eye, use whole cells: one tall
@@ -1669,12 +1832,12 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
                 }
             }
         }
-        for ((x, y), eye) in cells {
+        for &((x, y), eye) in &cells {
             if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
                 continue;
             }
             let i = y as usize * sc.w + x as usize;
-            let Some(fur) = sextant_bits(sc.cells[i].ch) else {
+            let Some(fur) = fur_bits(sc.cells[i].ch) else {
                 continue;
             };
             if sc.cells[i].fg.is_none() {
@@ -1695,6 +1858,37 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
                     // composite keeps an EYE background)
                     sc.cells[i].bg = Some(EYE);
                 }
+            }
+        }
+        // on a coat as dark as the night behind it the cut-out eye does not show: one light
+        // glint pixel beside it (in front, else behind, else under), in a fur cell the eye
+        // does not touch
+        let luma = |c: Rgb| 0.299 * c.0 as f32 + 0.587 * c.1 as f32 + 0.114 * c.2 as f32;
+        if luma(v.coat) < 80.0 {
+            let ahead = if sp.f < 0 { px0 + sw } else { px0 - 1 };
+            let behind = if sp.f < 0 { px0 - 1 } else { px0 + sw };
+            let spots = [
+                (ahead, py0),
+                (ahead, py0 + sh - 1),
+                (behind, py0),
+                (behind, py0 + sh - 1),
+                (px0, py0 + sh),
+                (px0 + sw - 1, py0 + sh),
+            ];
+            for (px, py) in spots {
+                let key = (px.div_euclid(2), py.div_euclid(3));
+                if cells.iter().any(|c| c.0 == key) || !fur_px(sc, px, py) {
+                    continue;
+                }
+                let i = key.1 as usize * sc.w + key.0 as usize;
+                let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
+                let left = fur_bits(sc.cells[i].ch).unwrap_or(63) & !bit;
+                if left == 0 {
+                    continue;
+                }
+                sc.cells[i].ch = sextant(left);
+                sc.cells[i].bg = Some(EYE_GLINT);
+                break;
             }
         }
     } else if closed && !sc.ascii && blocks() == Blocks::Sextant {
@@ -1726,7 +1920,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
             }
             let i = y as usize * sc.w + x as usize;
             let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
-            if let (Some(fur), Some(_)) = (sextant_bits(sc.cells[i].ch), sc.cells[i].fg) {
+            if let (Some(fur), Some(_)) = (fur_bits(sc.cells[i].ch), sc.cells[i].fg) {
                 let left = fur & !bit;
                 sc.cells[i].ch = if left == 0 { ' ' } else { sextant(left) };
                 if p.sink > 0.0 {
@@ -2012,6 +2206,7 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
         && sink > 0.0
         && sink < 1.0
         && sp.rig.is_some()
+        && !sp.tween
         && sc.cells.iter().any(|c| c.fg.is_some())
     {
         let k = ((sink - WADE_IN) / (1.0 - WADE_IN)).clamp(0.0, 1.0);
@@ -2269,11 +2464,23 @@ pub fn draw_props(cv: &mut Canvas, app: &App) {
     let (mx, my) = mouth_pos(&body, app.w, app.h);
     let f = if p.face < 0.0 { -1 } else { 1 };
     // grass bits flicked up while grazing
-    if p.head_down > 0.7 && p.jaw > 0.0 {
+    if p.head_down > 0.9 && p.jaw > 0.0 {
         for i in 0..2 {
             let k = (app.t * 1.7 + i as f32 * 0.5) % 1.0;
             let x = mx.round() as i32 + f * (1 + i + (k * 2.0) as i32);
             let y = my.round() as i32 - (k * 2.0) as i32;
+            // always in front of the snout, never in the notch under the lowered chin
+            let mine = |x: i32| {
+                x >= 0
+                    && y >= 0
+                    && x < cv.w as i32
+                    && y < cv.h as i32
+                    && cv.owner[y as usize * cv.w + x as usize] == 0
+            };
+            let x = match (1..=4).rev().find(|&d| mine(x + f * d)) {
+                Some(d) => x + f * (d + 1),
+                None => x,
+            };
             cv.put(x, y, if i == 0 { '\'' } else { ',' }, GRASS);
         }
     }
@@ -2316,6 +2523,9 @@ pub fn draw_props(cv: &mut Canvas, app: &App) {
     }
 }
 
+/// Walk frames in one stride.
+pub const WALK_FRAMES: i32 = WALK_N;
+
 /// The roll-over's silhouettes, frame by frame (for tests).
 pub fn roll_sils() -> Vec<(Sil, Sil, f32)> {
     ROLL_POSES
@@ -2323,7 +2533,7 @@ pub fn roll_sils() -> Vec<(Sil, Sil, f32)> {
         .enumerate()
         .map(|(i, _)| {
             let p = CapyPose {
-                roll: 1.0 + i as f32 + 0.5,
+                roll: 1.0 + crate::capybara::roll_start(i) + ROLL_TWEEN + 0.01,
                 ..Default::default()
             };
             sil(&p)

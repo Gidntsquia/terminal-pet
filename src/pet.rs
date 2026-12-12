@@ -153,15 +153,36 @@ pub fn breed_list(p: &dyn Pet) -> String {
 
 /// Breed index for `--breed NAME`; `Err(())` means random.
 pub fn parse_breed(p: &dyn Pet, s: &str) -> Option<Result<usize, ()>> {
-    let s = s.to_ascii_lowercase().replace(['-', '_'], " ");
+    // a name matches however its words are joined: "maine-coon", "maine coon", "maine_coon"
+    let norm = |x: &str| x.to_ascii_lowercase().replace(['-', '_'], " ");
+    let s = norm(s);
     if s == "random" {
         return Some(Err(()));
     }
-    p.breeds().iter().position(|b| *b == s).map(Ok)
+    p.breeds().iter().position(|b| norm(b) == s).map(Ok)
 }
 
 /// Breed picked by `--breed random` for a seed.
 pub fn random_breed(p: &dyn Pet, seed: u64) -> usize {
     use rand::{Rng, SeedableRng};
     rand::rngs::StdRng::seed_from_u64(seed).random_range(0..p.breeds().len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn breed_names_match_with_hyphens_spaces_or_underscores() {
+        let cat: &dyn Pet = &crate::cat::CAT;
+        let at = |n: &str| cat.breeds().iter().position(|b| *b == n).unwrap();
+        for (given, name) in [
+            ("maine-coon", "maine-coon"),
+            ("Maine Coon", "maine-coon"),
+            ("scottish-fold", "scottish-fold"),
+            ("scottish_fold", "scottish-fold"),
+        ] {
+            assert_eq!(parse_breed(cat, given), Some(Ok(at(name))), "{given}");
+        }
+    }
 }

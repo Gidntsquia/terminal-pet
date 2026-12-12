@@ -148,7 +148,7 @@ pub enum Sil {
     Back,
 }
 
-/// The belly-up flop at the mud patch, one pose per `ROLL_STEP` seconds once it is lying
+/// The belly-up flop at the mud patch, each pose for its `ROLL_TIMES` seconds once it is lying
 /// down: on its belly, tipping, on its side, on its back with the legs loose, a hold with
 /// one leg twitching, tipping back, and on its belly again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,7 +170,15 @@ pub const ROLL_POSES: [RollPose; 7] = [
     RollPose::TipBack,
     RollPose::Settle,
 ];
-pub const ROLL_STEP: f32 = 0.55;
+/// Seconds each roll pose lasts: quick through the tip, a hold on its back.
+pub const ROLL_TIMES: [f32; 7] = [0.45, 0.3, 0.25, 0.7, 0.3, 0.3, 0.45];
+/// Seconds the whole roll takes.
+pub const ROLL_T: f32 = 2.75;
+
+/// Seconds into the roll at which pose `i` starts.
+pub fn roll_start(i: usize) -> f32 {
+    ROLL_TIMES[..i.min(ROLL_TIMES.len())].iter().sum()
+}
 /// Seconds of mud flecks on the coat after a roll or a splash.
 pub const MUD_T: f32 = 6.0;
 /// Seconds a melon slice flies before the chewing starts.
@@ -179,8 +187,14 @@ pub const CHEW_FROM: f32 = 1.0;
 pub const CHEW_T: f32 = 1.5;
 /// Seconds a slow blink keeps the eye shut.
 const BLINK: f32 = 0.35;
-/// Columns per second the capybara walks.
+/// Columns per second the capybara walks, at least (see `App::capy_pace`).
 const WALK: f32 = 4.0;
+/// Walk frames per second at full pace: a stride of `WALK_N` frames in about 3.6 s.
+const WALK_FPS: f32 = 4.5;
+/// Seconds the walk takes to reach its pace, and to slow to a stop.
+const GAIT_T: f32 = 0.3;
+/// Seconds it stands still at a turn-around before it walks back mirrored.
+const TURN_HOLD: f32 = 0.2;
 /// Columns per second while grazing.
 const GRAZE_WALK: f32 = 0.8;
 /// Lean (columns per row) toward a scratching hand.
@@ -201,7 +215,7 @@ pub struct CapyPose {
     /// 0..1 flopped onto its side.
     pub flop: f32,
     pub asleep: bool,
-    /// Roll-over flipbook: 0 off, else 1 + seconds / `ROLL_STEP`.
+    /// Roll-over flipbook: 0 off, else 1 + seconds into it (`ROLL_TIMES`).
     pub roll: f32,
     /// 0..1 chin lifted for a scratch.
     pub chin: f32,
@@ -229,14 +243,20 @@ pub struct CapyPose {
 }
 
 impl CapyPose {
-    /// Current roll-over pose and progress through it (0..1).
-    pub fn roll_pose(&self) -> Option<(RollPose, f32)> {
+    /// Current roll-over pose, and whether it is still on the in-between that leads into
+    /// it (the first `ROLL_TWEEN` seconds of every pose after the first).
+    pub fn roll_pose(&self) -> Option<(RollPose, bool)> {
         if self.roll < 1.0 {
             return None;
         }
-        let u = self.roll - 1.0;
-        let i = u.floor() as usize;
-        ROLL_POSES.get(i).map(|&r| (r, u - i as f32))
+        let mut u = self.roll - 1.0;
+        for (i, (&r, &d)) in ROLL_POSES.iter().zip(&ROLL_TIMES).enumerate() {
+            if u < d {
+                return Some((r, i > 0 && u < art::ROLL_TWEEN));
+            }
+            u -= d;
+        }
+        None
     }
 }
 
@@ -363,6 +383,12 @@ pub struct CapyState {
     /// A toy mouse to watch: (direction, seconds left).
     watch: (f32, f32),
     flick: f32,
+    /// Next ear flick (seconds) and the capybara's own generator for the gaps.
+    flick_at: f32,
+    ear_rng: u32,
+    /// 0..1 how far the walk is up to its pace; seconds left standing at a turn-around.
+    gait: f32,
+    turn_hold: f32,
     /// Inked: soaking to wash it off.
     wash: bool,
     head_down: f32,
@@ -399,8 +425,8 @@ fn tri(s: f32, a: f32, b: f32) -> f32 {
     }
 }
 
-/// Seconds a change of silhouette takes (three in-between frames at 10 fps).
-const SIL_T: f32 = 0.5;
+/// Seconds a change of silhouette takes (five in-between frames, eased).
+const SIL_T: f32 = 0.8;
 
 impl App {
     pub fn init_capy(&mut self) {
@@ -408,6 +434,8 @@ impl App {
         // facing the pool on its left
         self.capy.face = -1.0;
         self.capy.blink_at = 3.0;
+        self.capy.flick_at = 2.0;
+        self.capy.ear_rng = 0x2545_F491;
         self.capy.force = std::env::var("CAPY_IDLE")
             .ok()
             .and_then(|s| Idle::parse(&s));
@@ -552,10 +580,22 @@ impl App {
         art::soak_x(self.w, self.h, self.capy_size())
     }
 
-    /// Walk frames for `cols` columns walked: the 8 frames carry the body one stride, so
-    /// the planted feet stay put on the ground instead of sliding.
+    /// Walk frames for `cols` columns walked: the `WALK_N` frames carry the body one
+    /// stride, so the planted feet stay put on the ground instead of sliding.
     fn capy_steps(&self, cols: f32) -> f32 {
-        8.0 * cols / art::stride_cols(self.w, self.h, self.capy_size()).max(1.0)
+        cols / self.capy_frame_cols()
+    }
+
+    /// Columns the body moves on per walk frame.
+    fn capy_frame_cols(&self) -> f32 {
+        art::stride_cols(self.w, self.h, self.capy_size()).max(1.0) / art::WALK_FRAMES as f32
+    }
+
+    /// Walk frames per second for a wish of `speed` columns per second: the full walk
+    /// shows `WALK_FPS` frames a second (more on a pane so small that this would be under
+    /// `WALK` columns a second), slower wishes (grazing) in proportion.
+    fn capy_pace(&self, speed: f32) -> f32 {
+        (speed / WALK) * WALK_FPS.max(WALK / self.capy_frame_cols())
     }
 
     fn soaking(&self) -> bool {
@@ -649,6 +689,19 @@ impl App {
         }
         c.mud = (c.mud - dt).max(0.0);
         c.flick = (c.flick - dt).max(0.0);
+        if self.t >= c.flick_at {
+            // an ear flick every 3-7 s, the gaps from the capybara's own generator
+            // (xorshift), so the shared rng stream is never drawn from
+            let mut k = c.ear_rng;
+            k ^= k << 13;
+            k ^= k >> 17;
+            k ^= k << 5;
+            c.ear_rng = k;
+            c.flick_at = self.t + 3.0 + 4.0 * (k % 1000) as f32 / 1000.0;
+            if c.flop <= 0.9 {
+                c.flick = c.flick.max(0.25);
+            }
+        }
         c.watch.1 = (c.watch.1 - dt).max(0.0);
         c.drip = (c.drip - dt).max(0.0);
         if self.capy.x == 0.0 {
@@ -701,16 +754,66 @@ impl App {
         if active {
             self.capy.it += dt;
         }
-        let moving = go && standing;
+        let mut moving = go && standing;
         if moving {
-            let s = (speed * dt).min(d.abs());
-            self.capy.x += s * d.signum();
-            // turning round is a mirror of the sprite
-            self.capy.face = d.signum();
-            self.capy.step += self.capy_steps(s);
+            // right of the walk's range the standing body is drawn held in at the pane's
+            // edge (home, where it sits, can lie further right): that stretch is no walk,
+            // so it is crossed at once instead of stepping on the spot
+            let hi = self.capy_walk_range().1;
+            if d > 0.0 && self.capy.x >= hi {
+                self.capy.x = tx;
+                moving = false;
+                if want == Sil::Sit && self.guests.is_empty() && idle.is_none() {
+                    // home to sit down: it turns to face the pool while it still stands
+                    self.capy.face = -1.0;
+                }
+            } else if d < 0.0 && self.capy.x > hi {
+                self.capy.x = tx.max(hi);
+                moving = self.capy.x > tx;
+            }
+        }
+        if moving && d.signum() != self.capy.face && self.capy.turn_hold == 0.0 {
+            // a turn-around: it stands still for a moment, then walks back mirrored
+            self.capy.turn_hold = TURN_HOLD;
+            self.capy.gait = 0.0;
+        }
+        if moving && self.capy.turn_hold > 0.0 {
+            self.capy.turn_hold = (self.capy.turn_hold - dt).max(0.0);
+            if self.capy.turn_hold > 0.0 {
+                moving = false;
+            } else {
+                // turning round is a mirror of the sprite
+                self.capy.face = d.signum();
+            }
+        }
+        let turning = self.capy.turn_hold > 0.0;
+        if moving {
+            // the body moves on only when the legs change frame, one frame's share of the
+            // stride at a time, so a planted foot stays on its column; the frame rate eases
+            // up to its pace over `GAIT_T` and down again before it stops
+            let col = self.capy_frame_cols();
+            let fps = self.capy_pace(speed);
+            self.capy.gait = (self.capy.gait + dt / GAIT_T).min(1.0);
+            let left = d.abs() / col;
+            let brake = (left / (fps * GAIT_T)).clamp(0.35, 1.0);
+            let rate = fps * ease(self.capy.gait).max(0.15) * ease(brake);
+            let was = self.capy.step;
+            self.capy.step += rate * dt;
+            let n = (self.capy.step.floor() - was.floor()).max(0.0);
+            if n > 0.0 {
+                if left <= n + 0.5 {
+                    // the last step lands on the spot
+                    self.capy.x = tx;
+                    self.capy.gait = 0.0;
+                } else {
+                    self.capy.x += n * col * d.signum();
+                }
+            }
+        } else if !turning {
+            self.capy.gait = 0.0;
         }
         // the walk turns at either end until its time is up, then heads home
-        if idle == Some(Idle::Walk) && standing && !moving {
+        if idle == Some(Idle::Walk) && standing && !moving && !turning {
             self.capy.walk_dir = -self.capy.walk_dir;
         }
         if idle == Some(Idle::Walk) && self.capy.it >= self.capy.walk_len {
@@ -792,8 +895,7 @@ impl App {
         {
             // the flop's clock starts once it is lying down
             *r += dt;
-            let total = ROLL_POSES.len() as f32 * ROLL_STEP;
-            if *r >= total {
+            if *r >= ROLL_T {
                 self.capy.roll_t = None;
                 self.capy.mud = MUD_T;
                 self.note = Some(("Muddy and happy.".to_string(), 2.0));
@@ -888,7 +990,7 @@ impl App {
             flop: ease(c.flop),
             asleep: c.flop > 0.9,
             roll: match c.roll_t {
-                Some(r) if r > 0.0 => 1.0 + r / ROLL_STEP,
+                Some(r) if r > 0.0 => 1.0 + r,
                 _ => 0.0,
             },
             chin: ease(c.chin),
@@ -2223,7 +2325,7 @@ mod tests {
                 Box::new(|p| p.sil = (Sil::Stand, Sil::Stand, 0.0)),
             ),
         ];
-        for q in 0..8 {
+        for q in 0..art::WALK_FRAMES {
             sets.push((
                 format!("walk{q}"),
                 Box::new(move |p| {
@@ -2233,10 +2335,11 @@ mod tests {
                 }),
             ));
         }
+        // the three quarter steps: in-betweens 2, 4 and 6 of the 7
         for k in [0.25f32, 0.5, 0.75] {
             sets.push((
                 format!("sit>stand {k}"),
-                Box::new(move |p| p.sil = (Sil::Sit, Sil::Stand, k)),
+                Box::new(move |p| p.sil = (Sil::Sit, Sil::Stand, art::step_k((k * 8.0) as u8))),
             ));
         }
         sets.push((
@@ -2246,7 +2349,7 @@ mod tests {
         for k in [0.25f32, 0.5, 0.75] {
             sets.push((
                 format!("stand>lie {k}"),
-                Box::new(move |p| p.sil = (Sil::Stand, Sil::Lie, k)),
+                Box::new(move |p| p.sil = (Sil::Stand, Sil::Lie, art::step_k((k * 8.0) as u8))),
             ));
         }
         sets.push((
@@ -2339,6 +2442,440 @@ mod tests {
     }
 
     const SIZES: [(u16, u16); 4] = [(60, 20), (86, 22), (96, 22), (120, 40)];
+
+    // ------------------------------------------------------------ live motion (R9)
+
+    /// The game's tick.
+    const TICK: f32 = 0.062;
+
+    /// The host capybara drawn alone, as the pane shows it this tick.
+    fn alone(a: &App) -> crate::art::Canvas {
+        let mut cv = crate::art::Canvas::new(a.w, a.h, false);
+        let body = a.capy_host_body();
+        art::draw_capy_into(&mut cv, &body, 1, a.w, a.h, Some(art::pool(a.w, a.h)));
+        cv
+    }
+
+    /// The drawn body as text (glyphs only), for telling one drawn frame from the next.
+    fn drawn(cv: &crate::art::Canvas) -> Vec<((i32, i32), char)> {
+        owned(cv)
+            .into_iter()
+            .map(|(x, y)| ((x, y), cv.cells[y as usize * cv.w + x as usize].ch))
+            .collect()
+    }
+
+    /// The feet on the ground: runs (first, last sextant pixel column) of the body's pixels
+    /// on the bottom pixel row of the feet row.
+    fn feet_runs(cv: &crate::art::Canvas, w: u16, h: u16) -> Vec<(i32, i32)> {
+        let y = art::feet_row(w, h);
+        let mut px = vec![];
+        for x in 0..cv.w as i32 {
+            let i = y as usize * cv.w + x as usize;
+            if cv.owner[i] != 1 {
+                continue;
+            }
+            let bits = match cv.cells[i].ch {
+                ' ' => 0,
+                c => art::sextant_bits(c).unwrap_or(63),
+            };
+            for k in 0..2 {
+                if bits & (1 << (4 + k)) != 0 {
+                    px.push(2 * x + k);
+                }
+            }
+        }
+        let mut runs: Vec<(i32, i32)> = vec![];
+        for p in px {
+            match runs.last_mut() {
+                Some(r) if r.1 + 1 == p => r.1 = p,
+                _ => runs.push((p, p)),
+            }
+        }
+        runs
+    }
+
+    /// One tick of a recorded run: the time, the pose, the drawn glyphs, the feet's runs
+    /// and the silhouette's (left, right, top).
+    struct Shot {
+        t: f32,
+        p: CapyPose,
+        d: Vec<((i32, i32), char)>,
+        feet: Vec<(i32, i32)>,
+        edge: (i32, i32, i32),
+    }
+
+    /// Runs `secs` at the game's tick, one `Shot` per tick.
+    fn shoot(a: &mut App, secs: f32) -> Vec<Shot> {
+        let (w, h) = (a.w, a.h);
+        (0..(secs / TICK).ceil() as usize)
+            .map(|_| {
+                a.update(TICK);
+                let cv = alone(a);
+                let d = drawn(&cv);
+                let edge = (
+                    d.iter().map(|c| c.0.0).min().unwrap_or(0),
+                    d.iter().map(|c| c.0.0).max().unwrap_or(0),
+                    d.iter().map(|c| c.0.1).min().unwrap_or(0),
+                );
+                Shot {
+                    t: a.t,
+                    p: a.capy_pose(),
+                    feet: feet_runs(&cv, w, h),
+                    d,
+                    edge,
+                }
+            })
+            .collect()
+    }
+
+    /// A walk of its own length at each of the two sizes.
+    fn walk_shots(w: u16, h: u16) -> Vec<Shot> {
+        let mut a = capy(w, h, 5);
+        run(&mut a, 0.3);
+        art::hush(&mut a);
+        start(&mut a, Idle::Walk);
+        shoot(&mut a, 9.0)
+    }
+
+    const MOTION_SIZES: [(u16, u16); 2] = [(96, 22), (60, 20)];
+
+    /// R9: while it walks, a planted foot stays on its column. Between one drawn walk frame
+    /// and the next a foot on the ground keeps both its ends within one sextant pixel (half
+    /// a column), and over its whole stance it never leaves the column it was set down on.
+    #[test]
+    fn motion_walk_planted_foot_drifts_zero_columns() {
+        for (w, h) in MOTION_SIZES {
+            let shots = walk_shots(w, h);
+            let walk: Vec<&Shot> = shots.iter().filter(|s| s.p.walking).collect();
+            // chains of a foot followed from frame to frame: (first front edge, last run, frames)
+            let mut chains: Vec<(i32, (i32, i32), usize)> = vec![];
+            let (mut pairs, mut longest) = (0, 0);
+            for k in 1..walk.len() {
+                let (a, b) = (walk[k - 1], walk[k]);
+                if a.d == b.d {
+                    continue;
+                }
+                let stepped = b.p.step.floor() - a.p.step.floor() == 1.0;
+                if a.p.face != b.p.face || !stepped || b.t - a.t > 2.0 * TICK {
+                    chains.clear();
+                    continue;
+                }
+                pairs += 1;
+                // the front of a foot is its edge on the side it walks toward
+                let front = |r: (i32, i32)| if b.p.face < 0.0 { r.0 } else { r.1 };
+                let mut next = vec![];
+                // the forefeet: the feet under the front half of the body. (The hind feet
+                // swing through 12/19 of the forefeet's reach, `WALK_AH` against `WALK_A`
+                // in the walk the round-17 judges passed, so on the ground they give half
+                // a column a frame; they are held to that below.)
+                let half = 2.0 * (b.edge.0 + b.edge.1 + 1) as f32;
+                let fore = |r: (i32, i32)| ((r.0 + r.1) as f32 - half) * b.p.face > 0.0;
+                for &r in b.feet.iter().filter(|&&r| !fore(r)) {
+                    // a hind foot on the ground: at most a column from where it was
+                    if let Some(&q) = a.feet.iter().find(|&&q| q.0.max(r.0) <= q.1.min(r.1)) {
+                        assert!(
+                            (front(q) - front(r)).abs() <= 2,
+                            "{w}x{h} t={:.2}: a hind foot slid from {q:?} to {r:?}",
+                            b.t
+                        );
+                    }
+                }
+                for &r in b.feet.iter().filter(|&&r| fore(r)) {
+                    let from = chains.iter().find(|c| {
+                        (front(c.1) - front(r)).abs() <= 1 && c.1.0.max(r.0) <= c.1.1.min(r.1)
+                    });
+                    let first = a.feet.iter().find(|&&q| {
+                        (front(q) - front(r)).abs() <= 1 && q.0.max(r.0) <= q.1.min(r.1)
+                    });
+                    match (from, first) {
+                        (Some(c), _) => next.push((c.0, r, c.2 + 1)),
+                        (None, Some(&q)) => next.push((front(q), r, 2)),
+                        _ => {}
+                    }
+                }
+                assert!(
+                    !next.is_empty(),
+                    "{w}x{h} t={:.2}: no foot stays planted from {:?} to {:?}",
+                    b.t,
+                    a.feet,
+                    b.feet
+                );
+                for c in &next {
+                    let drift = (front(c.1) - c.0).abs();
+                    assert!(
+                        drift < 2,
+                        "{w}x{h} t={:.2}: a planted foot drifted {drift} sextant pixels (a column is 2)",
+                        b.t
+                    );
+                    longest = longest.max(c.2);
+                }
+                chains = next;
+            }
+            assert!(pairs >= 8, "{w}x{h}: only {pairs} walk steps seen");
+            assert!(
+                longest >= 4,
+                "{w}x{h}: no foot stays down over 4 frames ({longest})"
+            );
+        }
+    }
+
+    /// R9: the legs change frame at least 3 times a second while it walks (start and stop
+    /// ramps and the stand at each turn included), and the body moves only when they do.
+    #[test]
+    fn motion_walk_changes_frame_three_times_a_second() {
+        for (w, h) in MOTION_SIZES {
+            let shots = walk_shots(w, h);
+            let (mut changes, mut secs) = (0, 0.0);
+            for k in 1..shots.len() {
+                let (a, b) = (&shots[k - 1], &shots[k]);
+                if !(a.p.walking && b.p.walking) {
+                    continue;
+                }
+                secs += b.t - a.t;
+                let stepped = b.p.step.floor() != a.p.step.floor();
+                if stepped {
+                    changes += 1;
+                    assert!(
+                        a.d != b.d,
+                        "{w}x{h} t={:.2}: a leg frame drew nothing new",
+                        b.t
+                    );
+                } else {
+                    assert!(
+                        a.feet == b.feet && a.edge == b.edge,
+                        "{w}x{h} t={:.2}: the body moved between leg frames",
+                        b.t
+                    );
+                }
+            }
+            assert!(secs > 3.0, "{w}x{h}: walked only {secs} s");
+            let rate = changes as f32 / secs;
+            assert!(rate >= 3.0, "{w}x{h}: {rate} walk frame changes a second");
+            // a turn-around shows the standing body for 0.2 s before the mirrored walk
+            let mut turns = 0;
+            for k in 1..shots.len() {
+                if shots[k].p.walking && shots[k].p.face != shots[k - 1].p.face {
+                    turns += 1;
+                    let still = shots[..k]
+                        .iter()
+                        .rev()
+                        .take_while(|s| !s.p.walking && s.p.sil == (Sil::Stand, Sil::Stand, 0.0))
+                        .count();
+                    assert!(
+                        still as f32 * TICK >= 0.18,
+                        "{w}x{h} t={:.2}: stood {still} ticks at the turn",
+                        shots[k].t
+                    );
+                }
+            }
+            assert!(turns >= 1, "{w}x{h}: no turn-around in the walk");
+        }
+    }
+
+    /// The open eye on any coat and under anything worn: every patch of sextant pixels left
+    /// out of the body's cells that is at least 2 by 2, at most 5 by 5, and has fur on every
+    /// side of every pixel (an eye shut to a slit is 1 pixel tall and is not one).
+    fn open_eyes(cv: &Canvas, c: &[(i32, i32)]) -> Vec<Vec<(i32, i32)>> {
+        let set: std::collections::HashSet<_> = c.iter().copied().collect();
+        // Some(true): fur, Some(false): a pixel left out of a body cell, None: not the body
+        let px = |x: i32, y: i32| -> Option<bool> {
+            let cell = (x.div_euclid(2), y.div_euclid(3));
+            if !set.contains(&cell) {
+                return None;
+            }
+            let ch = cv.cells[cell.1 as usize * cv.w + cell.0 as usize].ch;
+            let bits = if ch == ' ' {
+                0
+            } else {
+                art::sextant_bits(ch).unwrap_or(63)
+            };
+            Some(bits & (1 << (y.rem_euclid(3) * 2 + x.rem_euclid(2))) != 0)
+        };
+        let mut seen = std::collections::HashSet::new();
+        let mut out = vec![];
+        for &(cx, cy) in c {
+            for bit in 0..6 {
+                let h = (2 * cx + bit % 2, 3 * cy + bit / 2);
+                if px(h.0, h.1) != Some(false) || !seen.insert(h) {
+                    continue;
+                }
+                let (mut part, mut todo, mut closed) = (vec![], vec![h], true);
+                while let Some((x, y)) = todo.pop() {
+                    part.push((x, y));
+                    for q in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                        match px(q.0, q.1) {
+                            None => closed = false,
+                            Some(false) if part.len() < 64 && seen.insert(q) => todo.push(q),
+                            _ => {}
+                        }
+                    }
+                }
+                let span = |f: fn(&(i32, i32)) -> i32| {
+                    part.iter().map(f).max().unwrap() - part.iter().map(f).min().unwrap() + 1
+                };
+                let (ew, eh) = (span(|p| p.0), span(|p| p.1));
+                if closed && (2..=5).contains(&ew) && (2..=5).contains(&eh) && part.len() >= 3 {
+                    out.push(part);
+                }
+            }
+        }
+        out
+    }
+
+    /// R14: every look shows an open eye at every size, seated, standing, walking and lying
+    /// awake: a dot of night at least 2 sextant pixels square cut out of the head's fur.
+    #[test]
+    fn every_look_shows_an_open_eye_at_every_size_in_every_awake_pose() {
+        type Go = fn(&mut App) -> bool;
+        let poses: [(&str, Go); 4] = [
+            ("seated", |_| true),
+            ("walking", |a| {
+                start(a, Idle::Walk);
+                run_until(a, 6.0, |a| {
+                    a.capy_pose().walking && a.capy_pose().step > 2.0
+                })
+            }),
+            ("standing", |a| {
+                start(a, Idle::Walk);
+                run_until(a, 6.0, |a| a.capy_pose().walking)
+                    && run_until(a, 9.0, |a| {
+                        let p = a.capy_pose();
+                        !p.walking && p.sil.0 == Sil::Stand && p.sil.1 == Sil::Stand
+                    })
+            }),
+            ("lying", |a| {
+                start(a, Idle::Lie);
+                run_until(a, 6.0, |a| {
+                    let p = a.capy_pose();
+                    p.sil.0 == Sil::Lie && p.sil.1 == Sil::Lie
+                })
+            }),
+        ];
+        let mut bad = vec![];
+        for (i, var) in VARIANTS.iter().enumerate() {
+            for (w, h) in [(60, 20), (86, 22), (96, 22), (120, 40)] {
+                for (name, go) in poses {
+                    let mut a = capy(w, h, 5);
+                    a.init_color(i, false);
+                    run(&mut a, 0.3);
+                    art::hush(&mut a);
+                    assert!(go(&mut a), "{} {w}x{h}: never {name}", var.name);
+                    let p = a.capy_pose();
+                    assert!(!p.asleep, "{} {w}x{h} {name}: asleep", var.name);
+                    // not in the middle of a slow blink
+                    assert!(run_until(&mut a, 1.0, |a| !a.capy_blinking()));
+                    let cv = frame(&a);
+                    let cells = capy_cells(&a);
+                    let eyes = open_eyes(&cv, &cells);
+                    // the plain looks are also found the way the older eye tests find it
+                    let plain = var.extra == Extra::None && name != "lying";
+                    if eyes.is_empty() || (plain && eye_holes(&cv, &cells).len() < 3) {
+                        bad.push(format!(
+                            "{} {w}x{h} {name}: no open eye\n{}",
+                            var.name,
+                            text(&cv)
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(
+            bad.is_empty(),
+            "{} without an eye\n{}",
+            bad.len(),
+            bad[..bad.len().min(3)].join("\n")
+        );
+    }
+
+    type Act = (&'static str, fn(&mut App), f32);
+
+    /// Every animation, started the way the game starts it, with how long to watch it.
+    fn motion_acts() -> Vec<Act> {
+        vec![
+            ("seated", |_| {}, 12.0),
+            ("walk", |a| start(a, Idle::Walk), 9.0),
+            ("lie", |a| start(a, Idle::Lie), 12.0),
+            ("nap", |a| start(a, Idle::Nap), 12.0),
+            ("graze", |a| start(a, Idle::Graze), 8.0),
+            ("stretch", |a| start(a, Idle::Stretch), 6.0),
+            ("soak", |a| start(a, Idle::Soak), 24.0),
+            (
+                "roll",
+                |a| {
+                    a.press(Key::Play);
+                },
+                12.0,
+            ),
+        ]
+    }
+
+    /// R9: awake and at rest it is never one unchanged drawing for over 1.5 s: it breathes
+    /// (and flicks an ear) seated, standing, grazing, lying and soaking.
+    #[test]
+    fn motion_no_awake_pose_is_still_over_a_second_and_a_half() {
+        let mut all: Vec<String> = vec![];
+        for (w, h) in MOTION_SIZES {
+            for (name, go, secs) in motion_acts() {
+                let mut a = capy(w, h, 5);
+                run(&mut a, 0.3);
+                art::hush(&mut a);
+                go(&mut a);
+                let shots = shoot(&mut a, secs);
+                let mut since = shots[0].t;
+                for k in 1..shots.len() {
+                    let (p, q) = (&shots[k - 1], &shots[k]);
+                    if p.d != q.d || q.p.asleep {
+                        since = q.t;
+                    }
+                    if q.t - since > 1.5 {
+                        all.push(format!(
+                            "{w}x{h} {name} t={:.2}: unchanged for over 1.5 s (sil {:?}, sink {}, down {})",
+                            q.t, q.p.sil, q.p.sink, q.p.head_down
+                        ));
+                        since = q.t;
+                    }
+                }
+            }
+        }
+        assert!(all.is_empty(), "{}", all.join("\n"));
+    }
+
+    /// R9: no jump: between one drawn frame and the next the silhouette's left and right
+    /// edges move at most 4 columns (and its top 4 rows), in every animation.
+    #[test]
+    fn motion_silhouette_edge_moves_at_most_four_columns_a_frame() {
+        let mut all: Vec<String> = vec![];
+        for (w, h) in MOTION_SIZES {
+            for (name, go, secs) in motion_acts() {
+                let mut a = capy(w, h, 5);
+                run(&mut a, 0.3);
+                art::hush(&mut a);
+                let mut shots = shoot(&mut a, 0.2);
+                go(&mut a);
+                shots.extend(shoot(&mut a, secs));
+                let mut bad: Vec<String> = vec![];
+                for k in 1..shots.len() {
+                    let (p, q) = (&shots[k - 1], &shots[k]);
+                    // a turn-around is a mirror of the standing body about its middle
+                    if p.p.face != q.p.face {
+                        continue;
+                    }
+                    let moved = (q.edge.0 - p.edge.0)
+                        .abs()
+                        .max((q.edge.1 - p.edge.1).abs())
+                        .max((q.edge.2 - p.edge.2).abs());
+                    if moved > 4 {
+                        bad.push(format!(
+                            "t={:.2}: an edge moved {moved} ({:?} -> {:?}, sil {:?} -> {:?}, roll {} sink {})",
+                            q.t, p.edge, q.edge, p.p.sil, q.p.sil, q.p.roll, q.p.sink
+                        ));
+                    }
+                }
+                all.extend(bad.into_iter().map(|b| format!("{w}x{h} {name} {b}")));
+            }
+        }
+        assert!(all.is_empty(), "{}", all.join("\n"));
+    }
 
     /// Cells drawn by capybara 1 on a canvas.
     fn owned(cv: &crate::art::Canvas) -> Vec<(i32, i32)> {
@@ -2451,8 +2988,23 @@ mod tests {
             run(&mut a, 0.3);
             let sets = rig_sets();
             let cells = |name: &str| {
-                let (_, set) = sets.iter().find(|s| s.0 == name).unwrap();
-                let cv = rig_canvas(&a, name, set, w, h);
+                let cv = match sets.iter().find(|s| s.0 == name) {
+                    Some((_, set)) => rig_canvas(&a, name, set, w, h),
+                    None => {
+                        // "<from>><to> q<step>": one of the 7 in-betweens
+                        let (pair, q) = name.split_once(" q").unwrap();
+                        let (from, to) = pair.split_once('>').unwrap();
+                        let sil = |n: &str| match n {
+                            "sit" => Sil::Sit,
+                            "stand" => Sil::Stand,
+                            _ => Sil::Lie,
+                        };
+                        let k = art::step_k(q.parse().unwrap());
+                        let (x, y) = (sil(from), sil(to));
+                        let set: Box<dyn Fn(&mut CapyPose)> = Box::new(move |p| p.sil = (x, y, k));
+                        rig_canvas(&a, name, &set, w, h)
+                    }
+                };
                 let mut c: Vec<((i32, i32), char)> = owned(&cv)
                     .into_iter()
                     .map(|(x, y)| ((x, y), cv.cells[y as usize * cv.w + x as usize].ch))
@@ -2462,8 +3014,8 @@ mod tests {
             };
             for (from, to) in [("sit", "stand"), ("stand", "lie")] {
                 let mut names = vec![from.to_string()];
-                for q in ["0.25", "0.5", "0.75"] {
-                    names.push(format!("{from}>{to} {q}"));
+                for q in 1..=7 {
+                    names.push(format!("{from}>{to} q{q}"));
                 }
                 names.push(to.to_string());
                 let frames: Vec<_> = names.iter().map(|n| cells(n)).collect();
@@ -2484,15 +3036,15 @@ mod tests {
         assert!(bad.is_empty(), "{}", bad.join("; "));
     }
 
-    /// The walk is 8 distinct drawn frames; the body bobs up on frames 3 and 7; next frames
+    /// The walk is 16 distinct drawn frames; the body bobs up on frames 5 and 13; next frames
     /// differ in under 40% of the body's cells (no flicker).
     #[test]
-    fn walk_has_eight_distinct_frames_a_bob_and_no_flicker() {
+    fn walk_has_sixteen_distinct_frames_a_bob_and_no_flicker() {
         for (w, h) in [(96u16, 22u16), (120, 40)] {
             let mut a = capy(w, h, 5);
             run(&mut a, 0.3);
             let sets = rig_sets();
-            let frames: Vec<Vec<((i32, i32), char)>> = (0..8)
+            let frames: Vec<Vec<((i32, i32), char)>> = (0..16)
                 .map(|q| {
                     let name = format!("walk{q}");
                     let (_, set) = sets.iter().find(|s| s.0 == name).unwrap();
@@ -2505,11 +3057,11 @@ mod tests {
                     c
                 })
                 .collect();
-            for i in 0..8 {
-                for j in i + 1..8 {
+            for i in 0..16 {
+                for j in i + 1..16 {
                     assert_ne!(frames[i], frames[j], "{w}x{h}: walk{i} == walk{j}");
                 }
-                let (p, q) = (&frames[i], &frames[(i + 1) % 8]);
+                let (p, q) = (&frames[i], &frames[(i + 1) % 16]);
                 let same = p.iter().filter(|c| q.binary_search(c).is_ok()).count();
                 let changed = 1.0 - same as f32 / p.len().max(q.len()) as f32;
                 assert!(changed < 0.4, "{w}x{h}: walk{i}->next changes {changed}");
@@ -2520,9 +3072,9 @@ mod tests {
                 let t = top(f);
                 f.iter().filter(|c| c.0.1 == t).count()
             };
-            for k in [2usize, 6] {
-                let up = top(&frames[k]) < top(&frames[k - 1])
-                    || topcells(&frames[k]) != topcells(&frames[k - 1]);
+            for k in [4usize, 12] {
+                let up = top(&frames[k]) < top(&frames[k - 2])
+                    || topcells(&frames[k]) != topcells(&frames[k - 2]);
                 assert!(up, "{w}x{h}: no bob on walk frame {}", k + 1);
             }
         }
@@ -2736,7 +3288,8 @@ mod tests {
                     Box::new(move |p: &mut CapyPose| {
                         p.sil = stand;
                         p.walking = true;
-                        p.step = q as f32;
+                        // the eight frames the judges passed: every other one of the 16
+                        p.step = (2 * q) as f32;
                     }) as Set
                 })
                 .collect(),
@@ -2744,13 +3297,17 @@ mod tests {
         anims.push((
             "roll",
             (0..ROLL_POSES.len())
-                .map(|i| Box::new(move |p: &mut CapyPose| p.roll = 1.0 + i as f32 + 0.5) as Set)
+                .map(|i| {
+                    Box::new(move |p: &mut CapyPose| p.roll = 1.0 + roll_start(i) + 0.2) as Set
+                })
                 .collect(),
         ));
         let change = |from: Sil, to: Sil| -> Vec<Set> {
             let mut v: Vec<Set> = vec![Box::new(move |p: &mut CapyPose| p.sil = (from, from, 0.0))];
-            for k in [0.25f32, 0.5, 0.75] {
-                v.push(Box::new(move |p: &mut CapyPose| p.sil = (from, to, k)));
+            for q in [2u8, 4, 6] {
+                v.push(Box::new(move |p: &mut CapyPose| {
+                    p.sil = (from, to, art::step_k(q))
+                }));
             }
             v.push(Box::new(move |p: &mut CapyPose| p.sil = (to, to, 0.0)));
             v
