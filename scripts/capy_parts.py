@@ -1122,15 +1122,24 @@ SUNK_DROP = 2.0  # see `render`
 # lowest point within this many pixels of it) has the gap under its jaw filled down to the
 # ground in the fur of the jaw's underside
 JOWL_NEAR = 2.0
+# px above a column's lowest head point whose band the in-between throat takes (above the
+# jaw's shadow, `head_jaw`, 5 px deep)
+THROAT_UP = 6.0
 
 
-def throat_points(fu, fv, fb, start, slope, cap):
+def throat_points(fu, fv, fb, start, slope, cap, w=1.0):
     """Fur under the jaw (round 18, the seated head: the round-17 judges, all three, read a
     step in under the jaw to a narrow throat, the head a separate block perched on the body;
     they want the jaw flowing into a deep chest): each head column from `start` px behind the
     chin back filled from its lowest point down `slope` px for every px further back, at most
     `cap` px, behind everything, so the throat runs down into the chest as in the sitting
-    photo."""
+    photo.
+
+    `w` < 1 (the in-betweens, fading with the seated head; the owner, 2026-12-12: a dark
+    rectangle under the head while it sits up): the fill keeps its whole shape, so the
+    throat runs from the jaw into the chest with no square notch cut under the jaw (a
+    shallower cap left one where the jaw's back met the chest's front), and takes the
+    face's band above the jaw's shadow (`head_jaw`) instead of the shadow's."""
     cols = np.floor(fu * SS).astype(int)
     chin = fu[fv > fv.max() - 1.0].min() + start
     us, vs, bs = [], [], []
@@ -1140,9 +1149,14 @@ def throat_points(fu, fv, fb, start, slope, cap):
         n = int(min((c / SS - chin) * slope, cap, GROUND - fv[i]) * SS)
         if n <= 0:
             continue
+        b = fb[i]
+        if w < 1.0:
+            up = m[fv[m] < fv[i] - THROAT_UP]
+            if len(up):
+                b = w * b + (1.0 - w) * fb[up[np.argmax(fv[up])]]
         us.append(np.full(n, (c + 0.5) / SS))
         vs.append(fv[i] + (np.arange(n) + 0.5) / SS)
-        bs.append(np.full(n, fb[i]))
+        bs.append(np.full(n, b))
     if not us:
         return np.zeros(0), np.zeros(0), np.zeros(0)
     return np.concatenate(us), np.minimum(np.concatenate(vs), GROUND - 0.01), np.concatenate(bs)
@@ -1193,6 +1207,11 @@ def render(p, grey=False):
         v = np.minimum(v, GROUND - 0.01)
     cv.splat(u, v, z, band)
     fu, fv, fb, fz = head_points(hp)
+    if p.throat is not None and len(p.throat) > 3 and p.throat[3] < 1.0 and abs(hp[5]) < 1e-9:
+        # the in-betweens rising to or leaving the seat (the owner, 2026-12-12: a dark
+        # rectangle under the head while it sits up): the jaw's shadow (`head_jaw`) fades
+        # with the seated throat, so the level head's underside is no dark strip
+        fb = fb + (1.0 - p.throat[3]) * head_jaw(HEAD_VOL[0], HEAD_VOL[1])
     mg = muzzle_grey(hp)
     if floor is not None:
         # round 18: a head pressed into the ground (`Pose.head_sink`) is cut by it
@@ -2209,7 +2228,7 @@ def blend(name, key, a, b, f, front=None, rear=None, head=None):
     if ta is not None or tb is not None:
         t = ta if ta is not None else tb
         w = (1.0 - hk) if ta is not None else hk
-        p.throat = (t[0], t[1], t[2] * w)
+        p.throat = (t[0], t[1], t[2], w)
     # each leg moves with its own end of the body: the hind legs with the rump, the
     # forelegs with the chest
     p.legs = []
