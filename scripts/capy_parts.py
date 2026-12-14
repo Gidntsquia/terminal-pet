@@ -1122,9 +1122,6 @@ SUNK_DROP = 2.0  # see `render`
 # lowest point within this many pixels of it) has the gap under its jaw filled down to the
 # ground in the fur of the jaw's underside
 JOWL_NEAR = 2.0
-# px above a column's lowest head point whose band the in-between throat takes (above the
-# jaw's shadow, `head_jaw`, 5 px deep)
-THROAT_UP = 6.0
 
 
 def throat_points(fu, fv, fb, start, slope, cap, w=1.0):
@@ -1135,11 +1132,13 @@ def throat_points(fu, fv, fb, start, slope, cap, w=1.0):
     `cap` px, behind everything, so the throat runs down into the chest as in the sitting
     photo.
 
-    `w` < 1 (the in-betweens, fading with the seated head; the owner, 2026-12-12: a dark
-    rectangle under the head while it sits up): the fill keeps its whole shape, so the
-    throat runs from the jaw into the chest with no square notch cut under the jaw (a
-    shallower cap left one where the jaw's back met the chest's front), and takes the
-    face's band above the jaw's shadow (`head_jaw`) instead of the shadow's."""
+    `w` < 1 (the sit/stand/lie in-betweens; the owner, 2026-12-12: a block of fur hanging
+    under the jaw while it sits up, "that's not a throat"): no fill at all. Mid-change the
+    chest is not yet under the jaw, so the full-depth fill hung in front of it as a
+    flat-bottomed block; without it the head sits on the barrel's own neck sloping into the
+    chest. Only the seated pose itself (w = 1) is filled."""
+    if w < 1.0:
+        return np.zeros(0), np.zeros(0), np.zeros(0)
     cols = np.floor(fu * SS).astype(int)
     chin = fu[fv > fv.max() - 1.0].min() + start
     us, vs, bs = [], [], []
@@ -1150,10 +1149,6 @@ def throat_points(fu, fv, fb, start, slope, cap, w=1.0):
         if n <= 0:
             continue
         b = fb[i]
-        if w < 1.0:
-            up = m[fv[m] < fv[i] - THROAT_UP]
-            if len(up):
-                b = w * b + (1.0 - w) * fb[up[np.argmax(fv[up])]]
         us.append(np.full(n, (c + 0.5) / SS))
         vs.append(fv[i] + (np.arange(n) + 0.5) / SS)
         bs.append(np.full(n, b))
@@ -1180,6 +1175,20 @@ def jowl_points(fu, fv, fb):
     if not us:
         return np.zeros(0), np.zeros(0), np.zeros(0)
     return np.concatenate(us), np.minimum(np.concatenate(vs), GROUND - 0.01), np.concatenate(bs)
+
+
+def throat_fill(p):
+    """How many throat-fill pixels (`throat_points`) the pose draws, as `render` would."""
+    p, hp = resolve(p)
+    if p.throat is None:
+        return 0
+    fu, fv, fb, _ = head_points(hp)
+    if p.clamp:
+        keep = fv < GROUND
+        fu, fv, fb = fu[keep], fv[keep], fb[keep]
+    if not len(fv):
+        return 0
+    return int(math.ceil(len(throat_points(fu, fv, fb, *p.throat)[0]) / (SS * SS)))
 
 
 def render(p, grey=False):
@@ -3040,6 +3049,16 @@ def posture():
                 if bad:
                     fails.append(f"{anim} {place} {i}-{i + 1}")
     fails += phasing(ch)
+    # the owner, 2026-12-12: a block of fur under the jaw while it sits up. No sit<->stand
+    # or sit<->lie in-between draws any throat fill; the seated pose keeps its own
+    print(f"throat: seated fill {throat_fill(seated())} px; every in-between to or from the "
+          f"seat draws none")
+    for x, y in ((0, 1), (1, 0), (0, 2), (2, 0)):
+        for q in range(1, SIL_STEPS + 1):
+            n = throat_fill(ch[f"{x}to{y}q{q}"])
+            print(f"throat {'FAIL' if n else 'ok  '} {x}to{y}q{q} fill {n} px")
+            if n:
+                fails.append(f"throat {x}to{y}q{q}")
     print(f"posture failures {len(fails)}")
     return len(fails)
 
