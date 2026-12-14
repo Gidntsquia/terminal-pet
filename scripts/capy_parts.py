@@ -1124,6 +1124,9 @@ SUNK_DROP = 2.0  # see `render`
 JOWL_NEAR = 2.0
 
 
+THROAT_FILL = False
+
+
 def throat_points(fu, fv, fb, start, slope, cap, w=1.0):
     """Fur under the jaw (round 18, the seated head: the round-17 judges, all three, read a
     step in under the jaw to a narrow throat, the head a separate block perched on the body;
@@ -1136,8 +1139,10 @@ def throat_points(fu, fv, fb, start, slope, cap, w=1.0):
     under the jaw while it sits up, "that's not a throat"): no fill at all. Mid-change the
     chest is not yet under the jaw, so the full-depth fill hung in front of it as a
     flat-bottomed block; without it the head sits on the barrel's own neck sloping into the
-    chest. Only the seated pose itself (w = 1) is filled."""
-    if w < 1.0:
+    chest. The seated pose itself (w = 1) draws none either since 2026-12-13 (`THROAT_FILL`:
+    the owner circled the seated wedge under the jaw as the block and picked the seated pose
+    with no fill, the jaw overhanging the chest)."""
+    if w < 1.0 or not THROAT_FILL:
         return np.zeros(0), np.zeros(0), np.zeros(0)
     cols = np.floor(fu * SS).astype(int)
     chin = fu[fv > fv.max() - 1.0].min() + start
@@ -3050,9 +3055,11 @@ def posture():
                     fails.append(f"{anim} {place} {i}-{i + 1}")
     fails += phasing(ch)
     # the owner, 2026-12-12: a block of fur under the jaw while it sits up. No sit<->stand
-    # or sit<->lie in-between draws any throat fill; the seated pose keeps its own
-    print(f"throat: seated fill {throat_fill(seated())} px; every in-between to or from the "
-          f"seat draws none")
+    # or sit<->lie in-between draws any throat fill, nor (2026-12-13) the seated pose
+    n = throat_fill(seated())
+    print(f"throat {'FAIL' if n else 'ok  '} seated fill {n} px")
+    if n:
+        fails.append("throat seated")
     for x, y in ((0, 1), (1, 0), (0, 2), (2, 0)):
         for q in range(1, SIL_STEPS + 1):
             n = throat_fill(ch[f"{x}to{y}q{q}"])
