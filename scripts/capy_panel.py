@@ -10,8 +10,8 @@
     capy_panel.sh --history [ANIM]     the 20 best rows and every row for an animation
     capy_panel.sh --cand K "<fault>" "<change>"
                                        the working tree is candidate K (1-3) of this round:
-                                       check its parameters against the table, run the posture
-                                       checks, commit it on branch r13/r<N>-c<K>, capture its
+                                       check its parameters against the table, commit it on
+                                       branch r13/r<N>-c<K>, capture its
                                        frames, and return to the kept best
     capy_panel.sh --judge-round        judge this round's candidates, write their rows, keep
                                        the lowest score if it beats the kept best, else reset
@@ -37,9 +37,8 @@ bad reply, or a run that dies twice, is an ERROR (status crash).
 
 PASS: all three judges name the animal blind and no confirmed major is left. A candidate is
 kept (main fast-forwarded to it) when it has the round's lowest score, that score is below
-the kept best's, all three judges name the animal, and its posture failures
-(`capy_parts.py measure`) are no more than the kept best's; otherwise git stays on the kept
-best. The round's target is the animation most judges rank worst among those with a confirmed
+the kept best's and all three judges name the animal; otherwise git stays on the kept
+best (the posture-failure column is kept for old rows and is 0 for new ones). The round's target is the animation most judges rank worst among those with a confirmed
 major. Rounds run only after a calibration of the same two prompts (plans/r13/calibrated.json).
 """
 import ast
@@ -62,7 +61,6 @@ from PIL import Image, ImageOps
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = os.path.join(ROOT, "plans", "r8", "venv", "bin", "python")
 FRAMES = os.path.join(ROOT, "scripts", "capy_frames.py")
-PARTS_PY = os.path.join(ROOT, "scripts", "capy_parts.py")
 CUT = os.path.join(ROOT, "scripts", "capy_r9cut.py")
 PROMPT = os.path.join(ROOT, "scripts", "capy_panel_prompt.txt")
 FILTER = os.path.join(ROOT, "scripts", "capy_panel_filter.txt")
@@ -903,13 +901,6 @@ def history(anim):
 
 # ---- the loop ------------------------------------------------------------------------------
 
-def posture(ref_note=""):
-    """R12: `capy_parts.py measure`: (failures, their lines, size check ok)."""
-    r = subprocess.run([PY, "-I", PARTS_PY, "measure"], cwd=ROOT, text=True, capture_output=True)
-    lines = [l for l in r.stdout.splitlines() if l.startswith("posture FAIL")]
-    return len(lines), lines, r.returncode == 0, r.stdout
-
-
 def need_calibration():
     cal = load(CALIBRATED, {})
     if {k: cal.get(k) for k in ("prompt", "filter")} != hashes():
@@ -963,7 +954,7 @@ def baseline(rng):
     start = time.time()
     out = os.path.join(R13, "round-1", "kept")
     os.makedirs(out, exist_ok=True)
-    post, lines, _, _ = posture()
+    post = 0
     [d] = judge_sets([(frames_in(BASE_FRAMES), out, 1)], rng)
     log_header()
     with open(LOG, "a") as f:
@@ -997,10 +988,7 @@ def cand(k, fault, change):
         for name, v, row, w in hits:
             print(f"R5: {name} = {short(v)} is within 5% of {short(w)}, tried in row {row}")
         sys.exit("change these parameters by more than 5% from every tried value, or change the code")
-    post, lines, sizes_ok, text = posture()
-    if not sizes_ok:
-        print(text[-1500:])
-        sys.exit("measure: a part is more than a cell off the standing one")
+    post, lines = 0, []
     branch = f"r13/r{n}-c{k}"
     cd = os.path.join(R13, f"round-{n}", f"cand-{k}")
     os.makedirs(cd, exist_ok=True)

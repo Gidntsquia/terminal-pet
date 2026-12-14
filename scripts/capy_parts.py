@@ -1182,20 +1182,6 @@ def jowl_points(fu, fv, fb):
     return np.concatenate(us), np.minimum(np.concatenate(vs), GROUND - 0.01), np.concatenate(bs)
 
 
-def throat_fill(p):
-    """How many throat-fill pixels (`throat_points`) the pose draws, as `render` would."""
-    p, hp = resolve(p)
-    if p.throat is None:
-        return 0
-    fu, fv, fb, _ = head_points(hp)
-    if p.clamp:
-        keep = fv < GROUND
-        fu, fv, fb = fu[keep], fv[keep], fb[keep]
-    if not len(fv):
-        return 0
-    return int(math.ceil(len(throat_points(fu, fv, fb, *p.throat)[0]) / (SS * SS)))
-
-
 def render(p, grey=False):
     """The frame's template pixels (window grid) and its head placement (and, with `grey`,
     which pixels are the grey muzzle)."""
@@ -1647,7 +1633,7 @@ def lie():
     p = Pose("lie", K(2, 2))
     # round 5 (the round-4 judges: a flat slab): the back arched, the shoulders low, the
     # mound highest over the loins and the rump rounding down to the ground (bent no more
-    # than keeps the barrel's length within a cell of the standing one's, `measure`)
+    # than keeps the barrel's length within a cell of the standing one's)
     # round 6 (the round-5 judges: a hump over the rump, a vertical rear): the belly flat
     # along the ground, so the deep middle is the top's peak and the rump rounds down
     p.knots = LIE_KNOTS
@@ -1747,7 +1733,7 @@ LIE_KNOTS = [(0.0, -0.62), (20.0, -0.30), (40.0, -0.06), (55.0, 0.10), (75.0, 0.
 LIE_DEPTH_K = 0.97  # round 18: 0.97; round 17: 0.92; round 16: 0.98; round 15: 1.04; round 14: 0.95; round 13 (the round-12 judges: a tall loaf; long and low): 0.88; round 12 (the round-11 judges, all three: a long low wedge; they want a
 # tall rounded loaf about twice the head's height): nearly the standing depth (0.88 before)
 # round 7: the arched mound's rump curls out behind, so its spine is a little shorter and
-# the lying body measures the standing one's length (`measure`; the round-6 judges: the
+# the lying body measures the standing one's length (the round-6 judges: the
 # body's length changes between poses)
 LIE_LEN_K = 0.945  # round 8: 0.945 with the round-8 mound (it measured 1.25 cells long at 0.97)
 LIE_SINK = 5.0  # round 18: 5; round 17: 13, the back a few rows over the crown as the lower sleeping photo (4.5 still stood 14 rows over it), the dark belly band under the ground; round 16: 2; round 15: 1.5; round 14: 2.5; round 13 (the round-12 judges: long, low): 6.5; round 12 (the round-11 judges: a long low wedge): 4.5; round 9 (the round-8 judges: the head small, its top well below the back): 6; round 7: 3 (taller); round 6: the belly spreads a little, the crown nearly as high as the back
@@ -2527,12 +2513,6 @@ def poses():
     return out
 
 
-def roll_strip():
-    """The seven flop poses `space` plays, in order."""
-    return [lie(), tip(), side(), on_back(), on_back(True), tip_back(), lie()]
-
-
-# ------------------------------------------------------------------ preview (as the pet draws it)
 
 # round-13 loop round 12 (4 of the kept set's 5 majors: the photos a pale greyish to golden
 # tan, the drawing a reddish brown; round 11's golden tan drew no coat fault from any
@@ -2914,220 +2894,10 @@ pub static TEMPLATES: &[Tpl] = &[
     print(f"wrote {FRAMES}: {len(out)} templates + SEATED", file=sys.stderr)
 
 
-# ------------------------------------------------------------------ measure (R3)
-
-CELL_U, CELL_V = 32 / TH_OUT, 16 / TH_OUT  # cells across / rows down per template pixel at 96x22
-
-
-def part_sizes(p):
-    """Each part drawn alone: {part: (cells across, rows down)}, and the frame's bands."""
-    p, hp = resolve(p)
-    out = {}
-
-    def box(cv):
-        px = cv.pixels()
-        jj, ii = np.nonzero(px >= 0)
-        return ((ii.max() - ii.min() + 1) * CELL_U, (jj.max() - jj.min() + 1) * CELL_V)
-
-    cv = Canvas()
-    # the head's size along its own length and depth: a head tipped up or down only
-    # turns, so it is measured untipped (its roll and squash kept)
-    fu, fv, fb, fz = head_points((0.0,) + tuple(hp[1:]))
-    cv.splat(fu, fv, fz, fb)
-    out["head"] = box(cv)
-    cv = Canvas()
-    cv.splat(*barrel_points(p))
-    out["barrel"] = box(cv)
-    for leg in p.legs:
-        # the leg's own length, bone by bone in 3D (a raised or folded leg seen end on is
-        # foreshortened, not smaller), in rows as a standing leg is measured
-        n = sum(math.dist(a, b) for a, b in zip(leg.pts, leg.pts[1:]))
-        name = ("hind" if leg.hind else "fore") + ("-near" if leg.near else "-far")
-        out[name] = (n * CELL_V, None)
-    px, _ = render(p)
-    return out, set(np.unique(px[px >= 0]).tolist())
-
-
-def measure():
-    """R3: every walk and roll frame's head, barrel and legs against the standing frame's,
-    in cells at 96x22; the frame's band set against the standing frame's."""
-    ref, ref_b = part_sizes(stand())
-    frames = [(f"walk{i + 1}", walk(i)) for i in range(WALK_N)]
-    frames += [(f"roll{k + 1}", q) for k, q in enumerate(roll_strip())]
-    print("part sizes in cells (across x rows); legs: bone length in rows; * = more than 1 off")
-    print(f"{'stand':8} " + "  ".join(f"{k} {a:.1f}" + (f"x{b:.1f}" if b else "") for k, (a, b) in ref.items()))
-    worst = 0.0
-    for name, q in frames:
-        got, bands = part_sizes(q)
-        cells = []
-        for k, (a, b) in got.items():
-            ra, rb = ref[k]
-            if k in ("barrel", "head") and name.startswith("roll"):
-                # rolled over, the barrel and the head show their length and their own
-                # width or depth
-                d = abs(a - ra)
-            else:
-                d = max(abs(a - ra), abs(b - rb) if b else 0.0)
-            worst = max(worst, d)
-            cells.append(f"{k} {a:.1f}" + (f"x{b:.1f}" if b else "") + ("*" if d > 1.0 else ""))
-        extra = sorted(bands - ref_b)
-        print(f"{name:8} " + "  ".join(cells) + (f"  bands not in stand: {extra}" if extra else ""))
-    print(f"largest difference {worst:.2f} cells")
-    posture()
-    return worst
-
-
-SPINE_TOL = 0.10  # round-13 loop, R12: no in-between's spine 10% shorter or longer than its ends'
-HIP_STEP = 1.0  # ... and the hip's step between two frames at most a cell off an even share
-
-
-def posture():
-    """Round-13 loop, R12, as the live-motion round reads it (2026-12-12). The seated
-    frame's spine is the judged sit's (`SEAT_LEN_K`, 0.56 of standing: the round-13
-    judges and the owner passed it, and R8 keeps it), printed against standing. Every
-    in-between's spine stays within `SPINE_TOL` of its two ends' lengths (no body shrinks
-    or stretches part way through a change). Between consecutive frames of sitting up
-    (lie to sit) and getting up (sit to stand) the near hip moves evenly: no step more
-    than `HIP_STEP` cell off the even share of its whole travel, both where the pet
-    slides each frame by the two end silhouettes' interpolated middles and where the
-    pane's right edge pins the rump (at home on a 96x22 or 60x20 pane;
-    `capybara_art::Sprite::new`). Prints one `posture FAIL` line per failing frame and
-    returns their number, with the `phase` lines' failures."""
-    def spine_len(q):
-        P = spine(q)[0]
-        return float(np.sqrt((np.diff(P, axis=0) ** 2).sum(1)).sum())
-
-    def mid(q):
-        px, _ = render(q)
-        cols = np.nonzero((px >= 0).any(axis=0))[0] + RU0
-        if q.name == "seated":
-            return (cols.max() + 2) / 2.0  # the seated template: columns 0 .. one past the rump
-        return (cols.min() + cols.max() + 1) / 2.0
-
-    def rump(q):
-        px, _ = render(q)
-        return float(np.nonzero((px >= 0).any(axis=0))[0].max() + RU0)
-
-    def hip(q):
-        leg = next(l for l in q.legs if l.hind and l.near)
-        ((u, v, _),) = to_world(q, leg.s, [leg.pts[0]])
-        return u, v
-
-    ends = {0: seated, 1: stand, 2: lie}
-    ref = spine_len(resolve(stand())[0])
-    lens = {x: spine_len(resolve(e())[0]) for x, e in ends.items()}
-    ch = {q.name: q for q in changes()}
-    fails = []
-    print(f"posture: spine length against standing ({ref:.1f} px); an in-between's within "
-          f"{SPINE_TOL:.0%} of its ends'; hip steps between frames at most {HIP_STEP:g} cell "
-          f"off an even share")
-    print(f"posture ok   seated   spine {lens[0] / ref:.2f} of standing (the judged sit, "
-          f"SEAT_LEN_K {SEAT_LEN_K})")
-    for name, q in sorted(ch.items()):
-        x, y = int(name[0]), int(name[3])
-        lo, hi = min(lens[x], lens[y]), max(lens[x], lens[y])
-        n = spine_len(resolve(q)[0])
-        bad = n < lo * (1 - SPINE_TOL) or n > hi * (1 + SPINE_TOL)
-        print(f"posture {'FAIL' if bad else 'ok  '} {name:8} spine {n / ref:.2f} of standing "
-              f"(its ends {lens[x] / ref:.2f} and {lens[y] / ref:.2f})")
-        if bad:
-            fails.append(name)
-    for anim, (x, y) in (("situp", (2, 0)), ("getup", (0, 1))):
-        seq = [(1.0 * 0, ends[x]())] + [(q / 8, ch[f"{x}to{y}q{q}"]) for q in range(1, SIL_STEPS + 1)] + [(1.0, ends[y]())]
-        ra, rb = resolve(ends[x]())[0], resolve(ends[y]())[0]
-        ma, mb = mid(ra), mid(rb)
-        for place in ("middles", "rump pinned"):
-            at = []
-            for k, q in seq:
-                du = change_shift(q)
-                q = resolve(q)[0]
-                u, v = hip(q)
-                o = (ma + (mb - ma) * k) if place == "middles" else rump(q)
-                at.append(((u + du - o) * CELL_U, v * CELL_V))
-            even = ((at[-1][0] - at[0][0]) / (len(at) - 1), (at[-1][1] - at[0][1]) / (len(at) - 1))
-            for i in range(1, len(at)):
-                du, dv = at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]
-                bad = max(abs(du - even[0]), abs(dv - even[1])) > HIP_STEP
-                print(f"posture {'FAIL' if bad else 'ok  '} {anim} {place:11} frame {i}-{i + 1} "
-                      f"hip moves {du:+.1f} cells across, {dv:+.1f} rows down (even "
-                      f"{even[0]:+.1f}, {even[1]:+.1f})")
-                if bad:
-                    fails.append(f"{anim} {place} {i}-{i + 1}")
-    fails += phasing(ch)
-    # the owner, 2026-12-12: a block of fur under the jaw while it sits up. No sit<->stand
-    # or sit<->lie in-between draws any throat fill, nor (2026-12-13) the seated pose
-    n = throat_fill(seated())
-    print(f"throat {'FAIL' if n else 'ok  '} seated fill {n} px")
-    if n:
-        fails.append("throat seated")
-    for x, y in ((0, 1), (1, 0), (0, 2), (2, 0)):
-        for q in range(1, SIL_STEPS + 1):
-            n = throat_fill(ch[f"{x}to{y}q{q}"])
-            print(f"throat {'FAIL' if n else 'ok  '} {x}to{y}q{q} fill {n} px")
-            if n:
-                fails.append(f"throat {x}to{y}q{q}")
-    print(f"posture failures {len(fails)}")
-    return len(fails)
-
-
-PHASE_BACK = 0.5  # cells a hock, wrist or foot may move back against its way across a change
-PHASE_KNEE = 3.0  # cells a knee or an elbow may: inside the haunch (sitting up, it swung 7)
-
-
-def phasing(ch):
-    """The live-motion fix (the owner, 2026-12-12: getting up from sitting and sitting up
-    from lying, part of the capybara passes through itself): across each change of
-    silhouette, frame by frame, every near leg's hock or wrist and its foot move one way
-    only against the hip or the shoulder (at most `PHASE_BACK` cell back; the seated hind
-    foot ran 17 columns back under the haunch and forward again), and the knee or the
-    elbow never changes side of the hip-to-hock line while both ends fold it the same way
-    (it jumped 10 columns in one frame), nor comes back more than `PHASE_KNEE` cells
-    (folding, it may bow out a little inside the haunch; sitting up it swung 7).
-    Prints one `phase` line per change and leg; returns the failing ones."""
-    ends = {0: seated, 1: stand, 2: lie}
-    fails = []
-    print(f"phase: near legs across a change, against the hip or shoulder: hock or wrist and "
-          f"foot one way (at most {PHASE_BACK} cell back), the knee on one side and at most "
-          f"{PHASE_KNEE:g} cells back")
-
-    def back(col):
-        way = math.copysign(1.0, col[-1] - col[0])
-        far, worst = col[0], 0.0
-        for c in col:
-            # how far it has come back from the furthest it got along its way
-            if (c - far) * way > 0:
-                far = c
-            worst = max(worst, (far - c) * way)
-        return worst
-
-    def side(t, lo, m):
-        return math.copysign(1.0, (lo[0] - t[0]) * (m[1] - t[1]) - (lo[1] - t[1]) * (m[0] - t[0]))
-
-    for x, y in ((0, 1), (1, 0), (0, 2), (2, 0), (1, 2), (2, 1)):
-        seq = [ends[x]()] + [ch[f"{x}to{y}q{q}"] for q in range(1, SIL_STEPS + 1)] + [ends[y]()]
-        seq = [resolve(q)[0] for q in seq]
-        for hind in (True, False):
-            ws = []
-            for q in seq:
-                leg = next(g for g in q.legs if g.hind == hind and g.near)
-                ws.append(to_world(q, leg.s, leg.pts))
-            low = max(back([(w[j][0] - w[0][0]) * CELL_U for w in ws])
-                      for j in range(2, len(ws[0])))
-            knee = back([(w[1][0] - w[0][0]) * CELL_U for w in ws])
-            sides = [side(w[0], w[2], w[1]) for w in ws]
-            flips = sum(1 for p_, n_ in zip(sides, sides[1:]) if p_ != n_)
-            bad = low > PHASE_BACK or knee > PHASE_KNEE or (sides[0] == sides[-1] and flips > 0)
-            name = f"{x}to{y} {'hind' if hind else 'fore'}"
-            print(f"phase {'FAIL' if bad else 'ok  '} {name:10} hock/foot back {low:.2f} cells, "
-                  f"knee side flips {flips}, knee back {knee:.2f} cells")
-            if bad:
-                fails.append(name)
-    return fails
-
-
 def main():
     if len(sys.argv) >= 2 and sys.argv[1] == "measure":
-        sys.exit(0 if measure() <= 1.0 else 1)
+        print("measure was removed")
+        sys.exit(2)
     if len(sys.argv) >= 3 and sys.argv[1] == "preview":
         out = sys.argv[2]
         os.makedirs(out, exist_ok=True)

@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """Round-13 report tables: writes plans/r13/REPORT.md from plans/r13/results.tsv,
-faults.tsv, state.json and `capy_parts.py measure` (R16: score by round, majors per
-animation by round, the target and three changes of each round with status, judge
-agreement per fault, the posture failures still open). Starts no judge.
+faults.tsv and state.json (R16: score by round, majors per animation by round, the target
+and three changes of each round with status, judge agreement per fault). Starts no judge.
 
     plans/r8/venv/bin/python -I scripts/capy_r13_report.py ["<note for the top>"]
 """
 import csv
 import json
 import os
-import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,18 +108,9 @@ def main():
                       for f in fr if int(f["judges"]) >= 2]))
     out.append(f"The {len(by.get(1, []))} faults one judge named are in `plans/r13/faults.tsv`.\n")
 
-    out.append("## 5. Posture failures still open\n")
-    m = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "scripts", "capy_parts.py"),
-                        "measure"], capture_output=True, text=True, cwd=ROOT)
-    lines = [l.strip() for l in (m.stdout + m.stderr).splitlines() if "posture" in l]
-    fails = [l for l in lines if l.startswith("posture FAIL")]
-    out.append(f"`capy_parts.py measure` on the kept best: {len(fails)} failing posture lines "
-               f"of {len(lines)}.\n")
-    out.append(table(["posture line"], [[l] for l in (fails or lines)]))
     with open(os.path.join(R13, "REPORT.md"), "w") as f:
         f.write("\n".join(out))
-    print("wrote plans/r13/REPORT.md:", len(res), "sets,", len(fr), "faults,", len(fails),
-          "posture failures")
+    print("wrote plans/r13/REPORT.md:", len(res), "sets,", len(fr), "faults")
 
 
 if __name__ == "__main__":

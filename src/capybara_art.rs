@@ -2546,16 +2546,3 @@ pub fn roll_sils() -> Vec<(Sil, Sil, f32)> {
 pub fn hush(a: &mut App) {
     a.next_idle = 1e9;
 }
-
-/// Tests: the cells of the eye, the nostril and the dark inside of the ear.
-#[cfg(test)]
-pub fn head_marks(sp: &Sprite) -> [(i32, i32); 3] {
-    [
-        sp.head_xy(eye_at(sp).0, eye_at(sp).1),
-        {
-            let (u, v) = nostril_at(sp);
-            sp.head_xy(u, v)
-        },
-        sp.head_xy(EAR_AT.0, EAR_AT.1),
-    ]
-}
