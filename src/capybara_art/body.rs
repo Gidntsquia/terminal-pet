@@ -3,7 +3,7 @@ use super::coat::{
     EYE_GLINT, LIE_DRY, cut_px, fur_bits, fur_px, lying, muzzle_grey, put_feature, ramp, sandy,
     wet_fur,
 };
-use super::sprite::{ear_flick, top_in};
+use super::sprite::{resting_ear_twitch, top_in};
 use super::template::nostril_at;
 use super::{
     EYE, FLUSH, GRASS, MUD_D, NOSE, RIND, Sprite, TINT, YUZU, feet_row, g, is_block, sextant,
@@ -127,7 +127,7 @@ pub(crate) fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: R
     let shift = if p.ear.abs() > 0.3 {
         p.ear.signum() as i32
     } else {
-        ear_flick(body.t) as i32
+        resting_ear_twitch(body.t) as i32
     };
     let (ex, ey) = sp.head_xy(EAR_AT.0, EAR_AT.1);
     let ex = ex + shift * sp.f;

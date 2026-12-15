@@ -360,8 +360,9 @@ pub fn is_block(c: char) -> bool {
     )
 }
 
-/// The gaps between flicks come from a hash so that no rng stream is drawn from.
-pub(crate) fn ear_flick(t: f32) -> bool {
+/// A one-cell ear shift for a capybara at rest, apart from the state's flick wiggle: it depends
+/// on the time alone so a still frame can be drawn without a state, and draws from no rng stream.
+pub(crate) fn resting_ear_twitch(t: f32) -> bool {
     let mut at = 6.0;
     let mut n = 0u32;
     while at + 1.0 <= t {
