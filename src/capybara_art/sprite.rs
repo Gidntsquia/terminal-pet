@@ -3,7 +3,7 @@ use super::template::{TONE_ROWS, tmpl, wade_tween};
 use super::{Frame, TH, TW, WADE_IN, capy_h, feet_row, pool, sil, sil_span, soak_line, variant};
 use crate::art::{Body, Canvas};
 use crate::capybara::Sil;
-use crate::capybara_frames::{BREATH_U, BREATH_V, HEAD_LEN, JAW, LEG_A, LEG_B, LEG_ROW, RUMP_AT};
+use crate::capybara_frames::{BREATH_U, BREATH_V, HEAD_LEN, JAW, RUMP_AT};
 
 #[derive(Clone, Debug)]
 pub struct Sprite {
@@ -13,7 +13,6 @@ pub struct Sprite {
     pub s: f32,
     hf: i32,
     hd: i32,
-    step: i32,
     pub(crate) open: bool,
     lift: i32,
     rear: bool,
@@ -104,7 +103,7 @@ impl Sprite {
         let resting = sa == sb && !p.walking && p.roll_pose().is_none() && p.stretch == 0.0;
         let beat = if seated || resting { breath(body.t) } else { 0 };
         let lift = if beat > 0 { px } else { 0 };
-        let mut gy = feet_row(w, h) + body.dy.round() as i32;
+        let mut gy = feet_row(h) + body.dy.round() as i32;
         if (sa == Sil::Soak && sb == Sil::Soak) || tween {
             gy = soak_line(&pool(w, h)) - 1;
         }
@@ -115,7 +114,6 @@ impl Sprite {
             s,
             hf,
             hd,
-            step: 0,
             open: p.jaw > 0.5 || p.yawn > 0.3,
             lift,
             rear: beat == 2,
@@ -137,7 +135,7 @@ impl Sprite {
             return 0.0;
         }
         let c = (x - 0.5).clamp(0.0, (n - 1) as f32);
-        let i = (c.floor() as usize).min(n - 1);
+        let i = c.floor() as usize;
         let j = (i + 1).min(n - 1);
         self.drop[i] + (self.drop[j] - self.drop[i]) * (c - i as f32)
     }
@@ -179,19 +177,6 @@ impl Sprite {
                 let hu = u + (self.hf as f32 * k).round() as i32;
                 let hv = v - (self.hd as f32 * k).round() as i32;
                 return tmpl(hu, hv);
-            }
-        }
-        if v >= LEG_ROW && self.step != 0 {
-            let in_a = |x: i32| (LEG_A.0..=LEG_A.1).contains(&x);
-            let in_b = |x: i32| (LEG_B.0..=LEG_B.1).contains(&x);
-            if in_a(u - self.step) {
-                return tmpl(u - self.step, v);
-            }
-            if in_b(u + self.step) {
-                return tmpl(u + self.step, v);
-            }
-            if in_a(u) || in_b(u) {
-                return b'.';
             }
         }
         let from = if self.rear {

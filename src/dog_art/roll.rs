@@ -7,7 +7,7 @@ use super::sit::{
 use super::{TINT, TONGUE, draw_stand, leg_frac, seat_dims};
 use crate::art::{Body, Canvas, Rgb};
 use crate::dog::{BREEDS, Breed, Pat, RollPose, Tail};
-use crate::util::{hash, shade};
+use crate::util::{ease, hash, shade};
 
 pub(crate) struct LieDims {
     pub(crate) ww: f32,
@@ -48,11 +48,15 @@ pub(crate) fn lie_dims(w: u16, h: u16, scale: f32, b: &Breed) -> LieDims {
     }
 }
 
-pub(crate) fn paw_col(b: &Breed) -> Rgb {
-    if matches!(
+pub(crate) fn socks(b: &Breed) -> bool {
+    matches!(
         b.pat,
         Pat::Corgi | Pat::Beagle | Pat::Husky | Pat::Heeler | Pat::Dachshund
-    ) {
+    )
+}
+
+pub(crate) fn paw_col(b: &Breed) -> Rgb {
+    if socks(b) {
         b.light
     } else {
         shade(b.coat, 0.6, TINT)
@@ -372,19 +376,14 @@ pub(crate) fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
 pub(crate) fn roll_body(body: &Body, w: u16, h: u16) -> Body {
     let full = roll_body_full(body, w, h);
     let s = match body.dpose.roll_pose() {
-        Some((RollPose::Down, k)) => ease_k(k / 0.6),
-        Some((RollPose::Sit, k)) => 1.0 - ease_k(k / 0.8),
+        Some((RollPose::Down, k)) => ease(k / 0.6),
+        Some((RollPose::Sit, k)) => 1.0 - ease(k / 0.8),
         _ => 1.0,
     };
     Body {
         dx: body.dx + (full.dx - body.dx) * s,
         ..body.clone()
     }
-}
-
-fn ease_k(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 fn roll_body_full(body: &Body, w: u16, h: u16) -> Body {

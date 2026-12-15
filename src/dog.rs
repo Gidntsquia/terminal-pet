@@ -127,9 +127,14 @@ impl DogPose {
         if self.roll < 1.0 {
             return None;
         }
-        let i = (self.roll as usize - 1).min(ROLL_POSES.len() - 1);
-        Some((ROLL_POSES[i], self.roll.fract()))
+        Some((ROLL_POSES[self.roll as usize - 1], self.roll.fract()))
     }
+}
+
+fn left_edge(cv: &crate::art::Canvas) -> usize {
+    (0..cv.w)
+        .find(|&x| (0..cv.h).any(|y| cv.cells[y * cv.w + x].fg.is_some()))
+        .unwrap_or(cv.w)
 }
 
 pub fn roll_at(st: f32) -> f32 {
@@ -202,7 +207,7 @@ impl App {
             v.shuffle(&mut self.rng);
             self.dog.bag = v;
         }
-        self.dog.bag.pop().unwrap_or(Behavior::Sniff)
+        self.dog.bag.pop().expect("the bag was just refilled")
     }
 
     pub fn dog_start_asleep(&mut self) {
@@ -249,7 +254,6 @@ impl App {
     }
 
     fn dog_update(&mut self, dt: f32) {
-        let t = self.t;
         self.dog.bark_t = (self.dog.bark_t - dt).max(0.0);
         self.dog.mud = (self.dog.mud - dt).max(0.0);
         self.dog.warm = (self.dog.warm - dt).max(0.0);
@@ -305,7 +309,6 @@ impl App {
         if self.dog.chase.1 > 0.0 {
             self.dog.face = self.dog.chase.0;
         }
-        let _ = t;
     }
 
     pub fn dog_play_dx(&self) -> f32 {
@@ -451,9 +454,7 @@ impl App {
         let kind = g.kind;
         let mut dv = crate::art::Canvas::new(self.w, self.h, false);
         crate::dog_art::draw_dog(&mut dv, &self.dog_host_body());
-        let dog_left = (0..dv.w)
-            .find(|&x| (0..dv.h).any(|y| dv.cells[y * dv.w + x].fg.is_some()))
-            .unwrap_or(dv.w);
+        let dog_left = left_edge(&dv);
         let x0 = self.guests[i].x;
         let gx = guest_drawn_x(&self.guests[i]);
         if gx + 1.0 >= dog_left as f32 {
@@ -462,9 +463,7 @@ impl App {
         let drawn_left = |app: &App| {
             let mut cv = crate::art::Canvas::new(app.w, app.h, false);
             crate::dog_art::draw_dog(&mut cv, &app.host_body());
-            (0..cv.w)
-                .find(|&x| (0..cv.h).any(|y| cv.cells[y * cv.w + x].fg.is_some()))
-                .unwrap_or(cv.w)
+            left_edge(&cv)
         };
         let with = crate::art::render(self, false);
         let left_with = drawn_left(self);
@@ -486,17 +485,13 @@ impl App {
         let c = (gx.round().max(0.0) as usize).min(n.saturating_sub(1));
         let (mut lo, mut hi) = (c, c);
         let mut x = c;
-        while x > 0 && (1..=3).any(|d| x >= d && changed(x - d)) {
-            x = (1..=3)
-                .find(|&d| x >= d && changed(x - d))
-                .map_or(x, |d| x - d);
+        while let Some(d) = (1..=3).find(|&d| x >= d && changed(x - d)) {
+            x -= d;
             lo = x;
         }
         let mut x = c;
-        while x + 1 < n && (1..=3).any(|d| x + d < n && changed(x + d)) {
-            x = (1..=3)
-                .find(|&d| x + d < n && changed(x + d))
-                .map_or(x, |d| x + d);
+        while let Some(d) = (1..=3).find(|&d| x + d < n && changed(x + d)) {
+            x += d;
             hi = x;
         }
         let k = self.scale.max(0.05);

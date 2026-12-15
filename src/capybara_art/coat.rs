@@ -56,16 +56,18 @@ pub(crate) fn wet_fur(c: Rgb, k: f32) -> Rgb {
     (f(c.0, 0.2), f(c.1, 0.17), f(c.2, 0.12))
 }
 
-pub(crate) fn muzzle_grey(c: Rgb) -> Rgb {
+fn greyed(c: Rgb, tint: (f32, f32, f32), k: f32) -> Rgb {
     let lum = 0.30 * c.0 as f32 + 0.59 * c.1 as f32 + 0.11 * c.2 as f32;
     let g = |d: f32| (lum + d).round().clamp(0.0, 255.0) as u8;
-    lerp(c, (g(2.0), g(0.0), g(-2.0)), 0.35)
+    lerp(c, (g(tint.0), g(tint.1), g(tint.2)), k)
+}
+
+pub(crate) fn muzzle_grey(c: Rgb) -> Rgb {
+    greyed(c, (2.0, 0.0, -2.0), 0.35)
 }
 
 fn dull(c: Rgb, k: f32) -> Rgb {
-    let lum = 0.30 * c.0 as f32 + 0.59 * c.1 as f32 + 0.11 * c.2 as f32;
-    let g = |d: f32| (lum + d).round().clamp(0.0, 255.0) as u8;
-    lerp(c, (g(6.0), g(0.0), g(-8.0)), k)
+    greyed(c, (6.0, 0.0, -8.0), k)
 }
 
 pub(crate) const LIE_DRY: f32 = 0.35;
@@ -77,9 +79,7 @@ pub(crate) fn lying(p: &CapyPose) -> f32 {
 }
 
 pub(crate) fn sandy(c: Rgb) -> Rgb {
-    let lum = 0.30 * c.0 as f32 + 0.59 * c.1 as f32 + 0.11 * c.2 as f32;
-    let g = |d: f32| (lum + d).round().clamp(0.0, 255.0) as u8;
-    shade(lerp(c, (g(10.0), g(2.0), g(-14.0)), 0.55), 0.7, TINT)
+    shade(greyed(c, (10.0, 2.0, -14.0), 0.55), 0.7, TINT)
 }
 
 const BACK_DULL: f32 = 0.38;

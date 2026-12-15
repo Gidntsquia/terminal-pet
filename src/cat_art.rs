@@ -55,11 +55,7 @@ fn look_of(body: &Body) -> Look {
     let from = &BREEDS[body.breed_from.min(BREEDS.len() - 1)];
     let to = &BREEDS[body.breed.min(BREEDS.len() - 1)];
     let k = body.bfade;
-    let sb = if k >= 0.5 || body.bfade >= 1.0 {
-        to
-    } else {
-        from
-    };
+    let sb = if k >= 0.5 { to } else { from };
     let tone = |c: Rgb| lerp(c, (0x30, 0x30, 0x38), 0.8 * body.dark);
     let mix = |a: Rgb, b: Rgb| tone(lerp(a, b, k));
     Look {
@@ -264,7 +260,7 @@ impl P<'_> {
     }
 }
 
-pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
+pub fn draw_cat(cv: &mut Canvas, body: &Body) {
     let g = geo_cat(cv.w as u16, cv.h as u16, body.scale);
     let l = look_of(body);
     let tot0 = (g.mh + g.hh + g.al) as f32;
@@ -302,7 +298,7 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
         m,
         time: body.t,
         ruffle: body.ruffle,
-        ruffle_y: body.ruffle_at.1 - 0.0,
+        ruffle_y: body.ruffle_at.1,
     };
     let sq = 1.0 + 0.5 * (body.puff - 1.0);
     let touch = body.touch;
@@ -411,9 +407,7 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
         }
     }
 
-    let hshift = pose.gaze.0.round()
-        * (pose.walking as i32 as f32 * 0.0 + 1.0)
-        * if pose.gaze.1 > 0.5 { 0.0 } else { 1.0 };
+    let hshift = pose.gaze.0.round() * if pose.gaze.1 > 0.5 { 0.0 } else { 1.0 };
     let hcx = cx + hshift + wig * 0.5;
     let hcy = py(0.27) + hdy_rows;
     let (ha, hb) = if sb.fold {
@@ -608,13 +602,11 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
             toe,
         );
     }
-    let _ = mono;
-    let _ = touch;
 }
 
-pub fn draw_cat_into(cv: &mut Canvas, body: &Body, mono: bool, id: u8, w: u16, h: u16) {
+pub fn draw_cat_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16) {
     let mut sc = Canvas::new(w, h, cv.ascii);
-    draw_cat(&mut sc, body, mono);
+    draw_cat(&mut sc, body);
     let g = geo_cat(w, h, body.scale);
     let feet = (g.top + g.mh + g.hh + g.al) as f32;
     for y in 0..sc.h {

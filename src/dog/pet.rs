@@ -291,7 +291,7 @@ impl Pet for DogPet {
         body
     }
     fn guest_fit(&self, app: &App, guest: Kind) -> (f32, f32) {
-        let ground = crate::dog_art::ground(app.w, app.h).0;
+        let ground = crate::dog_art::ground(app.h).0;
         match guest {
             Kind::Cat => {
                 let (_, hh) = crate::dog_art::seat_dims(app.w, app.h, app.scale);
@@ -330,7 +330,7 @@ impl Pet for DogPet {
         let room = app.w as f32 - 2.0;
         let fit = room / need;
         // A small overlap keeps full size, or the dog would flicker between sizes as a guest moves.
-        (if fit >= 0.85 { 1.0 } else { fit }).min(1.0).max(target)
+        (if fit >= 0.85 { 1.0 } else { fit }).max(target)
     }
     fn host_x(&self, app: &App, x: f32) -> f32 {
         let (ww, _) = crate::dog_art::seat_dims(app.w, app.h, app.scale);
@@ -439,7 +439,7 @@ impl Pet for DogPet {
         crate::dog_art::draw_yard(cv, app);
     }
     fn draw_body(&self, cv: &mut Canvas, body: &Body, app: &App, id: u8) {
-        crate::dog_art::draw_dog_into(cv, body, app.mono, id, app.w, app.h);
+        crate::dog_art::draw_dog_into(cv, body, id, app.w, app.h);
     }
     fn draw_fx(&self, cv: &mut Canvas, app: &App) {
         crate::dog_art::draw_props(cv, app);

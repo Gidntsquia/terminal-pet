@@ -20,7 +20,6 @@ pub(crate) struct Rig<'a> {
     pub(crate) hv: f32,
     pub(crate) hru: f32,
     pub(crate) hrv: f32,
-    pub(crate) flip: bool,
     pub(crate) shake: f32,
     pub(crate) t: f32,
 }
@@ -28,13 +27,12 @@ pub(crate) struct Rig<'a> {
 impl<'a> Rig<'a> {
     pub(crate) fn new(body: &Body, w: u16, h: u16) -> Rig<'a> {
         let g = geo_dog(w, h, body.scale);
-        let (feet, _) = ground(w, h);
+        let (feet, _) = ground(h);
         let br: &'a Breed = &BREEDS[body.breed.min(BREEDS.len() - 1)];
         let p = &body.dpose;
         let m = g.maxw * br.size * 1.6;
-        let tum = 1.0;
-        let ll = (0.15 * m * br.leg * (0.35 + 0.65 * tum)).max(1.0);
-        let rv = 0.13 * m * (0.6 + 0.4 * tum);
+        let ll = (0.15 * m * br.leg).max(1.0);
+        let rv = 0.13 * m;
         let vb = ll + rv;
         let hru = 0.22 * m;
         let hrv = 0.17 * m;
@@ -43,7 +41,6 @@ impl<'a> Rig<'a> {
         let hv = hv0 - hd * (hv0 - 1.4 - hrv * 0.5) + p.look_up * 0.12 * m - p.tilt.abs() * 0.8;
         let hu = 0.5 * m + hd * 0.1 * m;
         let mut oy = (feet - 1) as f32 + body.dy;
-        let flip = false;
         oy += p.crouch;
         Rig {
             br,
@@ -60,7 +57,6 @@ impl<'a> Rig<'a> {
             hv,
             hru,
             hrv,
-            flip,
             shake: p.shake,
             t: body.t,
         }
@@ -80,14 +76,6 @@ impl<'a> Rig<'a> {
         (x, y)
     }
 
-    pub(crate) fn fv(&self, v: f32) -> f32 {
-        if self.flip {
-            2.0 * self.vb - v - self.ll
-        } else {
-            v
-        }
-    }
-
     pub(crate) fn fill(
         &self,
         cv: &mut Canvas,
@@ -95,11 +83,6 @@ impl<'a> Rig<'a> {
         (v0, v1): (f32, f32),
         test: &dyn Fn(f32, f32, i32, i32) -> Option<(char, Rgb)>,
     ) {
-        let (v0, v1) = if self.flip {
-            (self.fv(v1), self.fv(v0))
-        } else {
-            (v0, v1)
-        };
         let ya = (self.oy - v1).floor() as i32;
         let yb = (self.oy - v0).ceil() as i32;
         let xa = self.ox + self.f * self.sq * u0;
@@ -107,10 +90,10 @@ impl<'a> Rig<'a> {
         let (xa, xb) = (xa.min(xb).floor() as i32 - 3, xa.max(xb).ceil() as i32 + 3);
         for y in ya..=yb {
             let sh = self.shear(y);
-            let v = self.fv(self.oy - y as f32);
+            let v = self.oy - y as f32;
             for x in xa..=xb {
                 let u = ((x - sh) as f32 - self.ox) * self.f / self.sq;
-                if u < u0 || u > u1 || v < v0.min(v1) - 0.01 && false {
+                if u < u0 || u > u1 {
                     continue;
                 }
                 if let Some((ch, c)) = test(u, v, x, y) {
@@ -140,7 +123,6 @@ impl<'a> Rig<'a> {
     }
 
     pub(crate) fn stamp(&self, cv: &mut Canvas, u: f32, v: f32, ch: char, c: Rgb) {
-        let v = self.fv(v);
         let (x, y) = self.xy(u, v);
         cv.put(x, y, ch, c);
     }
@@ -227,17 +209,14 @@ pub(crate) fn draw_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose) {
     let wag = (p.wag_ph).sin() * p.wag.clamp(0.0, 1.0) * 0.55;
     let up = if p.walking || p.running { 0.45 } else { 0.0 };
     let col = b.coat;
-    let stampc = |cv: &mut Canvas, u: f32, v: f32, ch: char, c: Rgb| {
-        r.stamp(cv, u, v, ch, c);
-    };
     let line = |cv: &mut Canvas, ang: f32, len: f32, thick: bool, ch: char, c: Rgb| {
         let n = (len * 1.2).max(2.0) as i32;
         for k in 0..=n {
             let d = k as f32 / n as f32 * len;
             let (u, v) = (bu - d * ang.cos(), bv + d * ang.sin() * 0.5);
-            stampc(cv, u, v, ch, c);
+            r.stamp(cv, u, v, ch, c);
             if thick {
-                stampc(cv, u, v + 1.0, ch, c);
+                r.stamp(cv, u, v + 1.0, ch, c);
             }
         }
     };
@@ -261,13 +240,13 @@ pub(crate) fn draw_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose) {
                     -0.40 * m + 0.12 * m * a.cos(),
                     r.vb + r.rv + 0.1 * m * a.sin() * 0.7,
                 );
-                stampc(cv, u, v, '\u{2588}', if k > 7 { b.light } else { col });
+                r.stamp(cv, u, v, '\u{2588}', if k > 7 { b.light } else { col });
             }
         }
         Tail::Stub => {
             let o = wag * 1.2;
-            stampc(cv, -0.47 * m, bv + o * 0.5, '\u{2588}', col);
-            stampc(cv, -0.5 * m, bv + 0.5 + o, '\u{2588}', col);
+            r.stamp(cv, -0.47 * m, bv + o * 0.5, '\u{2588}', col);
+            r.stamp(cv, -0.5 * m, bv + 0.5 + o, '\u{2588}', col);
         }
         Tail::Pom => {
             line(cv, 0.9 + up + wag, 0.14 * m, false, '\u{2588}', col);

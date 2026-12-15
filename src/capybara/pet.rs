@@ -153,7 +153,7 @@ impl Pet for CapyPet {
         app.capy_host_body()
     }
     fn guest_fit(&self, app: &App, guest: Kind) -> (f32, f32) {
-        let ground = crate::dog_art::ground(app.w, app.h).0;
+        let ground = crate::dog_art::ground(app.h).0;
         let (_, hh) = crate::dog_art::seat_dims(app.w, app.h, app.scale);
         match guest {
             Kind::Cat => {
@@ -176,23 +176,18 @@ impl Pet for CapyPet {
     }
     fn visit_scale(&self, app: &App, target: f32) -> f32 {
         let (l, r) = self.stage(app);
-        let (back, front) = art::reach(app.w, app.h, art::capy_h(app.w, app.h, 1.0));
-        let mut need = back + front;
+        let mut need = 2.0 * art::reach(art::capy_h(app.w, app.h, 1.0));
         for g in &app.guests {
-            let (gb, gf) = art::reach(
-                app.w,
-                app.h,
-                art::capy_h(app.w, app.h, app.guest_fit(g.kind).0),
-            );
-            need += gb + gf + 2.0;
+            let half = art::reach(art::capy_h(app.w, app.h, app.guest_fit(g.kind).0));
+            need += 2.0 * half + 2.0;
         }
         let fit = (r - l) / need;
-        (if fit >= 0.85 { 1.0 } else { fit }).min(1.0).max(target)
+        (if fit >= 0.85 { 1.0 } else { fit }).max(target)
     }
     fn host_x(&self, app: &App, x: f32) -> f32 {
         let (l, r) = self.stage(app);
-        let (back, front) = art::reach(app.w, app.h, art::capy_h(app.w, app.h, app.scale));
-        let (lo, hi) = (l + back, r - front);
+        let half = art::reach(art::capy_h(app.w, app.h, app.scale));
+        let (lo, hi) = (l + half, r - half);
         if lo <= hi {
             x.clamp(lo, hi)
         } else {

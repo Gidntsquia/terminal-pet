@@ -2,10 +2,12 @@
 use self::body::draw_sprite;
 use self::props::draw_bird;
 use self::scene::{WADE_DIP, WADE_NECK};
-use self::template::{eye_at, nostril_at};
+use self::template::nostril_at;
 use crate::art::{Body, Canvas, Cell, Rgb, lerp};
 use crate::capybara::{CapyPose, ROLL_POSES, Sil};
-use crate::capybara_frames::{HEAD_LEN, HEAD_PIVOT, JAW, RUMP_AT, SOAK_NOSE, WADE_SETTLE, WALK_N};
+use crate::capybara_frames::{
+    EYE as EYE_AT, HEAD_LEN, HEAD_PIVOT, JAW, RUMP_AT, SOAK_NOSE, WADE_SETTLE, WALK_N,
+};
 use crate::util::{hash, shade};
 
 mod body;
@@ -26,9 +28,6 @@ pub use props::{draw_props, head_top, mouth_pos};
 pub use scene::{SETTLE_SECS, WADE_IN, draw_bank, soak_line, yuzu_spots};
 pub use sprite::{Sprite, is_block};
 pub use template::{Frame, ROLL_TWEEN, TH, TW, sextant, sextant_bits, sil, sil_span, variant};
-
-#[cfg(test)]
-pub use template::step_k;
 
 const TINT: (f32, f32) = (0.18, 0.25);
 const GRASS: Rgb = (0x4E, 0xA0, 0x48);
@@ -130,7 +129,7 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     let mut marks = if sp.rig.is_some() {
         [
             sp.head_xy(nostril_at(&sp).0, nostril_at(&sp).1),
-            sp.head_xy(eye_at(&sp).0, eye_at(&sp).1),
+            sp.head_xy(EYE_AT.0, EYE_AT.1),
         ]
     } else {
         [(-1, -1); 2]
@@ -196,7 +195,7 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
             }
             let i = y * cv.w + nx as usize;
             let over = pool.is_some_and(|pl| nx <= pl.x1 + 1);
-            if pool.is_some() && sink > 0.0 && !over && y as i32 > feet_row(w, h) {
+            if pool.is_some() && sink > 0.0 && !over && y as i32 > feet_row(h) {
                 continue;
             }
             if let Some(pl) = pool
@@ -303,9 +302,4 @@ pub fn roll_sils() -> Vec<(Sil, Sil, f32)> {
             sil(&p)
         })
         .collect()
-}
-
-#[cfg(test)]
-pub fn hush(a: &mut crate::app::App) {
-    a.next_idle = 1e9;
 }

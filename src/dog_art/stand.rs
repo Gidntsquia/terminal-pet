@@ -1,6 +1,6 @@
 //! The standing dog in side view.
 use super::rig::{Rig, coat};
-use super::roll::paw_col;
+use super::roll::{paw_col, socks};
 use super::sit::{fat_seg, head_sprite, paste, seat_lw, seat_paw};
 use super::{TINT, TONGUE, seat_dims};
 use crate::art::{Body, Canvas, Rgb};
@@ -43,7 +43,6 @@ pub(crate) fn stand_rig<'a>(body: &Body, w: u16, h: u16) -> Rig<'a> {
         r.vb += bob;
         r.hv += bob;
     }
-    r.flip = false;
     r
 }
 
@@ -55,13 +54,6 @@ fn snout(r: &Rig) -> (f32, f32, f32, f32) {
     let (mru, mrv) = (r.hru * 0.38, (r.hrv * 0.36).max(1.0));
     let tip = r.hru + 1.6;
     (tip - mru, -0.42 * r.hrv, mru, mrv)
-}
-
-fn socks(b: &Breed) -> bool {
-    matches!(
-        b.pat,
-        Pat::Corgi | Pat::Beagle | Pat::Husky | Pat::Heeler | Pat::Dachshund
-    )
 }
 
 pub(crate) fn far_leg(b: &Breed) -> Rgb {
@@ -84,7 +76,7 @@ pub(crate) fn stand_leg(
     let b = r.br;
     let l = r.ll;
     let d = 2.0 * r.rv;
-    let (ww, hh) = (r.hru.max(4.0) / 0.42, r.hrv / 0.18);
+    let (ww, hh) = (r.hru / 0.42, r.hrv / 0.18);
     let moving = p.running || p.walking;
     let amp = if p.running {
         0.55

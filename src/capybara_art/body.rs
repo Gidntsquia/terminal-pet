@@ -4,14 +4,14 @@ use super::coat::{
     wet_fur,
 };
 use super::sprite::{ear_flick, top_in};
-use super::template::{EYE_AT, eye_at, nostril_at};
+use super::template::nostril_at;
 use super::{
     EYE, FLUSH, GRASS, MUD_D, NOSE, RIND, Sprite, TINT, YUZU, feet_row, g, is_block, sextant,
     tones, variant,
 };
 use crate::art::{Body, Canvas, Cell, Rgb, lerp};
 use crate::capybara::Extra;
-use crate::capybara_frames::{CHEEK_AT, EAR_AT, HEAD_LEN, JAW, MOUTH_AT, MUZZLE};
+use crate::capybara_frames::{CHEEK_AT, EAR_AT, EYE as EYE_AT, HEAD_LEN, JAW, MOUTH_AT, MUZZLE};
 use crate::util::{hash, shade};
 
 pub(crate) fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &[f32]) {
@@ -39,7 +39,7 @@ pub(crate) fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: R
     let (x0, x1, y0, y1) = sp.bounds();
     let (xa, xb) = (x0.max(0), x1.min(sc.w as i32 - 1));
     let (ya, yb) = (y0.max(0), y1.min(sc.h as i32 - 1));
-    let eye_cell = sp.head_xy(eye_at(&sp).0, eye_at(&sp).1);
+    let eye_cell = sp.head_xy(EYE_AT.0, EYE_AT.1);
     for y in ya..=yb {
         for x in xa..=xb {
             let (bits, m, grey) = sp.sample(x, y);
@@ -82,7 +82,7 @@ pub(crate) fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: R
     }
     if p.head_down > 0.5 {
         let (x, y) = sp.head_xy(-1, JAW);
-        sc.put(x, y.min(feet_row(w, h)), g(sc, '\u{2584}', ','), GRASS);
+        sc.put(x, y.min(feet_row(h)), g(sc, '\u{2584}', ','), GRASS);
     }
     let wig = p.nose > 0.0 && ((body.t * 18.0) as i32) % 2 == 0;
     let (nu, nv) = nostril_at(&sp);
@@ -119,18 +119,7 @@ pub(crate) fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: R
             py += 1;
         }
         for px in pxs {
-            let (x, y) = (px.div_euclid(2), py.div_euclid(3));
-            if x < 0 || y < 0 || x >= sc.w as i32 || y >= sc.h as i32 {
-                continue;
-            }
-            let i = y as usize * sc.w + x as usize;
-            let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
-            if let (Some(fur), Some(_)) = (fur_bits(sc.cells[i].ch), sc.cells[i].fg) {
-                let left = fur & !bit;
-                if left != 0 {
-                    sc.cells[i].ch = sextant(left);
-                }
-            }
+            cut_px(sc, px, py);
         }
     } else {
         put_feature(sc, nx, ny, g(sc, '\u{2584}', '.'), NOSE);
@@ -160,13 +149,13 @@ pub(crate) fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: R
         }
     }
     let closed = body.closed || body.blink || p.asleep || p.bliss || p.yawn > 0.3;
-    let (ex, ey) = sp.head_xy(eye_at(&sp).0, eye_at(&sp).1);
+    let (ex, ey) = sp.head_xy(EYE_AT.0, EYE_AT.1);
     let size = sp.tone_k().round().max(1.0) as i32;
     let wide = size;
     let rows = if closed { 1 } else { size };
     let lid = lerp(back_c, EYE, 0.55);
     if !closed && !sc.ascii {
-        let (fx, fy) = sp.head_xyf(eye_at(&sp).0, eye_at(&sp).1);
+        let (fx, fy) = sp.head_xyf(EYE_AT.0, EYE_AT.1);
         let (sw, sh) = (2 * size, 2 * size);
         let px0 = (fx * 2.0 - sw as f32 / 2.0).round() as i32;
         let mut py0 = (fy * 3.0 - sh as f32 / 2.0).round() as i32;
@@ -246,7 +235,7 @@ pub(crate) fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: R
                 }
                 let i = key.1 as usize * sc.w + key.0 as usize;
                 let bit = 1u8 << (py.rem_euclid(3) * 2 + px.rem_euclid(2));
-                let left = fur_bits(sc.cells[i].ch).unwrap_or(63) & !bit;
+                let left = fur_bits(sc.cells[i].ch).expect("fur_px saw fur here") & !bit;
                 if left == 0 {
                     continue;
                 }
@@ -256,7 +245,7 @@ pub(crate) fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: R
             }
         }
     } else if closed && !sc.ascii {
-        let (fx, fy) = sp.head_xyf(eye_at(&sp).0, eye_at(&sp).1);
+        let (fx, fy) = sp.head_xyf(EYE_AT.0, EYE_AT.1);
         let px0 = (fx * 2.0 - 2.0).round() as i32;
         let mut py0 = (fy * 3.0 - 0.5).round() as i32;
         let arc = [(0, 0), (1, 0), (2, 0), (3, 0)];

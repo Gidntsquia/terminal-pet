@@ -57,9 +57,6 @@ pub enum Key {
 }
 
 impl Key {
-    fn idx(self) -> usize {
-        self as usize
-    }
     pub fn msg_for(self, kind: Kind) -> &'static str {
         match kind.pet() {
             Some(p) => p.msg_for(self),
@@ -413,15 +410,15 @@ impl App {
         }
     }
 
-    fn react_flash(r: &React) -> f32 {
+    pub(crate) fn glow(r: &React, fade: f32) -> f32 {
         if !r.on {
             return 0.0;
         }
-        ease(r.st / 0.3) * (1.0 - ease((r.st - (r.dur - 0.3)) / 0.3))
+        ease(r.st / 0.3) * (1.0 - ease((r.st - (r.dur - fade)) / fade))
     }
 
     pub fn flash(&self) -> f32 {
-        Self::react_flash(&self.pet).max(Self::react_flash(&self.play))
+        Self::glow(&self.pet, 0.3).max(Self::glow(&self.play, 0.3))
     }
 
     pub fn resize(&mut self, w: u16, h: u16) {
@@ -640,10 +637,6 @@ impl App {
         }
     }
 
-    fn count_press(&mut self, k: Key) -> bool {
-        self.count_slot(k.idx())
-    }
-
     fn count_slot(&mut self, slot: usize) -> bool {
         let t = self.t;
         let p = &mut self.presses[slot];
@@ -659,7 +652,7 @@ impl App {
         if matches!(self.home, Home::Away { .. } | Home::Leaving { .. }) {
             return false;
         }
-        if !self.count_press(k) {
+        if !self.count_slot(k as usize) {
             return false;
         }
         match k {

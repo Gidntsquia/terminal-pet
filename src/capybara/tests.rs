@@ -2,6 +2,24 @@
 use super::*;
 use crate::Key;
 
+fn hush(a: &mut App) {
+    a.next_idle = 1e9;
+}
+
+fn step_k(q: u8) -> f32 {
+    let n = crate::capybara_frames::SIL_STEPS as f32 + 1.0;
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..30 {
+        let m = (lo + hi) / 2.0;
+        if crate::util::ease(m) * n < q as f32 {
+            lo = m;
+        } else {
+            hi = m;
+        }
+    }
+    hi
+}
+
 pub fn capy(w: u16, h: u16, seed: u64) -> App {
     let mut a = App::new(w, h, seed);
     a.init_capy();
@@ -64,7 +82,7 @@ fn rig_sets() -> Vec<(String, Set)> {
     for k in [0.25f32, 0.5, 0.75] {
         sets.push((
             format!("sit>stand {k}"),
-            Box::new(move |p| p.sil = (Sil::Sit, Sil::Stand, art::step_k((k * 8.0) as u8))),
+            Box::new(move |p| p.sil = (Sil::Sit, Sil::Stand, step_k((k * 8.0) as u8))),
         ));
     }
     sets.push((
@@ -74,7 +92,7 @@ fn rig_sets() -> Vec<(String, Set)> {
     for k in [0.25f32, 0.5, 0.75] {
         sets.push((
             format!("stand>lie {k}"),
-            Box::new(move |p| p.sil = (Sil::Stand, Sil::Lie, art::step_k((k * 8.0) as u8))),
+            Box::new(move |p| p.sil = (Sil::Stand, Sil::Lie, step_k((k * 8.0) as u8))),
         ));
     }
     sets.push((
@@ -195,7 +213,7 @@ fn dump_panel() {
     let (w, h) = (96u16, 22u16);
     let mut a = capy(w, h, 5);
     run(&mut a, 0.3);
-    art::hush(&mut a);
+    hush(&mut a);
     let stand = (Sil::Stand, Sil::Stand, 0.0);
     let lie = (Sil::Lie, Sil::Lie, 0.0);
     type Anim = (&'static str, Vec<Set>);
@@ -222,7 +240,7 @@ fn dump_panel() {
         let mut v: Vec<Set> = vec![Box::new(move |p: &mut CapyPose| p.sil = (from, from, 0.0))];
         for q in [2u8, 4, 6] {
             v.push(Box::new(move |p: &mut CapyPose| {
-                p.sil = (from, to, art::step_k(q))
+                p.sil = (from, to, step_k(q))
             }));
         }
         v.push(Box::new(move |p: &mut CapyPose| p.sil = (to, to, 0.0)));
@@ -276,7 +294,7 @@ fn dump_panel() {
     }
     let mut a = capy(w, h, 5);
     run(&mut a, 0.3);
-    art::hush(&mut a);
+    hush(&mut a);
     start(&mut a, Idle::Soak);
     let mut k = 0;
     for _ in 0..2000 {
@@ -405,7 +423,7 @@ fn dump_frames() {
     for (name, go) in &shots {
         let mut a = capy(w, h, 5);
         run(&mut a, 0.3);
-        art::hush(&mut a);
+        hush(&mut a);
         go(&mut a);
         let cv = crate::art::frame(&a, false);
         panels.push((name.to_string(), ansi_rows(&cv)));

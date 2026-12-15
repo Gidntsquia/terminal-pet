@@ -3,6 +3,7 @@ use crate::app::{App, Flyer, Heart, Key, Kind, ease};
 use crate::art::{Body, PRESETS};
 use crate::link::Msg;
 use crate::pet::{Pet, Throw};
+use crate::util::tri;
 use rand::Rng;
 use rand::seq::SliceRandom;
 
@@ -108,14 +109,6 @@ const VISIT_MIN: f32 = 1200.0;
 const VISIT_MAX: f32 = 1800.0;
 const VISIT_COOLDOWN: f32 = 600.0;
 
-pub(crate) fn sin_pulse(s: f32, len: f32) -> f32 {
-    if (0.0..len).contains(&s) {
-        (std::f32::consts::PI * s / len).sin()
-    } else {
-        0.0
-    }
-}
-
 impl Guest {
     pub(crate) fn jerk(&self) -> f32 {
         if self.startle > 0.0 {
@@ -145,7 +138,7 @@ impl App {
     fn hello(&self) -> Msg {
         Msg::Hello {
             away: self.home != Home::Home,
-            accept: self.w >= 40 && self.h >= 12,
+            accept: self.can_host(),
         }
     }
 
@@ -466,7 +459,6 @@ impl App {
     }
 
     fn guests_update(&mut self, dt: f32) {
-        let t = self.t;
         let gone: Vec<u32> = self
             .guests
             .iter()
@@ -474,7 +466,6 @@ impl App {
             .map(|g| g.pid)
             .collect();
         self.guests.retain(|g| !gone.contains(&g.pid));
-        let _ = t;
         for i in 0..self.guests.len() {
             let g = &mut self.guests[i];
             g.age += dt;
@@ -561,13 +552,13 @@ impl App {
         }
     }
 
-    fn start_move(&mut self) {
+    fn start_move(&mut self) -> PlayCtl {
         if self.bag.is_empty() {
             let mut b = vec![Mv::Chase, Mv::HighFive, Mv::InkTag, Mv::Flash];
             b.shuffle(&mut self.vrng);
             self.bag = b;
         }
-        let mv = self.bag.pop().unwrap_or(Mv::Chase);
+        let mv = self.bag.pop().expect("the bag was just refilled");
         let mut parts = vec![];
         for who in self.order() {
             match who {
@@ -578,15 +569,15 @@ impl App {
                 _ => {}
             }
         }
-        let n = parts.len().max(2);
+        let n = parts.len();
         let lead = self.vrng.random_range(0..n);
         let dir = if self.vrng.random_bool(0.5) {
             1.0
         } else {
             -1.0
         };
-        let a = self.vrng.random_range(0..(parts.len().max(2) - 1));
-        self.play_ctl = Some(PlayCtl {
+        let a = self.vrng.random_range(0..n - 1);
+        PlayCtl {
             mv,
             u: 0.0,
             parts,
@@ -594,7 +585,7 @@ impl App {
             dir,
             a,
             fired: 0,
-        });
+        }
     }
 
     fn play_update(&mut self, dt: f32) {
@@ -608,11 +599,9 @@ impl App {
             self.bag.clear();
             return;
         }
-        if self.play_ctl.is_none() {
-            self.start_move();
-        }
-        let Some(mut ctl) = self.play_ctl.take() else {
-            return;
+        let mut ctl = match self.play_ctl.take() {
+            Some(ctl) => ctl,
+            None => self.start_move(),
         };
         ctl.parts.retain(|&p| {
             p == 0
@@ -819,8 +808,11 @@ impl App {
             scale: self.scale * fit.0,
             puff: 1.0
                 + 0.3
-                    * sin_pulse(crate::app::STARTLE_T - g.startle, crate::app::STARTLE_T)
-                    * (g.startle > 0.0) as u8 as f32,
+                    * tri(
+                        crate::app::STARTLE_T - g.startle,
+                        0.0,
+                        crate::app::STARTLE_T,
+                    ),
             curl: 0.0,
             blush: (g.touch.stroke / 0.5).min(1.0),
             flash: 0.0,
@@ -875,7 +867,7 @@ fn mv_fx(ctl: &PlayCtl, i: usize, pos: &[f32], amp: f32, want: f32) -> Fx {
                 let mv = (sep.abs() - want).max(0.0) / 2.0;
                 fx.dx = sep.signum() * mv * shape;
                 fx.dy = -0.5 * shape;
-                fx.bright = 0.5 * sin_pulse(u - 1.2, 1.4);
+                fx.bright = 0.5 * tri(u - 1.2, 0.0, 1.4);
             }
         }
         Mv::InkTag => {
@@ -891,7 +883,7 @@ fn mv_fx(ctl: &PlayCtl, i: usize, pos: &[f32], amp: f32, want: f32) -> Fx {
         Mv::Flash => {
             let turn = 0.7;
             let cycle = turn * n as f32;
-            fx.bright = sin_pulse((u - 0.2 - turn * i as f32).rem_euclid(cycle), turn);
+            fx.bright = tri((u - 0.2 - turn * i as f32).rem_euclid(cycle), 0.0, turn);
             if u < 0.2 {
                 fx.bright = 0.0;
             }

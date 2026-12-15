@@ -2,8 +2,8 @@
 use super::{Sprite, WADE_IN};
 use crate::capybara::{CapyPose, RollPose, Sil, VARIANTS, Variant};
 use crate::capybara_frames::{
-    EAR_Z, EYE as EYE_PX, HEAD_AXIS_V, HEAD_PIVOT, HEAD_SLICE0, HEAD_SLICES, NOSTRIL, SEATED,
-    SIL_STEPS, WADE_TWEEN, WALK_N,
+    EAR_Z, HEAD_AXIS_V, HEAD_PIVOT, HEAD_SLICE0, HEAD_SLICES, NOSTRIL, SEATED, SIL_STEPS,
+    WADE_TWEEN, WALK_N,
 };
 use crate::util::ease;
 
@@ -14,14 +14,9 @@ pub(crate) fn nostril_at(sp: &Sprite) -> (i32, i32) {
     }
 }
 
-pub(crate) fn eye_at(_sp: &Sprite) -> (i32, i32) {
-    EYE_PX
-}
-
 pub(crate) const TONE_ROWS: f32 = 16.0;
 pub const TW: i32 = SEATED[0].len() as i32;
 pub const TH: i32 = SEATED.len() as i32;
-pub(crate) const EYE_AT: (i32, i32) = EYE_PX;
 pub(crate) fn tmpl(u: i32, v: i32) -> u8 {
     if !(0..TW).contains(&u) || !(0..TH).contains(&v) {
         return b'.';
@@ -51,7 +46,7 @@ pub fn sextant(bits: u8) -> char {
         63 => '\u{2588}',
         n => {
             let k = n as u32 - 1 - (n > 21) as u32 - (n > 42) as u32;
-            char::from_u32(0x1FB00 + k).unwrap_or('\u{2588}')
+            char::from_u32(0x1FB00 + k).expect("a sextant code point")
         }
     }
 }
@@ -96,21 +91,6 @@ fn sil_q(p: &CapyPose) -> (Sil, Sil, f32, u8, bool) {
     } else {
         (a, b, q / n, q as u8, false)
     }
-}
-
-#[cfg(test)]
-pub fn step_k(q: u8) -> f32 {
-    let n = SIL_STEPS as f32 + 1.0;
-    let (mut lo, mut hi) = (0.0f32, 1.0f32);
-    for _ in 0..30 {
-        let m = (lo + hi) / 2.0;
-        if ease(m) * n < q as f32 {
-            lo = m;
-        } else {
-            hi = m;
-        }
-    }
-    hi
 }
 
 pub fn sil(p: &CapyPose) -> (Sil, Sil, f32) {

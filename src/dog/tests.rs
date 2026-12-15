@@ -141,7 +141,7 @@ fn nap_keeps_its_size_and_feeding_wakes_the_dog_before_it_eats() {
 
 fn dog_cells(a: &App) -> Vec<(i32, i32)> {
     let mut cv = crate::art::Canvas::new(a.w, a.h, false);
-    crate::dog_art::draw_dog_into(&mut cv, &a.host_body(), false, 1, a.w, a.h);
+    crate::dog_art::draw_dog_into(&mut cv, &a.host_body(), 1, a.w, a.h);
     let mut out = vec![];
     for y in 0..cv.h {
         for x in 0..cv.w {
@@ -294,7 +294,7 @@ fn snap_roll() {
         f(&mut body.dpose);
         let mut cv = crate::art::Canvas::new(w, h, false);
         crate::dog_art::draw_yard(&mut cv, &a);
-        crate::dog_art::draw_dog_into(&mut cv, &body, false, 0, w, h);
+        crate::dog_art::draw_dog_into(&mut cv, &body, 0, w, h);
         save(&cv, name);
     };
     still("pose_seated", &|_| {});
@@ -633,7 +633,7 @@ fn dump_poses() {
         let mut body = a.dog_host_body();
         f(&mut body.dpose);
         let mut cv = crate::art::Canvas::new(w, h, false);
-        crate::dog_art::draw_dog_into(&mut cv, &body, false, 0, w, h);
+        crate::dog_art::draw_dog_into(&mut cv, &body, 0, w, h);
         let (mut x0, mut x1) = (usize::MAX, 0);
         for y in 0..cv.h {
             for x in 0..cv.w {

@@ -138,14 +138,14 @@ impl App {
                 return;
             }
             _ => {
-                self.peers.entry(from).or_insert(Peer {
-                    seen: t,
-                    away: false,
-                    accept: true,
-                });
-                if let Some(p) = self.peers.get_mut(&from) {
-                    p.seen = t;
-                }
+                self.peers
+                    .entry(from)
+                    .or_insert(Peer {
+                        seen: t,
+                        away: false,
+                        accept: true,
+                    })
+                    .seen = t;
             }
         }
         match m {
@@ -225,7 +225,7 @@ impl App {
         }
     }
 
-    fn can_host(&self) -> bool {
+    pub(super) fn can_host(&self) -> bool {
         self.w >= 40 && self.h >= 12
     }
 

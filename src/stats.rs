@@ -38,7 +38,7 @@ pub fn long(secs: f32) -> String {
 }
 
 pub fn secs(secs: f32) -> String {
-    long(secs.max(0.0).round())
+    long(secs.round())
 }
 
 pub fn short(secs: f32) -> String {

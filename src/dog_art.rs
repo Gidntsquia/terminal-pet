@@ -1,5 +1,4 @@
 //! Drawing the dog; the backyard and each stance live in the child modules.
-use self::layout::{house, house_covers};
 use self::rig::draw_tail;
 use self::roll::{draw_roll, lie_dims, lie_head_v, lie_rig, roll_body};
 use self::sit::{draw_sit, sit_rig};
@@ -143,21 +142,16 @@ fn draw_stand(cv: &mut Canvas, body: &Body, side: bool) {
     }
 }
 
-fn inside_body(body: &Body, w: u16, h: u16) -> Body {
+fn inside_body(body: &Body) -> Body {
     let mut b2 = body.clone();
-    let lift = (horizon(w, h) - ground(w, h).0) as f32;
-    b2.dpose = crate::dog::DogPose {
-        ..Default::default()
-    };
+    b2.dpose = crate::dog::DogPose::default();
     b2.closed = true;
     b2.blink = false;
-    let _ = (w, h, lift);
     b2
 }
 
 fn draw_inside(cv: &mut Canvas, body: &Body) {
-    let (w, h) = (cv.w as u16, cv.h as u16);
-    draw_sit(cv, &inside_body(body, w, h));
+    draw_sit(cv, &inside_body(body));
 }
 
 fn draw_zzz(cv: &mut Canvas, body: &Body, w: u16, h: u16) {
@@ -199,15 +193,13 @@ fn edge_pass(sc: &mut Canvas) {
     }
 }
 
-pub fn draw_dog_into(cv: &mut Canvas, body: &Body, _mono: bool, id: u8, w: u16, h: u16) {
+pub fn draw_dog_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16) {
     let mut sc = Canvas::new(w, h, cv.ascii);
     draw_dog(&mut sc, body);
     edge_pass(&mut sc);
     crate::capybara_art::mud_flecks(&mut sc, body.mud);
     let p = &body.dpose;
-    let (x0, _, _, _) = house(w, h);
-    let hide = false;
-    let feet = (ground(w, h).0 - 1) as f32 + body.dy;
+    let feet = (ground(h).0 - 1) as f32 + body.dy;
     for y in 0..sc.h {
         let sh = ((y as f32 - feet) * body.lean).round() as i32;
         for x in 0..sc.w {
@@ -220,11 +212,6 @@ pub fn draw_dog_into(cv: &mut Canvas, body: &Body, _mono: bool, id: u8, w: u16, 
                 continue;
             }
             let x = nx as usize;
-            let (xi, yi) = (x as i32, y as i32);
-            let covered = house_covers(w, h, xi, yi) || xi < x0 - 1;
-            if hide && covered {
-                continue;
-            }
             let c = if p.inside {
                 Cell {
                     ch: c.ch,
@@ -245,7 +232,7 @@ pub fn draw_dog_into(cv: &mut Canvas, body: &Body, _mono: bool, id: u8, w: u16, 
 
 pub fn mouth_pos(app: &App, body: &Body) -> (f32, f32) {
     if body.dpose.inside || body.dpose.seated() {
-        let inside = inside_body(body, app.w, app.h);
+        let inside = inside_body(body);
         let body = if body.dpose.inside { &inside } else { body };
         let r = sit_rig(body, app.w, app.h);
         let (x, y) = r.xy(r.hu, r.hv - r.hrv * 0.4);
@@ -292,7 +279,7 @@ pub fn draw_props(cv: &mut Canvas, app: &App) {
     if app.kind != Kind::Dog {
         return;
     }
-    let (feet, _) = ground(app.w, app.h);
+    let (feet, _) = ground(app.h);
     if let Some((x, age, len)) = app.dog.hole {
         let depth = if len == 0.0 {
             (age / 1.2).min(1.0)

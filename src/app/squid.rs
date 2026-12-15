@@ -108,11 +108,7 @@ impl App {
             .fold(0.0, f32::max)
     }
     pub fn blush(&self) -> f32 {
-        let r = &self.pet;
-        if !r.on {
-            return 0.0;
-        }
-        ease(r.st / 0.3) * (1.0 - ease((r.st - (r.dur - 0.5)) / 0.5))
+        Self::glow(&self.pet, 0.5)
     }
     pub fn eyes_closed(&self) -> bool {
         self.pet.on

@@ -11,7 +11,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
     let (w, h) = (app.w, app.h);
     let (wi, hi) = (w as i32, h as i32);
     let t = app.t;
-    let hz = crate::dog_art::horizon(w, h);
+    let hz = crate::dog_art::horizon(h);
     let ground_bot = hi - 3;
     cv.put(wi - 7, 1, '\u{25cf}', SUN);
     cv.text(wi - 9, 1, "-", SUN);
@@ -43,7 +43,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
         }
     }
     let mx = mud_x(w, h, 1.0).round() as i32;
-    let feet = feet_row(w, h);
+    let feet = feet_row(h);
     let mw = (capy_h(w, h, 1.0) * 0.35).round() as i32 + 1;
     for dx in -mw..=mw {
         let edge = dx.abs() > mw - 2;

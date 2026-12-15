@@ -10,8 +10,8 @@ use crate::util::hash;
 
 pub fn draw_yard(cv: &mut Canvas, app: &App) {
     let (w, h) = (cv.w as i32, cv.h as i32);
-    let (dfeet, _) = ground(app.w, app.h);
-    let feet = horizon(app.w, app.h);
+    let (dfeet, _) = ground(app.h);
+    let feet = horizon(app.h);
     let (ww, hh) = seat_dims(app.w, app.h, 1.0);
     let t = app.t;
     let (tx, tw, ccy, rv, ru) = tree(app.w, app.h);

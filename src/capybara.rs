@@ -108,7 +108,6 @@ pub enum Idle {
     Soak,
     Bird,
     Stretch,
-    Shiver,
     Turn,
     EarShake,
     Yawn,
@@ -117,7 +116,7 @@ pub enum Idle {
 }
 
 impl Idle {
-    const ALL: [Idle; 13] = [
+    const ALL: [Idle; 12] = [
         Idle::Walk,
         Idle::Graze,
         Idle::Lie,
@@ -125,7 +124,6 @@ impl Idle {
         Idle::Soak,
         Idle::Bird,
         Idle::Stretch,
-        Idle::Shiver,
         Idle::Turn,
         Idle::EarShake,
         Idle::Yawn,
@@ -142,7 +140,6 @@ impl Idle {
             Idle::Soak => Behavior::Soak,
             Idle::Bird => Behavior::Bird,
             Idle::Stretch => Behavior::Stretch,
-            Idle::Shiver => Behavior::Groom,
             Idle::Turn => Behavior::TailSpin,
             Idle::EarShake => Behavior::EarScratch,
             Idle::Yawn => Behavior::Yawn,
@@ -159,15 +156,16 @@ impl Idle {
         match self {
             Idle::Graze => Some(4.0),
             Idle::Lie | Idle::Nap => Some(8.0),
-            Idle::Soak => Some(10.0),
+            Idle::Soak => Some(SOAK_SECS),
             Idle::Stretch => Some(2.0),
-            Idle::Shiver => Some(1.0),
             Idle::Turn => Some(1.6),
             Idle::EarShake => Some(1.2),
             Idle::Walk | Idle::Bird | Idle::Yawn | Idle::LookLeft | Idle::LookRight => None,
         }
     }
 }
+
+const SOAK_SECS: f32 = 10.0;
 
 #[derive(Clone, Debug, Default)]
 pub struct CapyState {
@@ -261,7 +259,7 @@ impl App {
             };
             self.capy.core_done = true;
         }
-        let b = self.capy.bag.pop().unwrap_or(Idle::Graze);
+        let b = self.capy.bag.pop().expect("the bag was just refilled");
         match b {
             Idle::Soak | Idle::Lie | Idle::Nap | Idle::Walk if !self.guests.is_empty() => {
                 Behavior::Graze
@@ -292,10 +290,6 @@ impl App {
             Some(Idle::Bird) => self.set_msg("Tweet!"),
             Some(Idle::Yawn) => self.set_msg("*yaaawn*"),
             Some(Idle::Stretch) => self.set_msg("*streeetch*"),
-            Some(Idle::Shiver) => {
-                c.shiver = 1.0;
-                self.set_msg("*brrr*");
-            }
             _ => {}
         }
     }
@@ -392,7 +386,7 @@ impl App {
                 )
             }
             Some(Idle::Lie | Idle::Nap) => (home, WALK, Sil::Lie),
-            Some(Idle::Stretch | Idle::Shiver) => (home, WALK, Sil::Stand),
+            Some(Idle::Stretch) => (home, WALK, Sil::Stand),
             _ => (home, WALK, Sil::Sit),
         }
     }
@@ -478,7 +472,7 @@ impl App {
         let standing = self.capy.sil == (Sil::Stand, Sil::Stand, 0.0);
         let seated = self.capy.sil == (Sil::Sit, Sil::Sit, 0.0);
         let active = match idle {
-            Some(Idle::Graze | Idle::Stretch | Idle::Shiver) => standing,
+            Some(Idle::Graze | Idle::Stretch) => standing,
             Some(Idle::Lie | Idle::Nap) => self.capy.sil == (Sil::Lie, Sil::Lie, 0.0),
             Some(Idle::Turn | Idle::EarShake) => seated,
             _ => true,
@@ -543,7 +537,7 @@ impl App {
         if self.soaking() {
             let edge = self.capy_walk_range().0;
             let at_edge = (self.capy.x - edge).abs() <= 0.3 || self.capy.sink > 0.0;
-            let stay = self.capy.wash || self.capy.soaked < Idle::Soak.length().unwrap_or(10.0);
+            let stay = self.capy.wash || self.capy.soaked < SOAK_SECS;
             let want_in = at_edge && standing && !self.capy.soak_done && stay;
             if !stay && self.capy.sink >= 1.0 {
                 self.capy.soak_done = true;
@@ -632,7 +626,6 @@ impl App {
             Some(Idle::Turn | Idle::EarShake | Idle::Lie | Idle::Nap) if it >= len => {
                 self.capy_end_idle();
             }
-            Some(Idle::Shiver) if self.capy.shiver == 0.0 => self.capy_end_idle(),
             Some(Idle::Graze) if it >= len + 0.6 => self.capy_end_idle(),
             _ => {}
         }
@@ -648,4 +641,4 @@ fn step_to(v: f32, to: f32, step: f32) -> f32 {
 }
 
 #[cfg(test)]
-mod dumps;
+mod tests;

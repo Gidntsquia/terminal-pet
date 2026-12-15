@@ -84,8 +84,7 @@ impl App {
         if self.kind != Kind::Capybara || !self.feed.on {
             return vec![];
         }
-        let mut body = self.capy_body_raw();
-        body.cpose.jaw = 0.0;
+        let body = self.capy_body_raw();
         let mouth = art::mouth_pos(&body, self.w, self.h);
         self.fish
             .iter()

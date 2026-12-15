@@ -814,7 +814,6 @@ fn draw_squid_upright(cv: &mut Canvas, body: &Body, mono: bool) {
         };
         let n = len.round() as i32;
         let amp = g.maxw * 0.5;
-        let mut prev = cx as f32 + base;
         for k in 0..n {
             let d = k as f32 / len;
             let mut x = cx as f32
@@ -846,8 +845,6 @@ fn draw_squid_upright(cv: &mut Canvas, body: &Body, mono: bool) {
                     * (t * 14.0 + k as f32 * 0.9 + i as f32).sin();
             }
             let xi = x.round() as i32;
-            let slope = x - prev;
-            prev = x;
             let club = tentacle && d > 0.85;
             let (ch, c) = if k % 3 == 2 && d > 0.2 {
                 if rings_on {
@@ -858,7 +855,6 @@ fn draw_squid_upright(cv: &mut Canvas, body: &Body, mono: bool) {
             } else if d > 0.8 {
                 ('\u{2593}', arm)
             } else {
-                let _ = slope;
                 ('\u{2588}', arm)
             };
             cv.put(xi, y, ch, c);

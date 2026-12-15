@@ -38,10 +38,13 @@ fn breeds_in_spec_order_and_cycle() {
             "persian"
         ]
     );
-    assert_eq!(parse_breed("Maine-Coon"), Some(Ok(8)));
-    assert_eq!(parse_breed("random"), Some(Err(())));
-    assert_eq!(parse_breed("dog"), None);
-    assert_eq!(random_breed(7), random_breed(7));
+    assert_eq!(crate::pet::parse_breed(&CAT, "Maine-Coon"), Some(Ok(8)));
+    assert_eq!(crate::pet::parse_breed(&CAT, "random"), Some(Err(())));
+    assert_eq!(crate::pet::parse_breed(&CAT, "dog"), None);
+    assert_eq!(
+        crate::pet::random_breed(&CAT, 7),
+        crate::pet::random_breed(&CAT, 7)
+    );
     let mut a = cat(120, 40, 1);
     a.next_color();
     assert_eq!(a.cmsg.as_ref().unwrap().0, "I'm a black today!");

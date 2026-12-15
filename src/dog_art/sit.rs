@@ -1,6 +1,6 @@
 //! The seated dog, facing the viewer.
 use super::rig::{Rig, coat};
-use super::roll::LieDims;
+use super::roll::{LieDims, paw_col};
 use super::stand::draw_profile_head;
 use super::{BISCUIT, INK, TINT, TONGUE, ground, seat_dims};
 use crate::art::{Body, Canvas, Cell, Rgb};
@@ -11,13 +11,12 @@ pub(crate) fn sit_rig<'a>(body: &Body, w: u16, h: u16) -> Rig<'a> {
     let mut r = Rig::new(body, w, h);
     let (ww, hh) = seat_dims(w, h, body.scale);
     let p = &body.dpose;
-    let (feet, _) = ground(w, h);
+    let (feet, _) = ground(h);
     r.m = ww;
     r.vb = 0.34 * hh;
     r.rv = 0.30 * hh;
     r.ru = 0.40 * ww;
     r.ll = 0.0;
-    r.flip = false;
     r.sq = 1.0;
     r.f = 1.0;
     r.hru = (0.42 * ww).max(4.0);
@@ -132,15 +131,7 @@ pub(crate) fn draw_sit(cv: &mut Canvas, body: &Body) {
                     return None;
                 }
                 if is_paw {
-                    let c = if matches!(
-                        b.pat,
-                        Pat::Corgi | Pat::Beagle | Pat::Husky | Pat::Heeler | Pat::Dachshund
-                    ) {
-                        b.light
-                    } else {
-                        shade(b.coat, 0.6, TINT)
-                    };
-                    return Some(('\u{2588}', c));
+                    return Some(('\u{2588}', paw_col(b)));
                 }
                 let (c, col) = coat(&r, u, v.min(0.3 * hh), x, y);
                 Some((c, shade(col, 0.4, TINT)))
@@ -187,7 +178,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
     let q = 1.0 - smooth(0.0, 1.0, p.turn.clamp(0.0, 1.0));
     let fo = face * q * 0.45 * hru;
     let squeeze = 1.0 - 0.5 * q;
-    let eard = 0.0;
     for s in [-1.0f32, 1.0] {
         let tilt = if s == face { p.tilt * 0.8 } else { 0.0 };
         let c = shade(b.dark, -0.8, TINT);
@@ -202,7 +192,7 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                     cv,
                     (eu - wd, eu + wd),
                     (
-                        hv + hrv * 0.55 + i as f32 - 0.5 + eard,
+                        hv + hrv * 0.55 + i as f32 - 0.5,
                         hv + hrv * 0.55 + i as f32 + 0.5,
                     ),
                     &|u, _, _, _| ((u - eu).abs() <= wd * 0.5 + 0.4).then_some(('\u{2593}', c)),
@@ -267,8 +257,8 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
     let nv = mv + mrv * 0.55;
     r.stamp(cv, hu - 0.5, nv, '\u{2588}', b.nose);
     r.stamp(cv, hu + 0.5, nv, '\u{2588}', b.nose);
-    let (nx0, ny) = r.xy(hu - 0.5, r.fv(nv));
-    let nx1 = r.xy(hu + 0.5, r.fv(nv)).0;
+    let (nx0, ny) = r.xy(hu - 0.5, nv);
+    let nx1 = r.xy(hu + 0.5, nv).0;
     if p.open > 0.15 || p.tongue > 0.3 {
         let m = (0x70, 0x20, 0x30);
         r.stamp(cv, hu - 0.5, mv - mrv + 0.2, '\u{2584}', m);
@@ -309,14 +299,14 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
             } else {
                 &[(0.0, '\u{2580}', 'u')]
             };
-            let (_, ey) = r.xy(eu, r.fv(ev));
+            let (_, ey) = r.xy(eu, ev);
             let mut cols: Vec<(i32, char, char)> = cells
                 .iter()
-                .map(|&(du, ch, a)| (r.xy(eu + du, r.fv(ev)).0, ch, a))
+                .map(|&(du, ch, a)| (r.xy(eu + du, ev).0, ch, a))
                 .collect();
             if (ey - ny).abs() <= 1 {
-                let lo = cols.iter().map(|c| c.0).min().unwrap_or(0);
-                let hi = cols.iter().map(|c| c.0).max().unwrap_or(0);
+                let (first, last) = (cols[0].0, cols[cols.len() - 1].0);
+                let (lo, hi) = (first.min(last), first.max(last));
                 let (a0, a1) = (nx0.min(nx1), nx0.max(nx1));
                 let d = if s < 0.0 {
                     -(hi - (a0 - 2)).max(0)
@@ -340,9 +330,7 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                 for &(x, _, _) in &cols {
                     let gap = if s < 0.0 { x + 1..a0 } else { a1 + 1..x };
                     for gx in gap {
-                        if gx != x {
-                            cv.put(gx, ey, '\u{2588}', fur);
-                        }
+                        cv.put(gx, ey, '\u{2588}', fur);
                     }
                 }
             }
@@ -354,7 +342,7 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                     if cv.ascii { dark } else { fur },
                 );
             }
-        } else if body.closed || body.blink {
+        } else if body.blink {
             let skin = shade(b.coat, 1.0, TINT);
             for du in [-0.5f32, 0.5] {
                 let ch = if cv.ascii { '-' } else { '\u{2586}' };

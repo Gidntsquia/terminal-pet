@@ -47,7 +47,6 @@ impl App {
                     let ph = st * std::f32::consts::TAU * 1.7;
                     p.spin = if k > 0.0 { ph.cos() } else { 1.0 };
                     p.wag = 1.0;
-                    p.running = false;
                 }
                 Behavior::Bark => {
                     p.bark = tri(st, 0.3, 0.9);

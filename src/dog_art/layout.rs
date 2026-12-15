@@ -1,8 +1,7 @@
 //! Where the ground, the doghouse, the tree and the fence sit in a pane.
 use crate::art::Geo;
 
-pub fn ground(w: u16, h: u16) -> (i32, i32) {
-    let _ = w;
+pub fn ground(h: u16) -> (i32, i32) {
     let cat = (h as f32 * 0.68).round() as i32;
     let h = h as i32;
     let fh = if h < 20 { 2 } else { 4 };
@@ -11,13 +10,13 @@ pub fn ground(w: u16, h: u16) -> (i32, i32) {
     (feet, fence_top)
 }
 
-pub fn horizon(w: u16, h: u16) -> i32 {
-    let (feet, _) = ground(w, h);
+pub fn horizon(h: u16) -> i32 {
+    let (feet, _) = ground(h);
     ((h as f32 * 0.55).round() as i32).min(feet - 3).max(3)
 }
 
 pub fn seat_dims(w: u16, h: u16, scale: f32) -> (f32, f32) {
-    let feet = ground(w, h).0;
+    let feet = ground(h).0;
     let frac = 0.70 + 0.11 * ((38.0 - h as f32) / 10.0).clamp(0.0, 1.0);
     let hh = ((h as f32 * frac * scale).round() as i32).clamp(6, (feet - 2).max(6)) as f32;
     let wide = 1.2 + 0.3 * ((40.0 - h as f32) / 18.0).clamp(0.0, 1.0);
@@ -26,7 +25,7 @@ pub fn seat_dims(w: u16, h: u16, scale: f32) -> (f32, f32) {
 }
 
 pub fn geo_dog(w: u16, h: u16, scale: f32) -> Geo {
-    let (feet, _) = ground(w, h);
+    let (feet, _) = ground(h);
     let (_, total) = seat_dims(w, h, scale);
     let stand = (1.5 * total).min(w as f32 * 0.6).max(8.0);
     let total = total as i32;
@@ -68,7 +67,7 @@ pub fn door(w: u16, h: u16) -> (i32, i32, i32) {
 
 pub(crate) fn in_door(w: u16, h: u16, x: i32, y: i32) -> bool {
     let (dx0, dw, dh) = door(w, h);
-    let base = horizon(w, h) - 1;
+    let base = horizon(h) - 1;
     let i = base - y;
     if !(0..dh).contains(&i) {
         return false;
@@ -80,23 +79,6 @@ pub(crate) fn in_door(w: u16, h: u16, x: i32, y: i32) -> bool {
 pub fn house_right(w: u16, h: u16) -> i32 {
     let (x0, hw, _, _) = house(w, h);
     x0 + hw
-}
-
-pub(crate) fn house_covers(w: u16, h: u16, x: i32, y: i32) -> bool {
-    let (x0, hw, wall, roof) = house(w, h);
-    let base = horizon(w, h) - 1;
-    if y > base {
-        return false;
-    }
-    if y > base - wall {
-        return (x0..x0 + hw).contains(&x) && !in_door(w, h, x, y);
-    }
-    let r = base - wall - y;
-    if r >= roof {
-        return false;
-    }
-    let (xs, wd) = roof_row(hw, x0, roof, r);
-    (xs..xs + wd).contains(&x)
 }
 
 pub(crate) fn roof_row(hw: i32, x0: i32, roof: i32, r: i32) -> (i32, i32) {
@@ -116,7 +98,7 @@ pub fn seat_half(w: u16, h: u16) -> f32 {
 
 pub(crate) fn tree(w: u16, h: u16) -> (i32, i32, f32, f32, f32) {
     let (ww, hh) = seat_dims(w, h, 1.0);
-    let feet = horizon(w, h);
+    let feet = horizon(h);
     let wi = w as i32;
     let tw = ((ww * 0.13).round() as i32).max(3);
     let tx = wi - 2 - tw / 2;
@@ -140,7 +122,7 @@ pub(crate) fn idle_room(w: u16, h: u16) -> f32 {
 
 pub(crate) fn fence(w: u16, h: u16) -> (i32, i32) {
     let (_, hh) = seat_dims(w, h, 1.0);
-    let horizon = self::horizon(w, h);
+    let horizon = self::horizon(h);
     let fh = ((0.3 * hh).round() as i32).clamp(2, horizon);
     (horizon - fh, horizon - 1)
 }

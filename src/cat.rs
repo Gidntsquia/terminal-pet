@@ -5,8 +5,8 @@ use crate::link::Msg;
 use crate::pet::{Pet, Throw};
 use crate::social::Guest;
 use crate::util::tri;
+use rand::Rng;
 use rand::seq::SliceRandom;
-use rand::{Rng, SeedableRng};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pat {
@@ -180,24 +180,6 @@ pub const BREEDS: [Breed; 12] = [
     },
 ];
 
-pub fn breed_list() -> String {
-    let mut v: Vec<&str> = BREEDS.iter().map(|b| b.name).collect();
-    v.push("random");
-    v.join(", ")
-}
-
-pub fn parse_breed(s: &str) -> Option<Result<usize, ()>> {
-    let s = s.to_ascii_lowercase();
-    if s == "random" {
-        return Some(Err(()));
-    }
-    BREEDS.iter().position(|b| b.name == s).map(Ok)
-}
-
-pub fn random_breed(seed: u64) -> usize {
-    rand::rngs::StdRng::seed_from_u64(seed).random_range(0..BREEDS.len())
-}
-
 #[derive(Default)]
 pub struct CatState {
     pub next_ear: f32,
@@ -272,7 +254,7 @@ impl App {
         if self.cat.bag.is_empty() {
             self.refill_bag();
         }
-        self.cat.bag.pop().unwrap_or(Behavior::LookLeft)
+        self.cat.bag.pop().expect("the bag was just refilled")
     }
 
     pub(crate) fn cat_sneeze(&mut self) {
@@ -673,9 +655,7 @@ impl Pet for CatPet {
                 } else {
                     0.0
                 },
-                sneeze: g
-                    .splat
-                    .map_or(0.0, |(l, _)| crate::social::sin_pulse(1.7 - l, 0.45)),
+                sneeze: g.splat.map_or(0.0, |(l, _)| tri(1.7 - l, 0.0, 0.45)),
                 wiggle: g.splat.map_or(0.0, |(l, _)| {
                     if l < 1.4 {
                         (tt * 40.0).sin() * l / 1.4
@@ -695,9 +675,7 @@ impl Pet for CatPet {
             cx,
             dx: g.x - cx as f32 + g.fx.dx,
             dy: g.fx.dy + fit.1
-                - 1.2
-                    * crate::social::sin_pulse(crate::social::BARK_T - g.bark, 0.4)
-                    * barked as u8 as f32,
+                - 1.2 * tri(crate::social::BARK_T - g.bark, 0.0, 0.4) * barked as u8 as f32,
             scale: app.scale * fit.0,
             blush: (g.touch.stroke / 0.5).min(1.0),
             bright: g.fx.bright,
@@ -720,7 +698,7 @@ impl Pet for CatPet {
         crate::cat_art::draw_room(cv, app);
     }
     fn draw_body(&self, cv: &mut Canvas, body: &Body, app: &App, id: u8) {
-        crate::cat_art::draw_cat_into(cv, body, app.mono, id, app.w, app.h);
+        crate::cat_art::draw_cat_into(cv, body, id, app.w, app.h);
     }
     fn draw_fx(&self, cv: &mut Canvas, app: &App) {
         for (fx, fy) in app.foods() {

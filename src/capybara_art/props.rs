@@ -70,7 +70,7 @@ pub fn draw_props(cv: &mut Canvas, app: &App) {
     }
     let body = app.host_body();
     let p = body.cpose;
-    let feet = feet_row(app.w, app.h);
+    let feet = feet_row(app.h);
     let (mx, my) = mouth_pos(&body, app.w, app.h);
     let f = if p.face < 0.0 { -1 } else { 1 };
     if p.head_down > 0.9 && p.jaw > 0.0 {
