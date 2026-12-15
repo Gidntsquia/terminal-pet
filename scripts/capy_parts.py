@@ -553,12 +553,6 @@ def head_roll_points(roll):
     return u, HEAD_AXIS_V + dv * c - z * s, dv * s + z * c, np.clip(b, 0.0, 9.0)
 
 
-def head_half_width(u, v):
-    """The head's half-width at head-local (u, v) (nearest subpixel)."""
-    U, V, _, W = HEAD_VOL[:4]
-    i = int(np.argmin((U - u) ** 2 + (V - v) ** 2))
-    return float(W[i])
-
 # ------------------------------------------------------------------ legs
 # Joint radii (pixels): fore = shoulder, elbow, wrist, toe; hind = hip, knee, hock, ball, toe.
 # 028's widths: the forearm about 10 px across at the elbow and 6 at the wrist, the hind
@@ -2895,9 +2889,6 @@ pub static TEMPLATES: &[Tpl] = &[
 
 
 def main():
-    if len(sys.argv) >= 2 and sys.argv[1] == "measure":
-        print("measure was removed")
-        sys.exit(2)
     if len(sys.argv) >= 3 and sys.argv[1] == "preview":
         out = sys.argv[2]
         os.makedirs(out, exist_ok=True)
