@@ -51,9 +51,9 @@ ANIMS = [
     ("nap", 1, 1, "nap, the animal asleep lying on its belly", ("lying",)),
     ("wade", 4, 2, "wade, the animal standing in the water of its pool", ("standing", "swimming")),
 ]
-NAMES = [a[0] for a in ANIMS]
+NAMES = [anim[0] for anim in ANIMS]
 SITTING = ("seated", "situp", "getup")
-COUNTS = {a[0]: a[1] for a in ANIMS}
+COUNTS = {anim[0]: anim[1] for anim in ANIMS}
 PARTS = ("back", "neck", "head", "face", "legs", "feet", "coat")
 SYNONYMS = {"body": "back", "belly": "back", "rump": "back", "torso": "back", "outline": "back",
             "back/body": "back", "barrel": "back", "throat": "neck", "ear": "head", "ears": "head",
@@ -119,13 +119,13 @@ def sections(path):
         sys.exit(f"{path} names the animal: take it out")
     out, name = {}, None
     for line in text.splitlines():
-        m = re.match(r"=== (.+)$", line)
-        if m:
-            name = m.group(1).strip()
+        match = re.match(r"=== (.+)$", line)
+        if match:
+            name = match.group(1).strip()
             out[name] = []
         elif name:
             out[name].append(line)
-    return {k: "\n".join(v).strip() for k, v in out.items()}
+    return {key: "\n".join(body).strip() for key, body in out.items()}
 
 
 def load(path, default=None):
@@ -137,6 +137,6 @@ def load(path, default=None):
 
 def save(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "w") as f:
-        json.dump(data, f, indent=1)
+    with open(path + ".tmp", "w") as file:
+        json.dump(data, file, indent=1)
     os.replace(path + ".tmp", path)

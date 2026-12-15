@@ -27,24 +27,24 @@ WIDE = 0.9
 WIDE_K = [(0.0, 0.84), (12.0, 0.9), (26.0, 0.99), (42.0, 1.08), (64.0, 1.08), (84.0, 1.0),
           (100.0, 0.95)]
 BARREL_LEN = 100.45
-Profile = namedtuple("Profile", "s top bot")
+Profile = namedtuple("Profile", "along top bot")
 
 
 @cache
 def profile():
     outline = catmull(BARREL_TOP, closed=False) + catmull(BARREL_BOT[::-1], closed=False)
-    k = 10
-    u0, u1 = BARREL_U0, max(u for u, _ in BARREL_TOP)
-    w = int((u1 - u0) * k) + 4
-    img = Image.new("L", (w, 100 * k), 0)
-    ImageDraw.Draw(img).polygon([((u - u0) * k, v * k) for u, v in outline], fill=255)
-    m = np.array(img) > 127
-    s, top, bot = [], [], []
-    for x in range(w):
-        col = np.nonzero(m[:, x])[0]
+    scale = 10
+    u0, u1 = BARREL_U0, max(horiz for horiz, _ in BARREL_TOP)
+    width = int((u1 - u0) * scale) + 4
+    img = Image.new("L", (width, 100 * scale), 0)
+    ImageDraw.Draw(img).polygon([((horiz - u0) * scale, vert * scale) for horiz, vert in outline], fill=255)
+    mask = np.array(img) > 127
+    along, top, bot = [], [], []
+    for x in range(width):
+        col = np.nonzero(mask[:, x])[0]
         if len(col):
-            s.append((x + 0.5) / k)
-            top.append(col[0] / k)
-            bot.append((col[-1] + 1) / k)
-    assert s[-1] == BARREL_LEN, s[-1]
-    return Profile(np.array(s), np.array(top), np.array(bot))
+            along.append((x + 0.5) / scale)
+            top.append(col[0] / scale)
+            bot.append((col[-1] + 1) / scale)
+    assert along[-1] == BARREL_LEN, along[-1]
+    return Profile(np.array(along), np.array(top), np.array(bot))

@@ -11,23 +11,23 @@ RH = TH + 60 - RV0
 SS = 4
 
 
-def catmull(pts, n=10, closed=True):
-    p = [np.array(q, float) for q in pts]
-    m = len(p)
+def catmull(pts, steps=10, closed=True):
+    points = [np.array(point, float) for point in pts]
+    count = len(points)
     out = []
-    rng = range(m) if closed else range(m - 1)
+    rng = range(count) if closed else range(count - 1)
     for i in rng:
-        p0 = p[(i - 1) % m] if closed or i > 0 else p[0]
-        p1, p2 = p[i], p[(i + 1) % m]
-        p3 = p[(i + 2) % m] if closed or i + 2 < m else p[-1]
-        for k in range(n):
-            t = k / n
-            t2, t3 = t * t, t * t * t
-            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
+        p0 = points[(i - 1) % count] if closed or i > 0 else points[0]
+        p1, p2 = points[i], points[(i + 1) % count]
+        p3 = points[(i + 2) % count] if closed or i + 2 < count else points[-1]
+        for step in range(steps):
+            frac = step / steps
+            t2, t3 = frac * frac, frac * frac * frac
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * frac + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
                               + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
     if not closed:
-        out.append(p[-1])
-    return [tuple(q) for q in out]
+        out.append(points[-1])
+    return [tuple(point) for point in out]
 
 
 LIGHT_UP = 0.15

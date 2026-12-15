@@ -21,44 +21,44 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FRAMES = os.path.join(ROOT, "src", "capybara_frames.rs")
 
 
-def band_ch(b, g):
-    return "." if b < 0 else (chr(ord("a") + int(b)) if g else str(b))
+def band_ch(band, grey):
+    return "." if band < 0 else (chr(ord("a") + int(band)) if grey else str(band))
 
 
 def rows_of(px, gm):
     ys, xs = np.nonzero(px >= 0)
     y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
-    rows = ["".join(band_ch(b, g) for b, g in zip(px[y, x0:x1 + 1], gm[y, x0:x1 + 1]))
+    rows = ["".join(band_ch(band, grey) for band, grey in zip(px[y, x0:x1 + 1], gm[y, x0:x1 + 1]))
             for y in range(y0, y1 + 1)]
     return int(x0 + RU0), int(y0 + RV0), rows
 
 
-def rs_key(k):
-    return "(" + ", ".join(str(x).lower() for x in k) + ")"
+def rs_key(key):
+    return "(" + ", ".join(str(x).lower() for x in key) + ")"
 
 
 def emit():
     out = []
     frames = {}
     greys = {}
-    for p in poses() + changes() + tweens():
-        px, hp, gm = render(p, grey=True)
-        frames[p.name] = (px, hp)
-        greys[p.name] = gm
-        if p.name == "seated":
+    for pose in poses() + changes() + tweens():
+        px, hp, gm = render(pose, grey=True)
+        frames[pose.name] = (px, hp)
+        greys[pose.name] = gm
+        if pose.name == "seated":
             continue
         u0, v0, rows = rows_of(px, gm)
-        du = change_shift(p)
+        du = change_shift(pose)
         u0 += du
         v0 -= SEAT_TOP
-        assert -48 <= v0 and v0 + len(rows) <= TH_OUT + 60, (p.name, v0, len(rows))
+        assert -48 <= v0 and v0 + len(rows) <= TH_OUT + 60, (pose.name, v0, len(rows))
         hp = (hp[0], hp[1], hp[2], hp[3] + du, hp[4] - SEAT_TOP, hp[5])
-        h = ", ".join("PI" if abs(float(x) - math.pi) < 5e-4 else f"{float(x):.3f}"
+        turn = ", ".join("PI" if abs(float(x) - math.pi) < 5e-4 else f"{float(x):.3f}"
                       for x in hp)
-        body = "\n".join(f'        "{r}",' for r in rows)
-        out.append((p.key, f"    Tpl {{ key: {rs_key(p.key)}, head: ({h}), u0: {u0}, v0: {v0}, "
+        body = "\n".join(f'        "{quoted}",' for quoted in rows)
+        out.append((pose.key, f"    Tpl {{ key: {rs_key(pose.key)}, head: ({turn}), u0: {u0}, v0: {v0}, "
                     f"rows: &[\n{body}\n    ] }},"))
-    out.sort(key=lambda e: e[0])
+    out.sort(key=lambda entry: entry[0])
     spx, shp = frames["seated"]
     grid = spx[-RV0 + SEAT_TOP:-RV0 + TH, -RU0:-RU0 + TW]
     ggrid = greys["seated"][-RV0 + SEAT_TOP:-RV0 + TH, -RU0:-RU0 + TW]
@@ -69,33 +69,33 @@ def emit():
     used = np.nonzero((grid >= 0).any(axis=0))[0]
     grid, ggrid = grid[:, :used[-1] + 2], ggrid[:, :used[-1] + 2]
     gw = grid.shape[1]
-    seated_rows = ["".join(band_ch(b, g) for b, g in zip(row, grow)) for row, grow in zip(grid, ggrid)]
-    top = [int(np.nonzero(grid[:, u] >= 0)[0][0]) if (grid[:, u] >= 0).any() else TH_OUT
-           for u in range(gw)]
-    back = [u for u in range(HEAD_LEN + 4, gw) if top[u] < TH_OUT - 12]
+    seated_rows = ["".join(band_ch(band, grey) for band, grey in zip(row, grow)) for row, grow in zip(grid, ggrid)]
+    top = [int(np.nonzero(grid[:, leg_row] >= 0)[0][0]) if (grid[:, leg_row] >= 0).any() else TH_OUT
+           for leg_row in range(gw)]
+    back = [leg_row for leg_row in range(HEAD_LEN + 4, gw) if top[leg_row] < TH_OUT - 12]
     breath = (back[0], back[0] + (back[-1] - back[0]) * 3 // 4)
     rump_u = back[0] + (back[-1] - back[0]) * 3 // 4
-    legs = [u for u in range(gw) if (grid[TH_OUT - 8, u] >= 0)]
+    legs = [leg_row for leg_row in range(gw) if (grid[TH_OUT - 8, leg_row] >= 0)]
     runs = []
-    for u in legs:
-        if runs and u == runs[-1][1] + 1:
-            runs[-1][1] = u
+    for leg_row in legs:
+        if runs and leg_row == runs[-1][1] + 1:
+            runs[-1][1] = leg_row
         else:
-            runs.append([u, u])
+            runs.append([leg_row, leg_row])
     leg_a = tuple(runs[0]) if runs else (31, 42)
     leg_b = tuple(runs[-1]) if len(runs) > 1 else (46, 62)
     def tops(px):
-        t = {}
-        for j in range(px.shape[1]):
-            col = np.nonzero(px[:, j] >= 0)[0]
+        tops = {}
+        for column in range(px.shape[1]):
+            col = np.nonzero(px[:, column] >= 0)[0]
             if len(col):
-                t[RU0 + j] = TH - (RV0 + int(col[0]))
-        return t
+                tops[RU0 + column] = TH - (RV0 + int(col[0]))
+        return tops
     st, so = tops(frames["stand"][0]), tops(frames["soak"][0])
     both = sorted(set(st) & set(so))
     settle = []
-    for u in range(0, max(st) + 1):
-        near = min(both, key=lambda b: abs(b - u))
+    for leg_row in range(0, max(st) + 1):
+        near = min(both, key=lambda band: abs(band - leg_row))
         settle.append(float(st[near] - so[near]))
     settle = [sum(settle[max(0, i - 2):i + 3]) / len(settle[max(0, i - 2):i + 3])
               for i in range(len(settle))]
@@ -113,7 +113,7 @@ def emit():
 /// The seated capybara (the parts sitting upright, the head at home): `TH` rows of `TW`
 /// pixels, the ear tip on row 0 and the feet on row `TH - 1`, the snout in column 0.
 pub const SEATED: [&str; {TH_OUT}] = [
-{chr(10).join(f'    "{r}",' for r in seated_rows)}
+{chr(10).join(f'    "{quoted}",' for quoted in seated_rows)}
 ];
 /// The head's pivot (head pixels): the back of the skull where it meets the chest.
 pub const HEAD_PIVOT: (i32, i32) = {HEAD_PIVOT};
@@ -122,7 +122,7 @@ pub const HEAD_PIVOT: (i32, i32) = {HEAD_PIVOT};
 /// rolls about row `HEAD_AXIS_V`; the ears stand `EAR_Z` out to either side.
 pub const HEAD_SLICE0: i32 = {slices[0][0]};
 pub const HEAD_SLICES: [(f32, f32, f32); {len(slices)}] = [
-{chr(10).join(f'    ({t:.2f}, {b_:.2f}, {w:.2f}),' for _, t, b_, w in slices)}
+{chr(10).join(f'    ({crown:.2f}, {b_:.2f}, {half_w:.2f}),' for _, crown, b_, half_w in slices)}
 ];
 pub const HEAD_AXIS_V: f32 = {HEAD_AXIS_V:.2f};
 pub const EAR_Z: f32 = {EAR_Z:.2f};
@@ -190,7 +190,7 @@ pub struct Tpl {
 #[rustfmt::skip]
 pub static TEMPLATES: &[Tpl] = &[
 """
-    text = head + "\n".join(e for _, e in out) + "\n];\n" + "\n#[rustfmt::skip]" + consts
+    text = head + "\n".join(entry for _, entry in out) + "\n];\n" + "\n#[rustfmt::skip]" + consts
     imp = "use std::f32::consts::PI;\n\n"
     if not re.search(r"\bPI\b", text.replace(imp, "")):
         text = text.replace(imp, "")

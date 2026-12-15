@@ -8,14 +8,14 @@ from PIL import ImageOps
 from common import ANIMS, COUNTS, FRAMES, NAMES, PANEL_DIR, PY, REF, ROOT, run
 
 
-def frames_in(d):
+def frames_in(folder):
     out = {}
     for name in NAMES:
         fs = []
         i = 0
         while True:
-            hit = [os.path.join(d, f"{name}-{i}{ext}") for ext in (".ans", ".png")]
-            hit = [h for h in hit if os.path.exists(h)]
+            hit = [os.path.join(folder, f"{name}-{i}{ext}") for ext in (".ans", ".png")]
+            hit = [found for found in hit if os.path.exists(found)]
             if not hit:
                 break
             fs.append(hit[0])
@@ -27,19 +27,19 @@ def frames_in(d):
 
 def capture(ans):
     os.makedirs(ans, exist_ok=True)
-    for f in os.listdir(ans):
-        os.remove(os.path.join(ans, f))
+    for entry in os.listdir(ans):
+        os.remove(os.path.join(ans, entry))
     env = dict(os.environ, CAPY_PANEL=ans, CARGO_BUILD_JOBS=os.environ.get("CARGO_BUILD_JOBS", "2"))
     env.pop("CARGO_HOME", None)
     env.pop("CARGO_NET_OFFLINE", None)
-    r = subprocess.run(["cargo", "test", "--lib", "dump_panel", "--", "--quiet"], cwd=ROOT,
+    done = subprocess.run(["cargo", "test", "--lib", "dump_panel", "--", "--quiet"], cwd=ROOT,
                        env=env, text=True, capture_output=True)
-    if r.returncode:
-        return f"cargo test dump_panel failed: {(r.stderr or r.stdout)[-600:]}"
+    if done.returncode:
+        return f"cargo test dump_panel failed: {(done.stderr or done.stdout)[-600:]}"
     got = frames_in(ans)
-    for name, k in COUNTS.items():
-        if len(got.get(name, [])) != k:
-            return f"capture has {len(got.get(name, []))} {name} frames, not {k}"
+    for name, count in COUNTS.items():
+        if len(got.get(name, [])) != count:
+            return f"capture has {len(got.get(name, []))} {name} frames, not {count}"
     return None
 
 
@@ -51,31 +51,31 @@ def strip(out, title, files, code=None, cols=5, prefix=""):
     run(cmd + files)
 
 
-def fit(img, w, h):
+def fit(img, width, height):
     img = img.copy()
-    img.thumbnail((w, h), Image.LANCZOS)
+    img.thumbnail((width, height), Image.LANCZOS)
     return img
 
 
 def photo_sheets():
     pd = os.path.join(PANEL_DIR, "photos")
     os.makedirs(pd, exist_ok=True)
-    paths = {k: os.path.join(pd, f"{k}.png") for k in ("standing", "lying", "swimming", "sitting")}
-    if all(os.path.exists(p) for p in paths.values()):
+    paths = {count: os.path.join(pd, f"{count}.png") for count in ("standing", "lying", "swimming", "sitting")}
+    if all(os.path.exists(plate) for plate in paths.values()):
         return paths
     white = (255, 255, 255)
     standing = Image.open(os.path.join(REF, "standing_side.jpg")).convert("RGB").crop((1750, 2250, 5700, 4520))
     standing = fit(ImageOps.mirror(standing), 1480, 900)
     plates = []
-    for k in (1, 3, 5, 7):
-        im = Image.open(os.path.join(REF, f"plate746-{k}.jpg")).convert("RGB")
+    for count in (1, 3, 5, 7):
+        im = Image.open(os.path.join(REF, f"plate746-{count}.jpg")).convert("RGB")
         im = im.crop((int(im.width * 0.08), int(im.height * 0.04), im.width, int(im.height * 0.96)))
         plates.append(fit(ImageOps.mirror(im), 362, 320))
-    ph = max(p.height for p in plates)
+    ph = max(plate.height for plate in plates)
     sheet = Image.new("RGB", (1500, standing.height + ph + 30), white)
     sheet.paste(standing, ((1500 - standing.width) // 2, 10))
-    for i, p in enumerate(plates):
-        sheet.paste(p, (10 + i * 372, standing.height + 20))
+    for i, plate in enumerate(plates):
+        sheet.paste(plate, (10 + i * 372, standing.height + 20))
     sheet.save(paths["standing"])
     kil = Image.open(os.path.join(REF, "kilby.jpg")).convert("RGB").crop((950, 450, 4600, 2600))
     kil = fit(kil, 1400, 820)
@@ -94,24 +94,24 @@ def photo_sheets():
 
 def new_code(rng, used):
     while True:
-        c = "".join(rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(4))
-        if c not in used:
-            used.add(c)
-            return c
+        code = "".join(rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(4))
+        if code not in used:
+            used.add(code)
+            return code
 
 
 def pictures(frames, jd, blind_i, rng):
     os.makedirs(jd, exist_ok=True)
     used = set()
     walk = frames["walk"]
-    c = new_code(rng, used)
-    out = [(None, os.path.join(jd, "blind.png"), c)]
-    run([PY, "-I", FRAMES, "frame", walk[blind_i % len(walk)], out[0][1], c])
+    code = new_code(rng, used)
+    out = [(None, os.path.join(jd, "blind.png"), code)]
+    run([PY, "-I", FRAMES, "frame", walk[blind_i % len(walk)], out[0][1], code])
     for name, _, cols, _, _ in ANIMS:
         if name not in frames:
             continue
-        c = new_code(rng, used)
-        p = os.path.join(jd, f"{name}.png")
-        strip(p, " ", frames[name], c, cols)
-        out.append((name, p, c))
+        code = new_code(rng, used)
+        path = os.path.join(jd, f"{name}.png")
+        strip(path, " ", frames[name], code, cols)
+        out.append((name, path, code))
     return out

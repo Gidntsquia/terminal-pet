@@ -28,124 +28,124 @@ def consts_of(path, text):
                 except (ValueError, SyntaxError):
                     out[node.targets[0].id] = ast.unparse(node.value)
     else:
-        for m in re.finditer(r"^\s*(?:pub(?:\(\w+\))? )?const ([A-Z][A-Z0-9_]*): [^=]+ = ([^;]+);", text, re.M):
-            v = re.sub(r"\s+", " ", m.group(2).strip())
-            nums = re.findall(r"-?\d+\.?\d*(?:e-?\d+)?", re.sub(r"(?<=\d)_?(f32|f64|i32|u8|u16|usize)\b", "", v))
-            if re.fullmatch(r"[\s\d.,()\[\]\-ef_usiz36248]+", v) and nums:
-                out[m.group(1)] = [float(x) for x in nums] if len(nums) > 1 else float(nums[0])
+        for match in re.finditer(r"^\s*(?:pub(?:\(\w+\))? )?const ([A-Z][A-Z0-9_]*): [^=]+ = ([^;]+);", text, re.M):
+            value = re.sub(r"\s+", " ", match.group(2).strip())
+            nums = re.findall(r"-?\d+\.?\d*(?:e-?\d+)?", re.sub(r"(?<=\d)_?(f32|f64|i32|u8|u16|usize)\b", "", value))
+            if re.fullmatch(r"[\s\d.,()\[\]\-ef_usiz36248]+", value) and nums:
+                out[match.group(1)] = [float(x) for x in nums] if len(nums) > 1 else float(nums[0])
             else:
-                out[m.group(1)] = v
+                out[match.group(1)] = value
     return out
 
 
 def consts_at(ref):
     out = {}
-    for p in PARAM_FILES:
+    for path in PARAM_FILES:
         if ref is None:
-            full = os.path.join(ROOT, p)
+            full = os.path.join(ROOT, path)
             text = read_text(full) if os.path.exists(full) else ""
         else:
-            r = subprocess.run(["git", "show", f"{ref}:{p}"], cwd=ROOT, text=True, capture_output=True)
-            text = r.stdout if r.returncode == 0 else ""
-        out.update(consts_of(p, text))
+            shown = subprocess.run(["git", "show", f"{ref}:{path}"], cwd=ROOT, text=True, capture_output=True)
+            text = shown.stdout if shown.returncode == 0 else ""
+        out.update(consts_of(path, text))
     return out
 
 
 def param_diff(old, new):
-    return {k: [old.get(k), new[k]] for k in new if k in old and old[k] != new[k]} | \
-           {k: [None, new[k]] for k in new if k not in old}
+    return {name: [old.get(name), new[name]] for name in new if name in old and old[name] != new[name]} | \
+           {name: [None, new[name]] for name in new if name not in old}
 
 
-def flat(v):
-    if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return [float(v)]
-    if isinstance(v, (list, tuple)):
+def flat(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return [float(value)]
+    if isinstance(value, (list, tuple)):
         out = []
-        for x in v:
-            f = flat(x)
-            if f is None:
+        for x in value:
+            inner = flat(x)
+            if inner is None:
                 return None
-            out += f
+            out += inner
         return out
     return None
 
 
-def near(a, b):
-    fa, fb = flat(a), flat(b)
+def near(left, right):
+    fa, fb = flat(left), flat(right)
     if fa is None or fb is None:
-        return a == b
+        return left == right
     return len(fa) == len(fb) and all(abs(x - y) <= 0.05 * max(abs(x), abs(y)) for x, y in zip(fa, fb))
 
 
-def short(v, n=60):
-    s = json.dumps(v) if not isinstance(v, str) else v
-    return s if len(s) <= n else s[:n - 12] + f"...#{hashlib.sha1(s.encode()).hexdigest()[:6]}"
+def short(value, limit=60):
+    text = json.dumps(value) if not isinstance(value, str) else value
+    return text if len(text) <= limit else text[:limit - 12] + f"...#{hashlib.sha1(text.encode()).hexdigest()[:6]}"
 
 
 def params_text(diff):
-    return "; ".join(f"{k} {short(a)}→{short(b)}" for k, (a, b) in sorted(diff.items())) or "(code only)"
+    return "; ".join(f"{name} {short(old)}→{short(new)}" for name, (old, new) in sorted(diff.items())) or "(code only)"
 
 
 def tried(diff):
     hits = []
-    for e in load(PARAMS, []):
-        if e["status"] not in ("discard", "old-prompt"):
+    for entry in load(PARAMS, []):
+        if entry["status"] not in ("discard", "old-prompt"):
             continue
-        for k, (_, new) in diff.items():
-            if k in e["params"] and near(new, e["params"][k][1]):
-                hits.append((k, new, e["row"], e["params"][k][1]))
+        for name, (_, new) in diff.items():
+            if name in entry["params"] and near(new, entry["params"][name][1]):
+                hits.append((name, new, entry["row"], entry["params"][name][1]))
     return hits
 
 
 def import_old():
-    if any(r["status"] == "old-prompt" for r in tsv_rows()):
+    if any(rec["status"] == "old-prompt" for rec in tsv_rows()):
         sys.exit("results.tsv already holds the old-prompt rows")
     shas = {}
-    for l in read_text(os.path.join(OLD_PANEL_DIR, "JUDGE_LOG.md")).splitlines():
-        m = re.match(r"- round (\d+) \| (\w+) \| ([^|]+) \|", l)
-        if m:
-            shas[int(m.group(1))] = (m.group(2), m.group(3).strip())
+    for line in read_text(os.path.join(OLD_PANEL_DIR, "JUDGE_LOG.md")).splitlines():
+        match = re.match(r"- round (\d+) \| (\w+) \| ([^|]+) \|", line)
+        if match:
+            shas[int(match.group(1))] = (match.group(2), match.group(3).strip())
     plist = load(PARAMS, [])
     prev = None
-    for n in sorted(shas):
-        sha, when = shas[n]
-        d = load(os.path.join(OLD_PANEL_DIR, f"round-{n}", "result.json"))
-        if n > 20 or not d:
+    for number in sorted(shas):
+        sha, when = shas[number]
+        result = load(os.path.join(OLD_PANEL_DIR, f"round-{number}", "result.json"))
+        if number > 20 or not result:
             continue
-        per = {a: 0 for a in NAMES}
-        for r in d["judges"]:
-            for t in r["turns"][1:]:
-                per[t["name"]] += sum(1 for f in t.get("faults", []) if f["sev"] == "major")
+        per = {anim: 0 for anim in NAMES}
+        for rec in result["judges"]:
+            for turn in rec["turns"][1:]:
+                per[turn["name"]] += sum(1 for fault in turn.get("faults", []) if fault["sev"] == "major")
         diff = param_diff(consts_at(prev or f"{sha}~1"), consts_at(sha))
         subject = out_of(["git", "log", "-1", "--format=%s", sha])
-        tsv_add({"round": f"r12-{n}", "cand": "-", "commit": sha, "score": sum(per.values()),
-                 "majors_per_animation": " ".join(f"{a}={k}" for a, k in per.items()),
+        tsv_add({"round": f"r12-{number}", "cand": "-", "commit": sha, "score": sum(per.values()),
+                 "majors_per_animation": " ".join(f"{anim}={count}" for anim, count in per.items()),
                  "posture_failures": "", "status": "old-prompt", "target": "all",
                  "fault": subject[:200], "params": params_text(diff), "time": when})
-        plist.append({"row": f"r12-{n}", "status": "old-prompt", "target": "all", "params": diff})
+        plist.append({"row": f"r12-{number}", "status": "old-prompt", "target": "all", "params": diff})
         prev = sha
     if 21 in shas or prev:
         diff = param_diff(consts_at(prev), consts_at(KEPT_BEST))
         plist.append({"row": "r12-21", "status": "old-prompt", "target": "all", "params": diff})
     save(PARAMS, plist)
-    print(f"imported {len([r for r in tsv_rows() if r['status'] == 'old-prompt'])} old-prompt rows")
+    print(f"imported {len([rec for rec in tsv_rows() if rec['status'] == 'old-prompt'])} old-prompt rows")
 
 
 def history(anim):
     rows = tsv_rows()
-    new = [r for r in rows if r["status"] in ("keep", "discard")]
-    old = [r for r in rows if r["status"] == "old-prompt"]
+    new = [row for row in rows if row["status"] in ("keep", "discard")]
+    old = [row for row in rows if row["status"] == "old-prompt"]
     for title, rs in (("new-prompt rows (confirmed majors)", new), ("old-prompt rows (claimed majors)", old)):
-        best = sorted((r for r in rs if r["score"].isdigit()), key=lambda r: -int(r["score"]))[-20:]
+        best = sorted((row for row in rs if row["score"].isdigit()), key=lambda row: -int(row["score"]))[-20:]
         print(f"== the {len(best)} best {title}, best last")
-        for r in best:
-            print(f"{r['round']}.{r['cand']} {r['commit']} score {r['score']} {r['status']} "
-                  f"target {r['target']} | {r['fault'][:110]} | {r['params'][:400]}")
+        for row in best:
+            print(f"{row['round']}.{row['cand']} {row['commit']} score {row['score']} {row['status']} "
+                  f"target {row['target']} | {row['fault'][:110]} | {row['params'][:400]}")
     if anim:
         print(f"== every row for {anim}")
-        for r in rows:
-            if r["target"] in (anim, "all"):
-                m = re.search(rf"{anim}=(\d+)", r["majors_per_animation"])
-                print(f"{r['round']}.{r['cand']} {r['commit']} score {r['score']} {anim}="
-                      f"{m.group(1) if m else '?'} {r['status']} posture {r['posture_failures']} | "
-                      f"{r['fault'][:110]} | {r['params'][:400]}")
+        for row in rows:
+            if row["target"] in (anim, "all"):
+                match = re.search(rf"{anim}=(\d+)", row["majors_per_animation"])
+                print(f"{row['round']}.{row['cand']} {row['commit']} score {row['score']} {anim}="
+                      f"{match.group(1) if match else '?'} {row['status']} posture {row['posture_failures']} | "
+                      f"{row['fault'][:110]} | {row['params'][:400]}")
