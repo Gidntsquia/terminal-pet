@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::BURST;
-use crate::{Key, pet};
+use crate::{Key, Ptr, pet};
 
 pub fn dog(w: u16, h: u16, seed: u64) -> App {
     let mut a = App::new(w, h, seed);
@@ -330,7 +330,6 @@ fn snap_roll() {
 fn drag_is_a_scritch_never_a_roll() {
     let mut a = dog(120, 40, 5);
     a.state = State::Idle;
-    use crate::app::Ptr;
     let cv = crate::art::render(&a, false);
     a.set_hit(cv.owner.clone());
     let w = a.w as usize;

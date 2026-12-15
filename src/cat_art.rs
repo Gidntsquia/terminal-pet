@@ -114,8 +114,7 @@ impl P<'_> {
         };
         let paw_c = lerp(l.base, WHITE, 0.12);
         let r = match (l.sb.pat, reg) {
-            (Pat::Tuxedo, Reg::Paw | Reg::Muzzle) => ('\u{2588}', l.light),
-            (Pat::Tuxedo, Reg::Chest) => ('\u{2588}', l.light),
+            (Pat::Tuxedo, Reg::Paw | Reg::Muzzle | Reg::Chest) => ('\u{2588}', l.light),
             (Pat::Tuxedo, Reg::Body) if nx.abs() < 0.34 && ny < 0.82 => ('\u{2588}', l.light),
             (Pat::Pointed, Reg::Muzzle | Reg::Ear | Reg::Paw | Reg::Tail(_)) => {
                 ('\u{2593}', l.dark)

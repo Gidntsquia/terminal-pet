@@ -6,6 +6,7 @@ use crate::app::{App, Behavior, Kind};
 use crate::art::{Body, Canvas, Geo};
 use crate::link::Msg;
 use crate::social::Guest;
+use rand::{Rng, SeedableRng};
 
 /// What a pet sends to a neighbour on `space` (the squid sends ink).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,7 +165,6 @@ pub fn parse_breed(p: &dyn Pet, s: &str) -> Option<Result<usize, ()>> {
 
 /// Breed picked by `--breed random` for a seed.
 pub fn random_breed(p: &dyn Pet, seed: u64) -> usize {
-    use rand::{Rng, SeedableRng};
     rand::rngs::StdRng::seed_from_u64(seed).random_range(0..p.breeds().len())
 }
 

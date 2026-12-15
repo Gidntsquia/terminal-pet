@@ -7,8 +7,8 @@ use crate::link::Msg;
 use crate::pet::{Pet, Throw};
 use crate::social::Guest;
 use crate::util::tri;
-use rand::Rng;
 use rand::seq::SliceRandom;
+use rand::{Rng, SeedableRng};
 
 /// Coat marking style. Markings are drawn with glyphs as well as color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,7 +205,6 @@ pub fn parse_breed(s: &str) -> Option<Result<usize, ()>> {
 
 /// Breed picked by `--breed random` for a seed.
 pub fn random_breed(seed: u64) -> usize {
-    use rand::SeedableRng;
     rand::rngs::StdRng::seed_from_u64(seed).random_range(0..BREEDS.len())
 }
 

@@ -758,10 +758,11 @@ impl App {
         }
         match idle {
             Some(Idle::Stretch) if standing && it >= len => self.capy_end_idle(),
-            Some(Idle::Turn | Idle::EarShake) if it >= len => self.capy_end_idle(),
+            Some(Idle::Turn | Idle::EarShake | Idle::Lie | Idle::Nap) if it >= len => {
+                self.capy_end_idle();
+            }
             Some(Idle::Shiver) if self.capy.shiver == 0.0 => self.capy_end_idle(),
             Some(Idle::Graze) if it >= len + 0.6 => self.capy_end_idle(),
-            Some(Idle::Lie | Idle::Nap) if it >= len => self.capy_end_idle(),
             _ => {}
         }
         // grazing head, chin scratch

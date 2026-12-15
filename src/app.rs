@@ -761,16 +761,12 @@ impl App {
 
     pub fn idle_duration(b: Behavior) -> f32 {
         match b {
-            Behavior::InkPuff => 1.4,
+            Behavior::InkPuff | Behavior::SlowBlink => 1.4,
             Behavior::Stretch => 2.6,
-            Behavior::Groom => 3.0,
-            Behavior::SlowBlink => 1.4,
-            Behavior::Sniff => 3.0,
+            Behavior::Groom | Behavior::Sniff | Behavior::TailSpin => 3.0,
             Behavior::Dig => 4.0,
             Behavior::Nap => 8.0,
             Behavior::EarScratch => 2.2,
-            Behavior::TailSpin => 3.0,
-            Behavior::Bark => 1.8,
             Behavior::Graze => 5.0,
             Behavior::Soak => 14.0,
             Behavior::Flop => 9.0,

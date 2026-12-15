@@ -406,11 +406,6 @@ impl App {
         }
     }
 
-    fn dog_nap_dx(&self) -> f32 {
-        // the dog naps where it sits, at its full size
-        0.0
-    }
-
     /// Offset of the dog's resting spot: the idle drift, the guest layout shift and the
     /// walk off screen, kept so the seated dog (paws and haunches) is clear of the doghouse.
     fn dog_seat_dx(&self) -> f32 {
@@ -439,11 +434,7 @@ impl App {
     }
 
     pub fn dog_dx(&self) -> f32 {
-        self.dog_seat_dx()
-            + self.dog_play_dx()
-            + self.dog_chase_dx()
-            + self.dog_nap_dx()
-            + self.dog.clear_dx
+        self.dog_seat_dx() + self.dog_play_dx() + self.dog_chase_dx() + self.dog.clear_dx
     }
 
     /// First column clear of the doghouse.
