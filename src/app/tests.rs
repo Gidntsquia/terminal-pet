@@ -118,7 +118,6 @@ fn presses_stack_extend_and_cap() {
     let hearts = a.hearts.len();
     a.press(Key::Pet);
     assert!(a.hearts.len() > hearts);
-    // 5 counted per key per 3 s; the 6th is silently ignored.
     let mut b = App::new(80, 24, 8);
     let n = (0..10).filter(|_| b.press(Key::Feed)).count();
     assert_eq!(n, 5);
@@ -127,7 +126,6 @@ fn presses_stack_extend_and_cap() {
         b.update(0.0625);
     }
     assert!(b.press(Key::Feed), "counts again after the window");
-    // The feelings line shows the latest counted press.
     let mut c = App::new(80, 24, 9);
     c.press(Key::Feed);
     c.press(Key::Pet);
@@ -136,7 +134,6 @@ fn presses_stack_extend_and_cap() {
     assert_eq!(c.msg, Some(Key::Play.msg()));
 }
 
-/// Draw a frame so the hit mask is current; returns a squid cell and a water cell.
 fn framed(a: &mut App) -> ((u16, u16), (u16, u16)) {
     let cv = crate::art::render(a, false);
     a.set_hit(cv.owner.clone());
@@ -146,7 +143,6 @@ fn framed(a: &mut App) -> ((u16, u16), (u16, u16)) {
         .iter()
         .position(|&o| o != crate::art::NONE)
         .unwrap();
-    // the head row: middle of the widest squid span
     let row = (a.geo().top + a.geo().mh + 1) as usize;
     let xs: Vec<usize> = (0..w)
         .filter(|&x| cv.owner[row * w + x] != crate::art::NONE)
@@ -263,7 +259,6 @@ fn session_stats_count_presses_boops_ruffle_and_drag() {
     a.press(Key::Pet);
     a.press(Key::Play);
     assert_eq!((a.stats.fed, a.stats.petted), (3, 1));
-    // capped presses don't count
     for _ in 0..5 {
         a.press(Key::Feed);
     }

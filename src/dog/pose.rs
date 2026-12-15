@@ -1,3 +1,4 @@
+//! Turns the dog state into the pose the drawing code reads.
 use super::{DRAG_LEAN, DogPose, TOSS_LAND, roll_at, window};
 use crate::app::{App, BOOP, BURST, Behavior, Key, Kind, State, ease};
 use crate::art::Body;
@@ -7,7 +8,6 @@ impl App {
     pub fn dog_pose(&self) -> DogPose {
         let t = self.t;
         let mut p = DogPose {
-            // walks its bursts, and walks to the doghouse door and back out for a nap
             walking: self.burst.2 < BURST && self.home_ox() == 0.0 && self.dog.nap_k <= 0.0,
             step: t * 9.0,
             wag_ph: t * 14.0,
@@ -19,9 +19,6 @@ impl App {
         } else {
             0.0
         };
-        if self.t >= self.dog.next_wag + 0.8 {
-            // (scheduling is done in update; this keeps pose a pure function of state)
-        }
         if self.dog.warm > 0.0 {
             p.open = 0.4 + 0.15 * (t * 9.0).sin();
             p.tongue = 1.0;
@@ -65,22 +62,18 @@ impl App {
             p.open = p.bark;
             p.look_up = 0.4 * p.bark;
         }
-        // boop: head tilt
         if self.touch.boop > 0.0 {
             p.tilt += (self.touch.boop / BOOP).clamp(0.0, 1.0) * 0.8;
         }
-        // stroke: wag and lean in
         if self.touch.touch > 0.0 {
             p.wag = p.wag.max(ease(self.touch.touch));
         }
-        // shake-off after ink, and the scroll ruffle
         if let Some((left, _)) = self.splat
             && left < 1.4
         {
             p.shake = (left / 0.5).clamp(0.3, 1.0);
         }
         p.shake = p.shake.max(self.touch.ruffle_k());
-        // pet: wag hard, roll over
         if self.pet.on {
             let r = &self.pet;
             p.wag = 1.0;
@@ -92,7 +85,6 @@ impl App {
                 p.open = p.open.max(0.3);
             }
         }
-        // biscuit: watch it, catch it, or pick it off the grass
         if self.feed.on
             && let Some(f) = self.fish.last()
         {
@@ -120,7 +112,6 @@ impl App {
             }
             p.wag = p.wag.max(0.6);
         }
-        // ball: watch, run, pick up, bring back, drop, wag
         if self.play.on {
             let s = self.dart_s;
             p.crouch = tri(s, 0.1, 0.9);
@@ -154,9 +145,7 @@ impl App {
         p.walking &= !p.running;
         p.happy_on_the_move();
         p.nap = self.dog.nap_k;
-        // held up by the roll-over only while it plays (it ends sitting)
         p.up = self.pet.on && p.roll > 0.0;
-        // after moving, the dog stays on its feet while its head turns to the viewer
         p.turn = 1.0 - self.dog.sideways;
         if p.roll == 0.0 && self.dog.sideways > 0.0 && self.dog.turn_up {
             p.up = true;
@@ -164,7 +153,6 @@ impl App {
         p
     }
 
-    /// Draw data for the host dog.
     pub fn dog_host_body(&self) -> Body {
         let g = self.geo();
         let (dx, dy) = self.offset();
@@ -176,7 +164,6 @@ impl App {
             bfade: ease(self.fade),
             boop: (self.touch.boop / BOOP).clamp(0.0, 1.0),
             dpose: DogPose {
-                // face is carried in `dir` of the pose via spin sign
                 spin: pose.spin * self.dog.face,
                 ..pose
             },
@@ -188,10 +175,8 @@ impl App {
             flash: self.flash(),
             bright: self.fx.bright,
             dark: self.fx.dark,
-            // eyes stay open (the seated eye with its shine) through the whole roll-over
             closed: (self.eyes_closed() && pose.roll == 0.0) || pose.inside,
             blink: self.blinking(),
-            // a scritch leans the dog toward the hand (the roll and the nap stay upright)
             lean: if pose.roll == 0.0 && !pose.inside {
                 -DRAG_LEAN * self.lean_dir() * ease(self.touch.touch)
             } else {
@@ -211,7 +196,6 @@ impl App {
         }
     }
 
-    /// -1..1: which way a scritch leans the dog; a hand a little off center is a full lean.
     fn lean_dir(&self) -> f32 {
         (self.touch.dir * 3.0).clamp(-1.0, 1.0)
     }

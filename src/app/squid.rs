@@ -1,10 +1,10 @@
+//! The squid's own reactions: ink, darting and its face.
 use super::{Behavior, Heart, Ink, STARTLE_T, State};
 use crate::util::ease;
 use crate::{App, Key};
 use rand::Rng;
 
 impl App {
-    /// The squid's own key reactions (not routed through the `Pet` trait).
     pub(crate) fn squid_press(&mut self, k: Key) {
         let g = self.geo();
         match k {
@@ -61,7 +61,6 @@ impl App {
         }
     }
 
-    /// Ink puff for effects that are not tied to the main rng stream.
     pub(crate) fn spawn_ink_v(&mut self, x: f32, y: f32, n: usize, vx: f32, spread: f32) {
         for _ in 0..n {
             let s = self.vrng.random_range(0.6..1.0);
@@ -131,7 +130,6 @@ impl App {
     pub fn yawning(&self) -> bool {
         matches!(self.state, State::IdleBehavior(Behavior::Yawn)) && (0.2..1.6).contains(&self.st)
     }
-    /// Dart offset in cells from the play reaction.
     pub(crate) fn dart_offset(&self) -> (f32, f32) {
         if !self.play.on {
             return (0.0, 0.0);

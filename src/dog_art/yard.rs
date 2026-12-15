@@ -1,3 +1,4 @@
+//! Drawing the backyard.
 use super::layout::{fence, house, idle_room, in_door, roof_row, tree};
 use super::{
     CLOUD, FLOWER, FLOWER2, GRASS, GRASS_D, HOUSE, LEAF, LEAF2, ROOF, SUN, TRUNK, WOOD, WOOD_D,
@@ -14,8 +15,6 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
     let (ww, hh) = seat_dims(app.w, app.h, 1.0);
     let t = app.t;
     let (tx, tw, ccy, rv, ru) = tree(app.w, app.h);
-    // sun: a disc with rays, in the sky between the dog and the tree, about 0.2 of the
-    // seated height (5 rows at 120x40)
     let sr = (0.07 * hh).max(1.0);
     let head_right = w as f32 / 2.0 + idle_room(app.w, app.h) + 0.5 * ww;
     let sx = (head_right + tx as f32 - ru) / 2.0;
@@ -29,7 +28,6 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
             }
         }
     }
-    // eight rays, each two cells long
     for (ux, uy, ch) in [
         (1.0, 0.0, '-'),
         (-1.0, 0.0, '-'),
@@ -46,7 +44,6 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
             cv.put(x, y, ch, SUN);
         }
     }
-    // clouds drifting across the sky, about twice as wide as before
     let cl = (0.55 * ww).round().clamp(10.0, 32.0) as i32;
     for (i, row) in [(0, 2), (1, 5)] {
         let span = w as f32 + cl as f32 * 2.0;
@@ -63,7 +60,6 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
         cv.text(cx, row - 1, &top, CLOUD);
         cv.text(cx, row + 1, &bot, CLOUD);
     }
-    // back fence on the horizon, behind everything in the yard
     let horizon = feet;
     let (ftop, fbot) = fence(app.w, app.h);
     let fh = fbot - ftop + 1;
@@ -79,7 +75,6 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
             }
         }
     }
-    // grass: a horizon line, then tufts down to just above the message row
     for x in 0..w {
         cv.put(x, horizon, '\u{2591}', GRASS_D);
     }
@@ -97,7 +92,6 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
             cv.put(x, y, ch, c);
         }
     }
-    // shadow under the seated dog: darker, denser tufts one row high at the paw row
     {
         let cx = w / 2 + app.dog_dx() as i32;
         let half = (0.5 * ww) as i32;
@@ -111,7 +105,6 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
             );
         }
     }
-    // tree on the right
     for y in (ccy as i32).max(0)..(feet - 1) {
         for x in 0..tw {
             cv.put(tx - tw / 2 + x, y, '\u{2588}', TRUNK);
@@ -136,7 +129,6 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
             cv.put(x, y, ch, c);
         }
     }
-    // a flowering bush at the foot of the tree, on the dog's side
     let br = (0.3 * hh).max(2.0);
     let bu = (br * 2.4)
         .min((tx - tw / 2) as f32 - (w as f32 / 2.0 + 0.6 * ww))
@@ -161,12 +153,10 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
             cv.put(x, y, ch, c);
         }
     }
-    // doghouse on the left
     let (x0, hw, wall, roof) = house(app.w, app.h);
     let base = feet - 1;
     for y in (base - wall + 1)..=base {
         for x in x0..(x0 + hw) {
-            // board seams, kept off the door's rounded corners
             let plank = (x - x0) % 4 == 3
                 && !in_door(app.w, app.h, x - 1, y)
                 && !in_door(app.w, app.h, x + 1, y);
@@ -200,5 +190,3 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
         }
     }
 }
-
-// ------------------------------------------------------------ the dog

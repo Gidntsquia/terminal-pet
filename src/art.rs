@@ -1,4 +1,4 @@
-//! Procedural drawing of the squid and its world onto a `Canvas`.
+//! The canvas, the palettes and the squid; `frame` adds the footer and the info card.
 use crate::app::App;
 
 pub type Rgb = (u8, u8, u8);
@@ -7,7 +7,6 @@ pub const ARM: Rgb = (0xD4, 0x52, 0x1E);
 pub const PEACH: Rgb = (0xE8, 0xA0, 0x80);
 pub const FLUSH: Rgb = (0xFF, 0x5A, 0x2A);
 
-/// A full body palette. `rings` > 0 means blue rings are drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     pub mantle: Rgb,
@@ -33,7 +32,6 @@ const fn body(mantle: Rgb, arm: Rgb, peach: Rgb, flush: Rgb) -> Palette {
     }
 }
 
-/// Cycle order for the `c` key (random is not a preset).
 pub const PRESETS: [(&str, Palette); 8] = [
     ("red", body(MANTLE, ARM, PEACH, FLUSH)),
     (
@@ -118,7 +116,6 @@ pub fn lerp_pal(a: &Palette, b: &Palette, t: f32) -> Palette {
     }
 }
 
-/// 256-color cube index for an RGB value.
 pub fn to_indexed((r, g, b): Rgb) -> u8 {
     let q = |v: u8| (v as f32 / 255.0 * 5.0).round() as u8;
     16 + 36 * q(r) + 6 * q(g) + q(b)
@@ -139,7 +136,6 @@ const DIM: Rgb = (0x80, 0x80, 0x80);
 pub struct Cell {
     pub ch: char,
     pub fg: Option<Rgb>,
-    /// What shows behind a part-filled glyph; `None` is the terminal's own background.
     pub bg: Option<Rgb>,
 }
 
@@ -148,7 +144,6 @@ pub struct Canvas {
     pub h: usize,
     pub cells: Vec<Cell>,
     pub ascii: bool,
-    /// Which body (index into `App::bodies`) drew each cell; `NONE` for none.
     pub owner: Vec<u8>,
 }
 
@@ -218,7 +213,6 @@ pub fn lerp(a: Rgb, b: Rgb, t: f32) -> Rgb {
     (f(a.0, b.0), f(a.1, b.1), f(a.2, b.2))
 }
 
-/// Squid layout for a terminal size. Pure function of (w, h).
 #[derive(Clone, Copy, Debug)]
 pub struct Geo {
     pub cx: i32,
@@ -234,11 +228,6 @@ pub fn geo(w: u16, h: u16) -> Geo {
     geo_s(w, h, 1.0)
 }
 
-/// The squid's eyes sit on the head edge, sized from head height. In a tall, narrow pane the
-/// head is narrow but tall, so those eyes become huge for the head (over a third of its width,
-/// up to touching each other). Only then shrink them, keeping their shape and their place on
-/// the head edge, to the size they have at normal pane sizes relative to the head.
-/// Returns (rx, ry) unchanged at every size where the eyes already fit.
 pub fn narrow_eye_clamp(hwh: f32, rx: i32, ry: i32) -> (i32, i32) {
     let head_w = 2.0 * hwh + 1.0;
     let max_w = EYE_HEAD_MAX * head_w;
@@ -250,11 +239,8 @@ pub fn narrow_eye_clamp(hwh: f32, rx: i32, ry: i32) -> (i32, i32) {
     (rx2, ry2.clamp(1, ry))
 }
 
-/// Largest eye width / head width at which the old eye size is kept (normal panes are
-/// 0.19-0.32; 40x40 is 0.38 but already at the smallest round eye).
 const EYE_HEAD_MAX: f32 = 0.36;
 
-/// Layout at a size factor (1.0 = solo size; smaller when guests share the window).
 pub fn geo_s(w: u16, h: u16, scale: f32) -> Geo {
     let total = ((h as f32 * 0.8 * scale).round() as i32).max(8);
     let mh = (total as f32 * 0.42).round() as i32;
@@ -272,7 +258,6 @@ pub fn geo_s(w: u16, h: u16, scale: f32) -> Geo {
     }
 }
 
-/// Everything needed to draw one squid (the host's or a guest's).
 #[derive(Clone, Debug)]
 pub struct Body {
     pub pal: Palette,
@@ -293,14 +278,11 @@ pub struct Body {
     pub lean: f32,
     pub food_x: f32,
     pub t: f32,
-    /// Mouse touch: curl strength, pointer cell, ruffle strength, ruffle cell.
     pub touch: f32,
     pub touch_at: (f32, f32),
     pub ruffle: f32,
     pub ruffle_at: (f32, f32),
-    /// Floating label (e.g. "guest") and its top-row x.
     pub tag: Option<&'static str>,
-    // ---- cat only ----
     pub kind: crate::app::Kind,
     pub breed: usize,
     pub breed_from: usize,
@@ -309,17 +291,11 @@ pub struct Body {
     pub pose: crate::cat::CatPose,
     pub head_dy: f32,
     pub dir: f32,
-    /// Cat tail side, -1..1.
     pub tail: f32,
-    /// Startled: show `!` above the head.
     pub bang: bool,
-    /// Ink splat on the fur: (seconds left, x offset).
     pub splat: Option<(f32, f32)>,
-    /// 0..1 mud flecks on the coat (after a capybara's splash or roll).
     pub mud: f32,
-    // ---- dog only ----
     pub dpose: crate::dog::DogPose,
-    // ---- capybara only ----
     pub cpose: crate::capybara::CapyPose,
 }
 
@@ -427,7 +403,6 @@ pub fn render(app: &App, ascii: bool) -> Canvas {
     cv
 }
 
-/// The bottom key hint line of the scene (without the info-card additions).
 fn hints(app: &App) -> &'static str {
     match (app.pet(), app.social) {
         (None, true) => "[f] feed   [p] pet   [space] play   [v] visit   [c] color   [q] quit",
@@ -436,9 +411,7 @@ fn hints(app: &App) -> &'static str {
     }
 }
 
-/// A full frame: the scene from `render`, then the footer with `[i] info` and the age, and
-/// the info card when it is open. Kept apart from `render` so the squid scene stays
-/// byte-identical (golden test).
+/// Kept apart from `render` so the footer never enters the squid's golden frame hash.
 pub fn frame(app: &App, ascii: bool) -> Canvas {
     let mut cv = render(app, ascii);
     if app.w < 40 || app.h < 12 {
@@ -451,8 +424,6 @@ pub fn frame(app: &App, ascii: bool) -> Canvas {
     cv
 }
 
-/// Footer pieces that fit in `room` columns: drops the piece left of `[i] info` (breed,
-/// visit, play...) until they fit, joined with 3 spaces, or 2 when that is what fits.
 pub fn footer_line(app: &App, room: usize) -> String {
     let mut parts: Vec<String> = hints(app).split("   ").map(str::to_string).collect();
     let q = parts.len() - 1;
@@ -465,7 +436,7 @@ pub fn footer_line(app: &App, room: usize) -> String {
                 return s;
             }
         }
-        let i = parts.len() - 2; // `[i] info`
+        let i = parts.len() - 2;
         if i == 0 {
             return parts.join(" ").chars().take(room).collect();
         }
@@ -491,11 +462,9 @@ fn draw_footer(cv: &mut Canvas, app: &App) {
     cv.text(x0, y, &line, DIM);
 }
 
-/// Rows and columns of the info card.
 pub const CARD_H: i32 = 9;
 pub const CARD_W: i32 = 30;
 
-/// The `i` info card, centered over the scene: kind and breed, then the session stats.
 fn draw_card(cv: &mut Canvas, app: &App) {
     let (w, h) = (cv.w as i32, cv.h as i32);
     let x0 = (w - CARD_W) / 2;
@@ -666,7 +635,6 @@ fn draw_fx(cv: &mut Canvas, app: &App) {
     }
 }
 
-/// Draw the squid on a scratch canvas, then shear it (diagonal lean) onto `cv`.
 fn draw_squid(cv: &mut Canvas, body: &Body, app: &App, id: u8) {
     let mut sq = Canvas::new(app.w, app.h, cv.ascii);
     draw_squid_upright(&mut sq, body, app.mono);
@@ -700,7 +668,6 @@ fn draw_squid_upright(cv: &mut Canvas, body: &Body, mono: bool) {
     let mantle = lerp(pal.mantle, pal.flush, blush);
     let arm = lerp(pal.arm, pal.flush, blush * 0.6);
     let t = body.t;
-    // mantle wobble: rows near the ruffle pointer shift sideways
     let wob_amp = (g.maxw * 0.12).max(1.0);
     let wob = |y: i32| -> f32 {
         if body.ruffle <= 0.0 {
@@ -710,7 +677,6 @@ fn draw_squid_upright(cv: &mut Canvas, body: &Body, mono: bool) {
         body.ruffle * prox * wob_amp * (t * 14.0 + y as f32 * 0.9).sin()
     };
 
-    // mantle + fins
     let mh = g.mh as f32;
     for r in 0..g.mh {
         let tt = (r as f32 + 0.5) / mh;
@@ -720,7 +686,6 @@ fn draw_squid_upright(cv: &mut Canvas, body: &Body, mono: bool) {
         let wi = off.round() as i32;
         let n = hw.round() as i32;
         for x in (-n - 2)..=(n + 2) {
-            // sub-cell shift: edge cells fade in and out instead of jumping
             let d = x as f32 - off;
             let edge = hw - d.abs();
             if edge <= -0.5 {
@@ -755,7 +720,6 @@ fn draw_squid_upright(cv: &mut Canvas, body: &Body, mono: bool) {
         }
     }
 
-    // head
     let y0 = top + g.mh + g.hh;
     let hwh = g.hwh * (1.0 + 0.5 * (puff - 1.0));
     for r in 0..g.hh {
@@ -786,8 +750,6 @@ fn draw_squid_upright(cv: &mut Canvas, body: &Body, mono: bool) {
         }
     }
 
-    // eyes
-    // slit eyes on the head edge: round ring, dark centre, shine; scaled by head height
     let ry = (((g.hh - 1) as f32 / 3.0).round() as i32).max(1);
     let rx = if g.hh <= 4 { 2 } else { g.hh - 1 };
     let (rx, ry) = narrow_eye_clamp(hwh, rx, ry);
@@ -823,7 +785,6 @@ fn draw_squid_upright(cv: &mut Canvas, body: &Body, mono: bool) {
             if ry == 1 {
                 cv.put(ex - rx / 2 + look, ey - ry / 2, '\u{25cf}', WHITE);
             } else {
-                // pill-shaped shine, kept inside the oval
                 let sx = ex - rx / 2 + look - (rx / 4).min(1) + 1;
                 for y in 0..(ry / 2).max(1) {
                     for x in 0..(rx / 2) {
@@ -837,10 +798,8 @@ fn draw_squid_upright(cv: &mut Canvas, body: &Body, mono: bool) {
         cv.put(cx, y0 - 1, 'O', EYE);
     }
 
-    // arms + 2 long tentacles
     let curl = body.curl;
     let fx = body.food_x;
-    // pointer columns in the unsheared drawing (the lean shear is applied afterwards)
     let unshear = |at: (f32, f32)| at.0 - ((at.1 - cv.h as f32 * 0.4) * body.lean).round();
     let pxu = unshear(body.touch_at);
     let rxu = unshear(body.ruffle_at);

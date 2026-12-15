@@ -1,6 +1,4 @@
-//! Procedural drawing of the cat and its cozy room. All shapes are ellipses and
-//! curves in cell space (a cell is half as wide as it is tall, so a round shape
-//! has `a ≈ 2b`), painted back to front onto a scratch canvas.
+//! Drawing the cat and its room.
 use crate::app::App;
 use crate::art::{Body, Canvas, Geo, Rgb, lerp};
 use crate::cat::{BREEDS, Breed, Pat};
@@ -11,7 +9,6 @@ const WHITE: Rgb = (0xFF, 0xFF, 0xFF);
 const WHISKER: Rgb = (0xE8, 0xE8, 0xF2);
 const FLUSH: Rgb = (0xFF, 0x6E, 0x8C);
 
-/// Cat layout for a terminal size. `mh` is the head, `hh` the chest, `al` the rest.
 pub fn geo_cat(w: u16, h: u16, scale: f32) -> Geo {
     let total = ((h as f32 * 0.68 * scale).round() as i32).max(8);
     let mh = (total as f32 * 0.35).round() as i32;
@@ -44,7 +41,6 @@ enum Reg {
     Tail(f32),
 }
 
-/// Coat colors (blended while fading between breeds) plus the pattern/shape breed.
 struct Look {
     sb: &'static Breed,
     base: Rgb,
@@ -64,7 +60,6 @@ fn look_of(body: &Body) -> Look {
     } else {
         from
     };
-    // cats do not glow: `body.bright` (the squid light pulse) is ignored
     let tone = |c: Rgb| lerp(c, (0x30, 0x30, 0x38), 0.8 * body.dark);
     let mix = |a: Rgb, b: Rgb| tone(lerp(a, b, k));
     Look {
@@ -99,7 +94,6 @@ impl P<'_> {
         self.ruffle * prox
     }
 
-    /// Fur glyph and color for a cell of a body part.
     fn fur(&self, reg: Reg, x: i32, y: i32) -> (char, Rgb) {
         let l = &self.l;
         let (ux, uy) = (x as f32 - self.cx, y as f32 - self.y0);
@@ -315,7 +309,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
     let py = |f: f32| y0 + f * t;
     let px = |f: f32| cx + f * m;
 
-    // ---- tail (behind the body) ----
     {
         let sx = body.tail;
         let sway = (body.t * 1.6).sin() * 0.05
@@ -349,7 +342,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
         }
     }
 
-    // ---- body ----
     let crouch = pose.crouch;
     let stretch = pose.stretch;
     let hdy_rows =
@@ -372,7 +364,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
         Reg::Chest,
     );
 
-    // ---- front paws ----
     let spread = 0.26 + 0.38 * stretch + 0.1 * pose.pounce;
     let lift = |side: f32| {
         if pose.walking || pose.running {
@@ -385,11 +376,9 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
     let (pa, pb) = (0.17 * m * (1.0 + 0.2 * stretch), 0.075 * t);
     let left = (px(-spread), py(0.90) - lift(1.0) - pounce_up);
     p.ell(left.0, left.1, pa, pb, Reg::Paw);
-    // right paw: rests, bats a treat, or washes the face
     let rest = (px(spread), py(0.90) - lift(-1.0) - pounce_up);
     let face = (px(0.30), py(0.29) + 0.025 * t * pose.groom_ph.sin());
     let swat = (px(0.62), py(0.60) + 0.03 * t * (body.t * 30.0).sin());
-    // a muddy paw held out to the side, shaken hard
     let shake = (
         px(0.84) + 0.05 * m * (body.t * 36.0).sin(),
         py(0.50) + 0.02 * t * (body.t * 36.0).cos(),
@@ -422,7 +411,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
         }
     }
 
-    // ---- head ----
     let hshift = pose.gaze.0.round()
         * (pose.walking as i32 as f32 * 0.0 + 1.0)
         * if pose.gaze.1 > 0.5 { 0.0 } else { 1.0 };
@@ -436,7 +424,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
         (0.82 * m, 0.19 * t)
     };
     let ha = ha * (1.0 + 0.3 * (body.puff - 1.0)).max(1.0);
-    // ears first (behind the head)
     let ear_h = 0.15 * t * sb.ear;
     let ear_w = 0.19 * m * sb.ear.sqrt();
     for side in [-1.0f32, 1.0] {
@@ -478,11 +465,9 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
             }
         }
     }
-    // muzzle
     let nose_y = hcy + (if sb.flat { 0.05 } else { 0.06 }) * t;
     p.ell(hcx, nose_y + 0.4, 0.2 * m, 0.045 * t + 0.3, Reg::Muzzle);
 
-    // forehead M for tabbies
     if sb.pat == Pat::Tabby {
         let my = (hcy - hb * 0.62).round() as i32;
         let mc = shade(p.l.dark, 0.0, TINT);
@@ -493,7 +478,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
         }
     }
 
-    // ---- face ----
     let ea = (0.13 * m * if sb.flat { 1.2 } else { 1.0 }).max(1.5);
     let eb = (0.026 * t * if sb.flat { 1.15 } else { 1.0 }).max(0.9);
     let ey = hcy - 0.02 * t + if sb.flat { 0.025 * t } else { 0.0 };
@@ -535,7 +519,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
                     p.cv.put(exi + x, eyi, '-', lid);
                 }
             }
-            // slit pupil follows the gaze
             let gx = (pose.gaze.0 * (ea * 0.45)).round() as i32;
             let pw = if ea > 3.8 { 1 } else { 0 };
             for y in -rows..=rows {
@@ -550,7 +533,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
             }
         }
     }
-    // nose + mouth
     let (nx, ny) = (hcx.round() as i32, nose_y.round() as i32);
     if squint {
         p.cv.put(nx - 1, ny, '>', p.l.dark);
@@ -567,7 +549,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
     };
     let chew = pose.eat > 0.2 && ((body.t * 8.0) as i32) % 2 == 0;
     p.cv.put(nx, ny + 1, if chew { 'o' } else { 'w' }, mouth_c);
-    // blush
     if body.blush > 0.0 {
         for s in [-1.0f32, 1.0] {
             p.cv.put(
@@ -578,7 +559,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
             );
         }
     }
-    // whiskers
     let wy = ny;
     let from = 0.72 * ha;
     let to = ha + 0.14 * m;
@@ -597,11 +577,9 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
             }
         }
     }
-    // the washing / batting paw goes on top of the face
     if raised_late {
         p.ell(rp.0, rp.1, pa, pb, Reg::Paw);
         if pose.yuck > 0.3 {
-            // mud drops flicked off the paw
             let mud = (0x6A, 0x48, 0x2C);
             p.cv.put(
                 rp.0.round() as i32,
@@ -634,7 +612,6 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
     let _ = touch;
 }
 
-/// Copy a cat drawn on a scratch canvas into the scene, shearing it about the feet.
 pub fn draw_cat_into(cv: &mut Canvas, body: &Body, mono: bool, id: u8, w: u16, h: u16) {
     let mut sc = Canvas::new(w, h, cv.ascii);
     draw_cat(&mut sc, body, mono);
@@ -655,8 +632,6 @@ pub fn draw_cat_into(cv: &mut Canvas, body: &Body, mono: bool, id: u8, w: u16, h
     }
 }
 
-// ---------------------------------------------------------------- the room
-
 const WOOD: Rgb = (0x8C, 0x64, 0x3C);
 const BEAM: Rgb = (0xB0, 0x98, 0x3C);
 const LEAF: Rgb = (0x2E, 0x8B, 0x3E);
@@ -669,7 +644,6 @@ fn win_geo(w: i32, h: i32) -> (i32, i32, i32) {
     (3, ww, wh)
 }
 
-/// Sunbeam span (columns) at a row.
 pub fn beam_at(w: i32, h: i32, y: f32) -> (f32, f32) {
     let (x0, ww, wh) = win_geo(w, h);
     let k = (y - (wh + 2) as f32).max(0.0) * 0.5;
@@ -682,7 +656,6 @@ pub fn draw_room(cv: &mut Canvas, app: &App) {
     let feet = g.top + g.mh + g.hh + g.al;
     let floor_y = (feet - 4).max(4);
     let t = app.t;
-    // sunbeam
     let (x0, ww, wh) = win_geo(w, h);
     for y in (wh + 2)..(feet.min(h - 3)) {
         let (lo, hi) = beam_at(w, h, y as f32);
@@ -692,7 +665,6 @@ pub fn draw_room(cv: &mut Canvas, app: &App) {
             }
         }
     }
-    // window
     let wc = (0x70, 0x90, 0xB8);
     for x in x0..x0 + ww {
         cv.put(x, 0, '=', WOOD);
@@ -719,7 +691,6 @@ pub fn draw_room(cv: &mut Canvas, app: &App) {
     for x in x0 - 1..=x0 + ww {
         cv.put(x, wh + 2, '_', WOOD);
     }
-    // floor
     for x in 0..w {
         cv.put(x, floor_y, '_', (0x5A, 0x40, 0x2C));
     }
@@ -730,7 +701,6 @@ pub fn draw_room(cv: &mut Canvas, app: &App) {
             }
         }
     }
-    // rug
     let m = g.maxw;
     let ra = (w as f32 * 0.42).min(2.4 * m);
     let rc = (w / 2) as f32;
@@ -750,7 +720,6 @@ pub fn draw_room(cv: &mut Canvas, app: &App) {
             }
         }
     }
-    // plant, left
     let pot_top = feet - 3;
     for r in 0..4 {
         let inset = (r > 1) as i32;
@@ -786,7 +755,6 @@ pub fn draw_room(cv: &mut Canvas, app: &App) {
             }
         }
     }
-    // curtain, right
     let cw = ((w as f32 * 0.07) as i32).max(5);
     for x in (w - cw)..w {
         let col = x - (w - cw);

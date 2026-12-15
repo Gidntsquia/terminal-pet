@@ -1,3 +1,4 @@
+//! The side-view rig the dog is built on, its coat and its tail.
 use super::{TINT, geo_dog, ground};
 use crate::art::{Body, Canvas, Rgb};
 use crate::dog::{BREEDS, Breed, Pat, Tail};
@@ -31,7 +32,6 @@ impl<'a> Rig<'a> {
         let br: &'a Breed = &BREEDS[body.breed.min(BREEDS.len() - 1)];
         let p = &body.dpose;
         let m = g.maxw * br.size * 1.6;
-        // mid-roll the dog is on its side: body flattened, legs foreshortened
         let tum = 1.0;
         let ll = (0.15 * m * br.leg * (0.35 + 0.65 * tum)).max(1.0);
         let rv = 0.13 * m * (0.6 + 0.4 * tum);
@@ -74,14 +74,12 @@ impl<'a> Rig<'a> {
         }
     }
 
-    /// Local to screen.
     pub(crate) fn xy(&self, u: f32, v: f32) -> (i32, i32) {
         let y = (self.oy - v).round() as i32;
         let x = (self.ox + self.f * self.sq * u).round() as i32 + self.shear(y);
         (x, y)
     }
 
-    /// Mirror v when rolled over so the legs point up.
     pub(crate) fn fv(&self, v: f32) -> f32 {
         if self.flip {
             2.0 * self.vb - v - self.ll
@@ -148,10 +146,8 @@ impl<'a> Rig<'a> {
     }
 }
 
-/// Fur at a body point: glyph and color for this breed's markings.
 pub(crate) fn coat(r: &Rig, u: f32, v: f32, x: i32, y: i32) -> (char, Rgb) {
     let (ch, c) = coat_flat(r, u, v, x, y);
-    // same fur speckle as the cat: every seventh cell a darker, lighter-weight glyph
     if ch == '\u{2588}' && (x + 3 * y).rem_euclid(7) == 0 && r.br.pat != Pat::Poodle {
         ('\u{2593}', shade(c, -0.6, TINT))
     } else {
@@ -226,11 +222,9 @@ fn coat_flat(r: &Rig, u: f32, v: f32, x: i32, y: i32) -> (char, Rgb) {
 
 pub(crate) fn draw_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose) {
     let b = r.br;
-    // tail lengths scaled to the body; the root sits just inside the rump
     let m = 0.8 * r.ru / 0.42;
     let (bu, bv) = (-0.42 * m, r.vb + r.rv * 0.5);
     let wag = (p.wag_ph).sin() * p.wag.clamp(0.0, 1.0) * 0.55;
-    // happy on the move: the tail rides high
     let up = if p.walking || p.running { 0.45 } else { 0.0 };
     let col = b.coat;
     let stampc = |cv: &mut Canvas, u: f32, v: f32, ch: char, c: Rgb| {
@@ -261,7 +255,6 @@ pub(crate) fn draw_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose) {
             );
         }
         Tail::Curl => {
-            // an arc curling forward over the back
             for k in 0..=10 {
                 let a = 2.9 - k as f32 * 0.38 + wag * 0.4;
                 let (u, v) = (
@@ -299,5 +292,3 @@ pub(crate) fn draw_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose) {
         }
     }
 }
-
-// ------------------------------------------------------------ seated, facing the viewer

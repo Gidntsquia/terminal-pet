@@ -1,7 +1,4 @@
-//! Capybara and riverbank drawing (step 4 of the wiki's Adding-a-pet.md: `src/<pet>_art.rs`).
-//! The capybara is one side-view animal built from parts by `scripts/capy_parts.py` (the
-//! seated `SEATED` grid and every other frame in `capybara_frames.rs`), drawn with sextants
-//! at 2 x 3 pixels per cell.
+//! Drawing the capybara from the templates `scripts/capy_parts` generates.
 use self::body::draw_sprite;
 use self::props::draw_bird;
 use self::scene::{WADE_DIP, WADE_NECK};
@@ -38,7 +35,6 @@ const GRASS: Rgb = (0x4E, 0xA0, 0x48);
 const GRASS_D: Rgb = (0x2E, 0x70, 0x34);
 const REED: Rgb = (0x5A, 0x94, 0x3C);
 const WATER: Rgb = (0x5C, 0xA4, 0xC4);
-/// A submerged body: a deeper blue than the water, with a little of its own colour.
 const SUNK: Rgb = (0x4D, 0x92, 0xB5);
 const UNDER: f32 = 0.08;
 const RIPPLE: Rgb = (0xC8, 0xF0, 0xF8);
@@ -51,7 +47,6 @@ const YUZU: Rgb = (0xF2, 0xC0, 0x30);
 const YUZU_O: Rgb = (0xF4, 0x9A, 0x30);
 const GLINT: Rgb = (0xC8, 0xEC, 0xF4);
 const DRIP: Rgb = (0x9C, 0xD8, 0xF0);
-/// Seconds the capybara drips after climbing out of the pool.
 pub const DRIP_SECS: f32 = 2.4;
 const RIND: Rgb = (0x48, 0xA8, 0x48);
 const MELON: Rgb = (0xF0, 0x50, 0x58);
@@ -65,19 +60,14 @@ const ZZZ: Rgb = (0xB0, 0xC0, 0xF0);
 const BIRD: Rgb = (0x58, 0x88, 0xD8);
 const BEAK: Rgb = (0xF0, 0xA0, 0x30);
 
-/// `unicode` normally, `ascii` under `--ascii` (for glyphs `asciify` would turn into `?`).
 fn g(cv: &Canvas, unicode: char, ascii: char) -> char {
     if cv.ascii { ascii } else { unicode }
 }
 
-// ------------------------------------------------------------ layout
-
-/// Paint the capybara's body on `sc` (a scratch canvas the size of the pane).
 pub fn draw_capy(sc: &mut Canvas, body: &Body, w: u16, h: u16) {
     draw_capy_dropped(sc, body, w, h, &[]);
 }
 
-/// `draw_capy` with each screen column taken down by `drop` rows (see `Sprite::drop`).
 fn draw_capy_dropped(sc: &mut Canvas, body: &Body, w: u16, h: u16, drop: &[f32]) {
     let v = variant(body.breed);
     let from = variant(body.breed_from);
@@ -89,7 +79,6 @@ fn draw_capy_dropped(sc: &mut Canvas, body: &Body, w: u16, h: u16, drop: &[f32])
     ruffle_puffs(sc, body, coat);
 }
 
-/// Fur puffs where the scroll wheel ruffles it.
 fn ruffle_puffs(sc: &mut Canvas, body: &Body, coat: Rgb) {
     if body.ruffle > 0.05 {
         let (rx, ry) = body.ruffle_at;
@@ -125,28 +114,19 @@ fn ruffle_puffs(sc: &mut Canvas, body: &Body, coat: Rgb) {
     }
 }
 
-/// Paint the capybara onto `cv` with owner `id`: through a scratch canvas, leaning toward a
-/// scratching hand (sheared about the feet row) and, while it soaks, sunk into the water up
-/// to its back.
 pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool: Option<Pool>) {
     let mut sc = Canvas::new(w, h, cv.ascii);
     draw_capy(&mut sc, body, w, h);
     let sp = Sprite::new(body, w, h);
     let p = &body.cpose;
     let feet = sp.gy as f32;
-    // the water line: everything below it is under water. In its own pool the
-    // capybara also drops into the water so only the back and head stay above it.
-    // only while its head is over the water: on the bank it walks in or out whole
     let sink = p.sink;
-    // the soaking rig sits on the water line (`Sprite::new` lifts it there); below it is
-    // the water
     let clip = if sink > 0.0 {
         pool.map(|pl| soak_line(&pl))
     } else {
         None
     };
     let in_pool = sink > 0.3;
-    // the nostril and the eye are notches in their fur cells: left as they are
     let mut marks = if sp.rig.is_some() {
         [
             sp.head_xy(nostril_at(&sp).0, nostril_at(&sp).1),
@@ -155,13 +135,6 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     } else {
         [(-1, -1); 2]
     };
-    // wading: it walks into the pool, going down level as it goes (`WADE_DIP`: the legs and
-    // belly under the water line, so it never stands on top of the water), then settles
-    // down where it stands, each column of it onto the swimming back line (`WADE_SETTLE`),
-    // so the back comes down from the hump over the hips to the swimming one's low line
-    // curving from the crown into the water, never higher than the head on the way (the
-    // round-4 judges) and landing on the swimming frame. The head stops with its nostril
-    // `SOAK_NOSE` above the water and the neck stretches down after the body.
     if let Some(pl) = pool
         && sink > 0.0
         && sink < 1.0
@@ -171,15 +144,10 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     {
         let k = ((sink - WADE_IN) / (1.0 - WADE_IN)).clamp(0.0, 1.0);
         let line = soak_line(&pl) as f32;
-        // the back of the head, the end of the neck (head pixels past the skull) and
-        // the rump's end
         let mid = HEAD_PIVOT.1;
         let xa = sp.head_xyf(HEAD_LEN, mid).0;
         let xb = sp.head_xyf(HEAD_LEN + WADE_NECK, mid).0;
         let neck = |x: f32| ((x - xa) / (xb - xa)).clamp(0.0, 1.0);
-        // all the way down, the column's top on the swimming back line: the standing
-        // top's height over the swimming one's (template column `u` from the snout),
-        // from the feet row to the water line
         let n = WADE_SETTLE.len();
         let u_at = |x: f32| (sp.x0 - x) * sp.f as f32 / sp.s;
         let full = |x: f32| {
@@ -190,12 +158,6 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
             (line - (sp.gy as f32 + 1.0) + d * sp.rpp()).max(0.0)
         };
         let deep = full(xb);
-        // walking in it goes down level as it goes (the legs on the bank go down its
-        // slope out of sight), then each column settles onto the swimming line, easing
-        // in, the hindquarters ahead of the chest (so the settling body never lies out
-        // past the pool's end over the bank); round 18 (the round-17 judges, all three:
-        // half way in, a short tall head standing well out of the water): faster, so the
-        // head is nearly down to the swimming one's height half way through the settle
         let walk_in = WADE_DIP * deep * (sink / WADE_IN).min(1.0);
         let u_neck = (HEAD_LEN + WADE_NECK) as f32;
         let ease = |x: f32| {
@@ -203,11 +165,8 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
             1.0 - (1.0 - k).powf(3.5 + 2.5 * rear)
         };
         let sunk = |x: f32| walk_in.max(ease(x) * full(x));
-        // the head goes no lower than its nostril `SOAK_NOSE` above the water (the
-        // water at the mouth line, as the swimming one's)
         let nose = sp.head_xyf(nostril_at(&sp).0, nostril_at(&sp).1).1;
         let lid = (line - (SOAK_NOSE * sp.rpp()).max(1.0) - nose.floor()).max(0.0);
-        // whole rows for the head, so its face marks land in the cells its fur went to
         let head = sunk(xa).min(lid).round();
         let drop: Vec<f32> = (0..sc.w)
             .map(|x| {
@@ -217,7 +176,6 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
             .collect();
         sc = Canvas::new(w, h, cv.ascii);
         draw_capy_dropped(&mut sc, body, w, h, &drop);
-        // the face marks go down with the head
         let dy = head as i32;
         for m in marks.iter_mut() {
             if m.0 >= 0 {
@@ -237,11 +195,7 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                 continue;
             }
             let i = y * cv.w + nx as usize;
-            // sitting in the pool: the bank and the near rim hide what is past the water
-            // sunk into it: what hangs past the pool's ends is hidden by the bank
             let over = pool.is_some_and(|pl| nx <= pl.x1 + 1);
-            // wading: the legs of the half still on the bank go down the bank's slope out
-            // of sight, never below the feet row onto the grass in front
             if pool.is_some() && sink > 0.0 && !over && y as i32 > feet_row(w, h) {
                 continue;
             }
@@ -253,8 +207,6 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
             {
                 continue;
             }
-            // in the pool (walked in, settling or soaking): what is under the water line
-            // past the pool's end (a hind foot) is under the bank
             if sink >= WADE_IN && !over && clip.is_some_and(|cl| y as i32 >= cl) {
                 continue;
             }
@@ -262,12 +214,9 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                 && over
                 && y as i32 >= cl
             {
-                // under water: the pool shows through; past its rim the bank hides it
                 if pool.is_some_and(|pl| !pl.contains(nx, y as i32)) {
                     continue;
                 }
-                // what is under the surface shows through it, dim and blue, so the line
-                // where the fur comes out of the water reads as the water line
                 cv.cells[i] = if cv.ascii {
                     Cell {
                         ch: ' ',
@@ -290,8 +239,6 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                 && !marks.contains(&(nx, y as i32))
                 && c.bg != Some(EYE)
             {
-                // over the water the part-filled edges have the pool behind them; the eye
-                // and nostril keep the dark
                 c.bg = Some(WATER);
             }
             cv.cells[i] = c;
@@ -299,7 +246,6 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
         }
     }
     if p.asleep {
-        // drifting up and out past the snout, clear of the body, kept on screen
         let (hx, hy) = sp.head_xy(0, 9);
         for i in 0..3 {
             let k = (body.t / 1.5 + i as f32 * 0.33) % 1.0;
@@ -312,7 +258,6 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
         }
     }
     if let Some(st) = p.bird {
-        // it lands on the top of the rump
         let (bx, by) = sp.xy(sp.rump_u(), RUMP_AT.1);
         let top = (0..cv.h as i32)
             .find(|&y| {
@@ -321,7 +266,6 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
             .unwrap_or(by);
         draw_bird(cv, body, (bx, top), st);
     }
-    // fresh out of the water: a few drops fall off the chin and belly
     if p.drip > 0.0 && p.sink == 0.0 {
         let xs = [
             sp.head_xy(6, JAW).0,
@@ -334,7 +278,6 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
                 continue;
             }
             let col = |y: usize| y * cv.w + x as usize;
-            // the lowest cell of the capybara in this column
             let Some(bot) = (0..cv.h).rev().find(|&y| cv.owner[col(y)] == id) else {
                 continue;
             };
@@ -346,10 +289,8 @@ pub fn draw_capy_into(cv: &mut Canvas, body: &Body, id: u8, w: u16, h: u16, pool
     }
 }
 
-/// Walk frames in one stride.
 pub const WALK_FRAMES: i32 = WALK_N;
 
-/// The roll-over's silhouettes, frame by frame (for tests).
 pub fn roll_sils() -> Vec<(Sil, Sil, f32)> {
     ROLL_POSES
         .iter()
@@ -364,7 +305,6 @@ pub fn roll_sils() -> Vec<(Sil, Sil, f32)> {
         .collect()
 }
 
-/// Tests: keeps the shared idle timer from starting an idle during a check.
 #[cfg(test)]
 pub fn hush(a: &mut crate::app::App) {
     a.next_idle = 1e9;

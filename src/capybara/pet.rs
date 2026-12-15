@@ -1,3 +1,4 @@
+//! The capybara's `Pet` impl.
 use super::{CHEW_FROM, CHEW_T, CapyPose, MUD_T, VARIANTS};
 use crate::app::{App, BOOP, Behavior, Heart, Key, Kind, State, ease};
 use crate::art::{Body, Canvas, Geo};
@@ -64,7 +65,6 @@ impl Pet for CapyPet {
         let g = app.geo();
         match k {
             Key::Feed => {
-                // a slice arcs in from the side the capybara faces
                 let x = app.capy.x;
                 let side = app.capy.face;
                 let sx = (x + side * app.w as f32 * 0.4).clamp(2.0, app.w as f32 - 3.0);
@@ -108,12 +108,10 @@ impl Pet for CapyPet {
         Throw::Splash
     }
     fn on_mouse(&self, app: &mut App, dir: f32) {
-        // watches the toy mouse go by, ears twitching
         app.capy.watch = (dir, 3.0);
         app.note = Some(("*watches the mouse*".to_string(), 2.0));
     }
     fn on_ink(&self, app: &mut App, ox: f32) {
-        // inked: wear the splat to the hot spring and soak it off
         app.splat = Some((3.0, ox));
         app.capy.wash = true;
         app.note = Some(("Pfft! Bath time.".to_string(), 2.0));
@@ -122,7 +120,6 @@ impl Pet for CapyPet {
         app.capy_start_idle(Behavior::Soak);
     }
     fn on_bark(&self, app: &mut App) {
-        // one ear flick, nothing more
         app.capy.flick = 0.6;
         app.note = Some(("*ear flick*".to_string(), 1.5));
     }
@@ -141,7 +138,6 @@ impl Pet for CapyPet {
         } else {
             0.0
         };
-        // shivering after a soak: a one-column jitter
         let shiver = if app.capy.shiver > 0.0 {
             if (app.t * 14.0) as i32 % 2 == 0 {
                 1.0
@@ -157,7 +153,6 @@ impl Pet for CapyPet {
         app.capy_host_body()
     }
     fn guest_fit(&self, app: &App, guest: Kind) -> (f32, f32) {
-        // guests stand on the bank beside the pool, a little smaller than the host
         let ground = crate::dog_art::ground(app.w, app.h).0;
         let (_, hh) = crate::dog_art::seat_dims(app.w, app.h, app.scale);
         match guest {
@@ -176,7 +171,6 @@ impl Pet for CapyPet {
         }
     }
     fn stage(&self, app: &App) -> (f32, f32) {
-        // the bank right of the hot spring
         let pl = art::pool(app.w, app.h);
         (pl.x1 as f32 + 2.0, app.w as f32 - 1.0)
     }
@@ -231,7 +225,6 @@ impl Pet for CapyPet {
                 nose: g.touch.boop,
                 wide: g.touch.boop > 0.0 || g.startle > 0.0,
                 ear,
-                // a passing toy mouse: the head turns to watch it
                 look: if g.startle > 0.0 && g.startle_dir * face < 0.0 {
                     -1.0
                 } else {

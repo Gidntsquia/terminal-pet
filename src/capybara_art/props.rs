@@ -1,9 +1,9 @@
+//! The bird, the melon and the other props around the capybara.
 use super::{BEAK, BIRD, GRASS, MELON, RIND, SEED, Sprite, feet_row, g};
 use crate::app::{App, Kind};
 use crate::art::{Body, Canvas};
 use crate::capybara_frames::{HEAD_LEN, JAW};
 
-/// The little bird: flies in, sits on the head, hops once and flies off.
 pub(crate) fn draw_bird(cv: &mut Canvas, body: &Body, at: (i32, i32), st: f32) {
     let (tx, ty) = at;
     let (tx, ty) = (tx as f32, ty as f32 - 1.0);
@@ -52,25 +52,18 @@ pub(crate) fn draw_bird(cv: &mut Canvas, body: &Body, at: (i32, i32), st: f32) {
     }
 }
 
-/// Where the capybara's mouth is (cell coordinates), for the melon: just in front of the
-/// jaw, so the slice sits at the snout.
 pub fn mouth_pos(body: &Body, w: u16, h: u16) -> (f32, f32) {
     let sp = Sprite::new(body, w, h);
     let (x, y) = sp.head_xy(0, JAW - 4);
     ((x + 3 * sp.f) as f32, y as f32)
 }
 
-/// The top of the head (cell coordinates), where hearts rise from.
 pub fn head_top(body: &Body, w: u16, h: u16) -> (f32, f32) {
     let sp = Sprite::new(body, w, h);
     let (x, y) = sp.head_xy(HEAD_LEN / 2, 6);
     (x as f32, y as f32)
 }
 
-// ------------------------------------------------------------ props
-
-/// Watermelon slices in flight and being chewed, crumbs, grass bits while grazing, and
-/// grass tufts over the feet.
 pub fn draw_props(cv: &mut Canvas, app: &App) {
     if app.kind != Kind::Capybara {
         return;
@@ -80,13 +73,11 @@ pub fn draw_props(cv: &mut Canvas, app: &App) {
     let feet = feet_row(app.w, app.h);
     let (mx, my) = mouth_pos(&body, app.w, app.h);
     let f = if p.face < 0.0 { -1 } else { 1 };
-    // grass bits flicked up while grazing
     if p.head_down > 0.9 && p.jaw > 0.0 {
         for i in 0..2 {
             let k = (app.t * 1.7 + i as f32 * 0.5) % 1.0;
             let x = mx.round() as i32 + f * (1 + i + (k * 2.0) as i32);
             let y = my.round() as i32 - (k * 2.0) as i32;
-            // always in front of the snout, never in the notch under the lowered chin
             let mine = |x: i32| {
                 x >= 0
                     && y >= 0
@@ -127,7 +118,6 @@ pub fn draw_props(cv: &mut Canvas, app: &App) {
             _ => {}
         }
         if !full {
-            // crumbs dropping from the chewing mouth
             for i in 0..3 {
                 let k = (chew * 1.6 + i as f32 * 0.33) % 1.0;
                 let cx = mx.round() as i32 - f * (i - 1);

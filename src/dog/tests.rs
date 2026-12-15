@@ -67,7 +67,6 @@ fn keys_produce_their_sequences_and_layer() {
     assert!(a.pet.on && !a.hearts.is_empty());
     assert!(a.press(Key::Play));
     assert!(a.play.on && a.feed.on && a.pet.on);
-    // repeated presses add biscuits
     a.press(Key::Feed);
     assert_eq!(a.fish.len(), 2);
     for _ in 0..(14 * 16) {
@@ -140,7 +139,6 @@ fn nap_keeps_its_size_and_feeding_wakes_the_dog_before_it_eats() {
     assert!(a.stats.fed >= 1, "never ate");
 }
 
-/// Cells the dog occupies when drawn alone (owner id 1) on an empty pane.
 fn dog_cells(a: &App) -> Vec<(i32, i32)> {
     let mut cv = crate::art::Canvas::new(a.w, a.h, false);
     crate::dog_art::draw_dog_into(&mut cv, &a.host_body(), false, 1, a.w, a.h);
@@ -155,7 +153,6 @@ fn dog_cells(a: &App) -> Vec<(i32, i32)> {
     out
 }
 
-/// (rows, columns, top row, bottom row) of the cells drawn with owner id 1.
 fn extent(cells: &[(i32, i32)]) -> (i32, i32, i32, i32) {
     let top = cells.iter().map(|c| c.1).min().unwrap();
     let bottom = cells.iter().map(|c| c.1).max().unwrap();
@@ -164,7 +161,6 @@ fn extent(cells: &[(i32, i32)]) -> (i32, i32, i32, i32) {
     (bottom - top + 1, r - l + 1, top, bottom)
 }
 
-/// Dev helper: `SNAP_DIR=/tmp/x cargo test snap_poses` writes ANSI frames of each idle pose.
 #[test]
 fn snap_poses() {
     let Ok(dir) = std::env::var("SNAP_DIR") else {
@@ -192,7 +188,6 @@ fn snap_poses() {
         }
         std::fs::write(format!("{dir}/{name}.ans"), out).unwrap();
     };
-    // walking into the doghouse and back out
     let d = App::idle_duration(Behavior::Nap);
     for (i, secs) in [0.3, 0.6, 0.9, 1.2, d - 1.2, d - 0.9, d - 0.6, d - 0.3]
         .into_iter()
@@ -226,8 +221,6 @@ fn snap_poses() {
     }
 }
 
-/// Dev helper: `SNAP_DIR=/tmp/x cargo test snap_roll` writes ANSI frames of every roll
-/// pose (the real render at the pose's time) and seated / standing / walking stills.
 #[test]
 fn snap_roll() {
     let Ok(dir) = std::env::var("SNAP_DIR") else {
@@ -264,7 +257,6 @@ fn snap_roll() {
         a.state = State::Idle;
         a.st = 0.0;
         a.dog.next_wag = 1e9;
-        // no drift across the yard, so the frames line up
         a.burst.2 = 99.0;
         a.next_burst = 1e9;
         a
@@ -294,7 +286,6 @@ fn snap_roll() {
         assert!(a.dog_pose().roll_pose().is_some(), "{name} not rolling");
         save(&crate::art::render(&a, false), name);
     }
-    // stills of one body in three poses, drawn on the yard
     let a = fresh();
     let still = |name: &str, f: &dyn Fn(&mut DogPose)| {
         let mut body = a.dog_host_body();
@@ -324,8 +315,6 @@ fn snap_roll() {
     });
 }
 
-/// Standing is about as tall as sitting (within 10%) in every breed, measured on the
-/// drawn cells at 120x40.
 #[test]
 fn drag_is_a_scritch_never_a_roll() {
     let mut a = dog(120, 40, 5);
@@ -355,7 +344,6 @@ fn drag_is_a_scritch_never_a_roll() {
     }
     assert!(tongue);
     a.pointer(Ptr::Up, c, r);
-    // a p press still reaches every roll pose
     let mut a = dog(120, 40, 5);
     a.press(Key::Pet);
     let mut seen = std::collections::HashSet::new();
@@ -371,7 +359,6 @@ fn drag_is_a_scritch_never_a_roll() {
 
 #[test]
 fn roll_never_runs_on_into_a_walk() {
-    // a press just before the first wander burst (t = 6 s) used to end in a walk
     for at in [3.0f32, 4.0, 5.0, 5.9] {
         let mut a = dog(120, 40, 5);
         a.state = State::Idle;
@@ -406,12 +393,10 @@ fn hello(a: &mut App, from: u32, away: bool) {
     a.on_msg(from, Msg::Hello { away, accept: true });
 }
 
-/// A squid guest in the yard after `secs` seconds (rendered for real).
 fn squid_guest(w: u16, h: u16, secs: f32) -> App {
     guest_of(w, h, secs, Msg::Arrive(0))
 }
 
-/// A guest that arrived with `arrive` in the yard after `secs` seconds.
 fn guest_of(w: u16, h: u16, secs: f32, arrive: Msg) -> App {
     let mut a = dog(w, h, 5);
     a.enable_social(1);
@@ -429,7 +414,6 @@ fn guest_of(w: u16, h: u16, secs: f32, arrive: Msg) -> App {
 
 #[test]
 fn a_cat_visiting_at_split_size_shrinks_nobody() {
-    // the user's split panes: the dog keeps its solo size, the cat is about 3/4 of it
     for (w, h) in [(65u16, 23u16), (86, 22)] {
         let a = guest_of(w, h, 6.0, Msg::ArriveCat(0));
         assert_eq!(a.guests.len(), 1);
@@ -442,7 +426,6 @@ fn a_cat_visiting_at_split_size_shrinks_nobody() {
     }
 }
 
-/// Dev helper: `SNAP_DIR=/tmp/x cargo test snap_guest` writes the dog hosting a squid.
 #[test]
 fn snap_guest() {
     let Ok(dir) = std::env::var("SNAP_DIR") else {
@@ -466,8 +449,6 @@ fn snap_guest() {
     }
 }
 
-/// Dev helper: `SNAP_DIR=/tmp/x cargo test snap_social` writes the dog chasing a toy
-/// mouse and fetching (barking) with a squid or a cat guest, a few frames each.
 #[test]
 fn snap_social() {
     let Ok(dir) = std::env::var("SNAP_DIR") else {
@@ -590,8 +571,6 @@ fn dog_guest_arrives_by_wire() {
     assert!(h.guests.iter().any(|g| g.kind == Kind::Dog));
 }
 
-/// Dev aid: `DUMP=/path BREED=0 cargo test dump_poses -- --ignored` writes the seated,
-/// standing, walking and roll frames side by side as ANSI text for `scripts/ansi2png.py`.
 #[test]
 #[ignore]
 fn dump_poses() {

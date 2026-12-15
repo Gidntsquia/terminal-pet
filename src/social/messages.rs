@@ -1,3 +1,4 @@
+//! Messages sent to and received from the other panes.
 use super::{
     BARK_T, Fx, GPhase, Guest, Home, In, LEAVE_T, Peer, SCARE_T, SEND_GAP, SPLASH_T, g_floor,
 };
@@ -6,9 +7,7 @@ use crate::link::Msg;
 use rand::Rng;
 
 impl App {
-    /// The squid's ink or a cat's toy mouse, flung at a guest in the scene and a neighbor.
     pub(crate) fn send_thrown(&mut self, mouse: bool, y: f32) {
-        // A guest of another kind in this scene is the local target.
         let kind = self.kind;
         let tgt = self
             .guests
@@ -45,7 +44,6 @@ impl App {
         }
     }
 
-    /// A bark: guests of other kinds in this scene react at once, neighbors get `Msg::Bark`.
     pub(crate) fn send_bark(&mut self) {
         let kind = self.kind;
         let any_guest = self.guests.iter().any(|g| g.kind != kind);
@@ -61,8 +59,6 @@ impl App {
         }
     }
 
-    /// A mud splash: guests of other kinds in this scene react at once (a squid guest gets
-    /// a brown cloud it puffs away), neighbors get `Msg::Splash`.
     pub(crate) fn send_splash(&mut self) {
         let kind = self.kind;
         let any_guest = self.guests.iter().any(|g| g.kind != kind);
@@ -84,10 +80,8 @@ impl App {
         }
     }
 
-    /// A brown mud cloud at column `x` that drifts off (not on the squid rng stream).
     pub(crate) fn mud_cloud(&mut self, x: f32, y: f32) {
         let n0 = self.ink.len();
-        // a big, slow brown cloud that hangs around for a few seconds
         self.spawn_ink_v(x, y, 26, 0.0, 14.0);
         self.spawn_ink_v(x, y + 4.0, 18, 0.0, 18.0);
         for i in &mut self.ink[n0..] {
@@ -96,7 +90,6 @@ impl App {
         }
     }
 
-    /// The squid's reaction to a splash: a brown cloud that it puffs away with a jet.
     fn squid_splash(&mut self) {
         let g = self.geo();
         let y = (g.top + g.mh) as f32;
@@ -105,7 +98,6 @@ impl App {
         self.note("Blub?! *puff*", 2.0);
     }
 
-    /// A splash lands on `pid` (the host or a guest in this scene).
     pub(crate) fn splash_at(&mut self, pid: u32) {
         if pid == self.pid {
             match self.pet() {
@@ -122,8 +114,6 @@ impl App {
             }
         }
     }
-
-    // ---- incoming messages ----
 
     pub fn on_msg(&mut self, from: u32, m: Msg) {
         if !self.social || from == self.pid {
@@ -218,7 +208,6 @@ impl App {
         }
     }
 
-    /// A neighbor is gone (quit or lost): bring guests / visitors home.
     pub(crate) fn drop_peer(&mut self, pid: u32) {
         self.guests.retain(|g| g.pid != pid);
         self.reserved.retain(|r| r.0 != pid);
@@ -244,7 +233,6 @@ impl App {
         let ack = match self.home {
             Home::Home => self.can_host(),
             Home::Pending { to, .. } if to == from => {
-                // Both set off at once: the lower pid keeps its trip, the other hosts.
                 if self.pid < from {
                     false
                 } else {
@@ -300,8 +288,6 @@ impl App {
         let name = names[color];
         self.note(&format!("A {name} friend is here!"), 3.0);
     }
-
-    // ---- per-frame ----
 
     pub(crate) fn go_away(&mut self) {
         self.feed.on = false;

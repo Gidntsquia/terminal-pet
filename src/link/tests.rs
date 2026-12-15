@@ -46,7 +46,6 @@ fn msgs_round_trip() {
         Msg::decode("3 ARRY 4").map(|m| m.1),
         Some(Msg::ArriveCapybara(4))
     );
-    // the cat keeps its tag
     assert_eq!(
         Msg::decode("3 ARRC 4").map(|m| m.1),
         Some(Msg::ArriveCat(4))
@@ -65,7 +64,6 @@ fn two_links_talk_and_dead_socket_is_pruned() {
     assert_eq!(b.recv(), vec![(1001, Msg::Req)]);
     b.send(1001, &Msg::Ack);
     assert_eq!(a.recv(), vec![(1002, Msg::Ack)]);
-    // Simulate kill -9: socket closed, file left behind.
     let stale = d.join("1003.sock");
     drop(UnixDatagram::bind(&stale).unwrap());
     assert!(stale.exists());

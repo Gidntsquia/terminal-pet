@@ -1,3 +1,4 @@
+//! Turns the capybara state into the pose the drawing code reads.
 use super::{CHEW_FROM, CHEW_T, CapyPose, DRAG_LEAN, Idle, Sil};
 use crate::app::{App, BOOP, Behavior, Key, Kind, State, ease};
 use crate::art::Body;
@@ -68,7 +69,6 @@ impl App {
         }
     }
 
-    /// The silhouette as drawn: wading is the standing body going down into the water.
     fn capy_sil(&self) -> (Sil, Sil, f32) {
         let c = &self.capy;
         if c.sink >= 1.0 {
@@ -80,7 +80,6 @@ impl App {
         }
     }
 
-    /// Melon slices: (x, y, age) while flying in and being chewed.
     pub fn capy_melons(&self) -> Vec<(f32, f32, f32)> {
         if self.kind != Kind::Capybara || !self.feed.on {
             return vec![];
@@ -106,7 +105,6 @@ impl App {
             .collect()
     }
 
-    /// The host body without the melon (so the melon can be aimed at its mouth).
     fn capy_body_raw(&self) -> Body {
         let g = self.geo();
         let (dx, dy) = self.offset();

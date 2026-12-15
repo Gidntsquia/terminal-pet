@@ -1,5 +1,4 @@
-//! Visits, messages between pets, the shared-window layout and play moves.
-//! Pure state logic: sockets live in `link`, drawing in `art`.
+//! Visits between panes: who is home, who is away and how guests move.
 use crate::app::{App, Flyer, Heart, Key, Kind, ease};
 use crate::art::{Body, PRESETS};
 use crate::link::Msg;
@@ -9,22 +8,15 @@ use rand::seq::SliceRandom;
 
 mod messages;
 
-/// Seconds to swim out of / into a window.
 pub const LEAVE_T: f32 = 1.5;
-/// Seconds a guest stays (from arrival) before swimming home.
 pub const VISIT_LEN: f32 = 18.0;
 const MOVE_LEN: f32 = 4.0;
-/// Width of one squid at rest, in multiples of `maxw`, used to decide when to shrink.
 const FOOT: f32 = 3.7;
 const HELLO: f32 = 0.3;
 const PEER_TIMEOUT: f32 = 1.0;
-/// Minimum seconds between sent fish, and between sent ink puffs.
 pub const SEND_GAP: f32 = 5.0;
-/// Seconds a pet reacts to a bark.
 pub const BARK_T: f32 = 1.6;
-/// Seconds a pet reacts to a mud splash.
 pub const SPLASH_T: f32 = 4.0;
-/// Seconds a squid spends jetting away from a bark.
 pub const SCARE_T: f32 = 4.0;
 const AWAY_FAILSAFE: f32 = 45.0;
 
@@ -55,7 +47,6 @@ pub enum GPhase {
     Leaving,
 }
 
-/// Per-squid play offsets for the current move.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Fx {
     pub dx: f32,
@@ -79,14 +70,10 @@ pub struct Guest {
     pub tag: f32,
     pub fx: Fx,
     pub touch: crate::app::Touch,
-    /// Seconds left of a startle at a toy mouse, and the mouse's direction.
     pub startle: f32,
     pub startle_dir: f32,
-    /// Ink splat on a cat guest: (seconds left, x offset).
     pub splat: Option<(f32, f32)>,
-    /// Seconds left of a reaction to a bark.
     pub bark: f32,
-    /// Seconds left of a reaction to a capybara's mud splash.
     pub splash: f32,
 }
 
@@ -110,7 +97,6 @@ pub enum Mv {
 pub struct PlayCtl {
     pub mv: Mv,
     pub u: f32,
-    /// Participants left to right; 0 is the host.
     parts: Vec<u32>,
     lead: usize,
     dir: f32,
@@ -118,7 +104,6 @@ pub struct PlayCtl {
     fired: u8,
 }
 
-/// Own-visit interval (seconds) and cooldown after any visit.
 const VISIT_MIN: f32 = 1200.0;
 const VISIT_MAX: f32 = 1800.0;
 const VISIT_COOLDOWN: f32 = 600.0;
@@ -132,7 +117,6 @@ pub(crate) fn sin_pulse(s: f32, len: f32) -> f32 {
 }
 
 impl Guest {
-    /// Sideways jerk (cells) of a startle.
     pub(crate) fn jerk(&self) -> f32 {
         if self.startle > 0.0 {
             2.0 * ease(((crate::app::STARTLE_T - self.startle) / 0.15).min(1.0))
@@ -143,7 +127,6 @@ impl Guest {
 }
 
 impl App {
-    /// Turn on visits and messages for this process.
     pub fn enable_social(&mut self, pid: u32) {
         self.social = true;
         self.pid = pid;
@@ -153,7 +136,6 @@ impl App {
         self.outbox.push((None, h));
     }
 
-    /// Tell neighbors we are going (quit): guests are sent home, hosts drop us.
     pub fn shutdown(&mut self) {
         if self.social {
             self.outbox.push((None, Msg::Bye));
@@ -171,7 +153,6 @@ impl App {
         matches!(self.home, Home::Away { .. })
     }
 
-    /// Unscaled layout of this process's own pet.
     fn geo_full(&self) -> crate::art::Geo {
         match self.pet() {
             Some(p) => p.geo(self.w, self.h, 1.0),
@@ -202,7 +183,6 @@ impl App {
         }
     }
 
-    /// Cells beyond the window edge where a squid is fully out of sight.
     fn margin(&self) -> f32 {
         3.0 * self.geo_full().maxw + self.h as f32 * 0.5 + 4.0
     }
@@ -221,7 +201,6 @@ impl App {
         self.w as f32 / 2.0 + self.margin() + room
     }
 
-    /// Host squid's extra horizontal offset while swimming out of / into its window.
     pub fn home_ox(&self) -> f32 {
         match self.home {
             Home::Leaving { u, side, .. } => side * self.exit_dist() * ease(u / LEAVE_T),
@@ -247,9 +226,6 @@ impl App {
         }
     }
 
-    // ---- keys ----
-
-    /// The `v` key.
     pub fn visit_key(&mut self) {
         if !self.social {
             self.note("No one around...", 2.0);
@@ -293,7 +269,6 @@ impl App {
         }
     }
 
-    /// Called after a counted feed / space press: maybe send something to a neighbor.
     pub(crate) fn after_press(&mut self, k: Key) {
         if self.home != Home::Home {
             return;
@@ -345,7 +320,6 @@ impl App {
             {
                 f.hit_x = None;
                 if f.mouse {
-                    // the mouse keeps running off-screen
                     mice.push(f.vx.signum());
                 } else {
                     f.vx = 0.0;
@@ -405,7 +379,6 @@ impl App {
             let h = self.hello();
             self.outbox.push((None, h));
         }
-        // Neighbors that stopped talking are gone.
         let lost: Vec<u32> = self
             .peers
             .iter()
@@ -477,7 +450,6 @@ impl App {
         }
     }
 
-    /// Left-to-right layout: `None` is the host, `Some(i)` is `guests[i]`.
     pub fn order(&self) -> Vec<Option<usize>> {
         let mut v: Vec<Option<usize>> = (0..self.guests.len())
             .filter(|&i| self.guests[i].side < 0.0)
@@ -495,7 +467,6 @@ impl App {
 
     fn guests_update(&mut self, dt: f32) {
         let t = self.t;
-        // Drop guests whose home went quiet.
         let gone: Vec<u32> = self
             .guests
             .iter()
@@ -565,7 +536,6 @@ impl App {
             self.outbox.push((Some(pid), Msg::Home));
             self.guests.retain(|g| g.pid != pid);
         }
-        // Shrink so everyone fits; ease about 0.7 s.
         let n = 1 + self.guests.len();
         let full = self.geo_full().maxw;
         let target = if n == 1 {
@@ -644,7 +614,6 @@ impl App {
         let Some(mut ctl) = self.play_ctl.take() else {
             return;
         };
-        // Someone may have left since the move began.
         ctl.parts.retain(|&p| {
             p == 0
                 || self
@@ -680,7 +649,6 @@ impl App {
         }
     }
 
-    /// A bark lands on `pid` (the host or a guest in this scene).
     fn bark_at(&mut self, pid: u32) {
         if pid == self.pid {
             if let Some(p) = self.pet() {
@@ -693,7 +661,6 @@ impl App {
         }
     }
 
-    /// Squid ink lands on `pid`: pets get a splat and react; a squid is just inked.
     fn ink_at(&mut self, pid: u32) {
         if self.kind_of(pid).pet().is_none() {
             return;
@@ -746,7 +713,6 @@ impl App {
                         let thrown = self.kind_of(from_pid).pet().map(Pet::throws);
                         match thrown {
                             Some(Throw::Mouse) => {
-                                // the cat's turn: it throws the toy mouse
                                 self.flyers.push(Flyer {
                                     x: pos[from] + sign * g.maxw * 0.6,
                                     y: g_floor(self) as f32,
@@ -780,7 +746,6 @@ impl App {
     fn timers_update(&mut self) {
         let t = self.t;
         if self.home != Home::Home || !self.guests.is_empty() || !self.reserved.is_empty() {
-            // Involved in a visit (as guest or host): no own visit for the cooldown after it.
             self.next_visit = self.next_visit.max(t + VISIT_COOLDOWN);
         }
         if t >= self.next_visit {
@@ -818,8 +783,6 @@ impl App {
         }
     }
 
-    // ---- drawing data ----
-
     pub fn bodies(&self) -> Vec<Body> {
         let mut v: Vec<Body> = self.guests.iter().map(|g| self.guest_body(g)).collect();
         if !self.is_away() {
@@ -836,7 +799,6 @@ impl App {
         self.pet().map_or('o', Pet::stream_char)
     }
 
-    /// Size factor and row shift for a guest of kind `k` in this pet's scene.
     pub fn guest_fit(&self, k: Kind) -> (f32, f32) {
         self.kind.pet().map_or((1.0, 0.0), |p| p.guest_fit(self, k))
     }
@@ -881,7 +843,6 @@ impl App {
     }
 }
 
-/// Where participant `i` is in the current play move.
 fn mv_fx(ctl: &PlayCtl, i: usize, pos: &[f32], amp: f32, want: f32) -> Fx {
     let n = ctl.parts.len();
     let u = ctl.u;
@@ -939,7 +900,6 @@ fn mv_fx(ctl: &PlayCtl, i: usize, pos: &[f32], amp: f32, want: f32) -> Fx {
     fx
 }
 
-/// Row the toy mouse runs along (the floor, just above the status lines).
 fn g_floor(a: &App) -> i32 {
     a.h as i32 - 5
 }

@@ -1,3 +1,4 @@
+//! The dog lying down and rolling over.
 use super::layout::house;
 use super::rig::{Rig, coat};
 use super::sit::{
@@ -8,24 +9,17 @@ use crate::art::{Body, Canvas, Rgb};
 use crate::dog::{BREEDS, Breed, Pat, RollPose, Tail};
 use crate::util::{hash, shade};
 
-/// The seated dog's sizes, shared by every roll pose so nothing shrinks: the seated head,
-/// the seated leg thickness, and a lying body about as long, nose to rump, as the seated
-/// dog is tall (in looks: a row is two columns) and as deep as the seated torso is wide.
 pub(crate) struct LieDims {
     pub(crate) ww: f32,
     pub(crate) hh: f32,
     pub(crate) hru: f32,
     pub(crate) hrv: f32,
-    /// Leg half-width and leg length.
     lw: f32,
     ll: f32,
-    /// Lying body: centre column (local), half-length, half-height.
     bu: f32,
     ru: f32,
     pub(crate) rv: f32,
-    /// Column of the head's centre.
     pub(crate) hc: f32,
-    /// How far pointed ears reach above the head centre (0 for floppy ears).
     ear: f32,
 }
 
@@ -65,8 +59,6 @@ pub(crate) fn paw_col(b: &Breed) -> Rgb {
     }
 }
 
-/// A rig for one roll pose: local `u` columns toward the head, `v` rows up from the grass.
-/// `coat()` reads the body centre from `vb`/`rv` and the pattern scale from `m`.
 pub(crate) fn lie_rig<'a>(body: &Body, w: u16, h: u16, d: &LieDims, bv: f32, rv: f32) -> Rig<'a> {
     let mut r = sit_rig(body, w, h);
     r.f = if body.dpose.spin < 0.0 { -1.0 } else { 1.0 };
@@ -79,20 +71,16 @@ pub(crate) fn lie_rig<'a>(body: &Body, w: u16, h: u16, d: &LieDims, bv: f32, rv:
     r
 }
 
-/// Height of the head's centre (local v) in each lying pose.
 pub(crate) fn lie_head_v(pose: RollPose, d: &LieDims, k: f32) -> f32 {
     match pose {
         RollPose::Down => 1.1 * d.rv + d.hrv + 0.2 + 0.6 * k,
         RollPose::SideA => d.hrv + 1.1,
         RollPose::SideB => d.hrv + 0.5,
         RollPose::TwistA | RollPose::TwistB => d.hrv + 0.8,
-        // upside down, pointed ears prop the head up off the grass
         _ => (d.hrv + 0.5).max(d.ear + 0.5),
     }
 }
 
-/// The seated dog's face at the seated size, centred at local (`hc`, `v`). `flip` draws it
-/// upside down (on its back) with the tongue flopping out of the side of the mouth.
 fn lie_head(cv: &mut Canvas, r: &Rig, body: &Body, d: &LieDims, v: f32, tilt: f32, flip: bool) {
     let (w, h) = (cv.w as u16, cv.h as u16);
     let mut hb = body.clone();
@@ -103,8 +91,6 @@ fn lie_head(cv: &mut Canvas, r: &Rig, body: &Body, d: &LieDims, v: f32, tilt: f3
         hb.dpose.open = 0.0;
     }
     let s = head_sprite(&hb, w, h, cv.ascii, true, r.f);
-    // long ears may drape onto the lawn in front; upside down they fold on the grass
-    // the head is raised if its ears would hang past the last lawn row above the message row
     let low = s.iter().map(|c| c.1).max().unwrap_or(0);
     let bottom = (r.oy - v).round() as i32 + low;
     let over = (bottom - (cv.h as i32 - 3)).max(0) as f32;
@@ -112,7 +98,6 @@ fn lie_head(cv: &mut Canvas, r: &Rig, body: &Body, d: &LieDims, v: f32, tilt: f3
     paste(r, cv, &s, (d.hc, v), flip, if flip { 0.0 } else { -6.0 });
     if flip {
         let mv = v + d.hrv * 0.42;
-        // the tongue flops out past the upside-down snout tip, down toward the grass
         let tip = d.hc + d.hru + 1.6;
         for k in 0..3 {
             r.stamp(
@@ -126,7 +111,6 @@ fn lie_head(cv: &mut Canvas, r: &Rig, body: &Body, d: &LieDims, v: f32, tilt: f3
     }
 }
 
-/// The tail lying on the grass behind, wagging.
 fn lie_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose, root: (f32, f32), ww: f32) {
     let b = r.br;
     let wag = p.wag_ph.sin() * p.wag.clamp(0.0, 1.0);
@@ -156,9 +140,6 @@ fn lie_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose, root: (f32, f32),
     }
 }
 
-/// Body lying on its side or back: a level ellipse (the spine stays horizontal). `belly` is
-/// how much of it shows the light belly: 0 none (back toward the viewer), 1 the lower half
-/// (belly toward the viewer), 2 the upper half (belly up).
 fn lie_torso(r: &Rig, cv: &mut Canvas, (bu, bv): (f32, f32), (ru, rv): (f32, f32), belly: f32) {
     let b = r.br;
     r.ell(cv, (bu, bv), (ru, rv), &|u, v, x, y| {
@@ -182,11 +163,6 @@ fn lie_torso(r: &Rig, cv: &mut Canvas, (bu, bv): (f32, f32), (ru, rv): (f32, f32
     });
 }
 
-/// Roll-over for `p`, as a real dog does it: down on its belly (sphinx), flat on one side
-/// with the legs out, half over, on its back with the legs bent and tucked, half over, flat
-/// on the other side, up on its feet, and sitting. Every frame is the seated dog: the
-/// seated head pasted at the seated size, a body as bulky as the seated one, and legs as
-/// thick as the seated front leg with the seated paw; the spine stays level while lying.
 pub(crate) fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
     let (w, h) = (cv.w as u16, cv.h as u16);
     let body = &roll_body(body, w, h);
@@ -208,8 +184,6 @@ pub(crate) fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
     let rump = bu - 0.62 * ru;
     match pose {
         RollPose::Down => {
-            // sphinx: belly on the grass, front legs forward under the chin, the hind leg
-            // folded under the haunch, head up
             let bv = rv + 0.2;
             let r = lie_rig(body, w, h, &d, bv, rv);
             let b = r.br;
@@ -228,7 +202,6 @@ pub(crate) fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
             );
             lie_torso(&r, cv, (bu, bv), (ru, rv), 0.0);
             seat_haunch(&r, cv, (rump, 0.2 * d.hh), &d, -0.5);
-            // the hind paw pokes out forward under the haunch, as on the seated dog
             seat_paw(&r, cv, (rump + 0.2 * ww, 0.5), lw, paw);
             chunky_leg(
                 &r,
@@ -251,7 +224,6 @@ pub(crate) fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
             let fur = shade(b.coat, 0.15, TINT);
             let top = bv + rv;
             if !a {
-                // back toward the viewer: the legs lie on the far side, paws peek over
                 for (i, u0) in [0.62f32, 0.36, -0.42, -0.68].iter().enumerate() {
                     let u = bu + u0 * ru;
                     let up = top + 0.5 + (0.6 * wig(i as f32)).round();
@@ -264,8 +236,6 @@ pub(crate) fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
             lie_torso(&r, cv, (bu, bv), (ru, rv), if a { 0.55 } else { 0.0 });
             if a {
                 seat_haunch(&r, cv, (rump, bv), &d, -0.5);
-                // belly toward the viewer: all four legs out on the grass in front of it,
-                // loosely bent, front legs toward the head, hind legs toward the tail
                 let s = |i: f32| 0.5 * wig(i * 1.7);
                 let low = (bv - 0.4 * ll).min(-1.5);
                 for (i, u0) in [0.5f32, 0.22].iter().enumerate() {
@@ -303,11 +273,9 @@ pub(crate) fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
                     );
                 }
             }
-            // head lying on the grass at the front, turned on its side
             lie_head(cv, &r, body, &d, hv, if a { 0.8 } else { -0.8 }, false);
         }
         RollPose::TwistA | RollPose::TwistB => {
-            // half way over: belly turning up, legs bent and tucked against it
             let a = pose == RollPose::TwistA;
             let bv = rv + 0.4;
             let r = lie_rig(body, w, h, &d, bv, rv);
@@ -319,7 +287,6 @@ pub(crate) fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
             let pc = if a { paw } else { shade(paw, -0.4, TINT) };
             let fold = 0.5 * ll;
             let legs = |cv: &mut Canvas| {
-                // front legs folded toward the chest, hind legs bent at the hock
                 for (i, u0) in [0.5f32, 0.25].iter().enumerate() {
                     let u0 = bu + u0 * ru;
                     let o = 2.0 * i as f32;
@@ -374,12 +341,10 @@ pub(crate) fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
             let fur = shade(b.coat, 0.15, TINT);
             let s = |i: f32| (0.5 * wig(i * 1.9)).round();
             let fold = (0.5 * ll).max(2.0);
-            // forelegs: upper arm up from the chest, forearm folded back, paw curled
             let front = |cv: &mut Canvas, u0: f32, i: f32, fur: Rgb, pc: Rgb| {
                 let knee = (u0 + 2.0, top + fold + s(i));
                 chunky_leg(&r, cv, &[(u0, top - 1.0), knee], lw, fur, pc, -2.0);
             };
-            // hind legs: the thigh (the seated haunch) up, shin bent back toward the tail
             let hind = |cv: &mut Canvas, u0: f32, i: f32, fur: Rgb, pc: Rgb, dk: f32| {
                 seat_haunch(&r, cv, (u0, top), &d, dk);
                 let knee = (u0 + 2.0, top + 0.1 * d.hh + 1.5);
@@ -398,18 +363,14 @@ pub(crate) fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
             lie_torso(&r, cv, (bu, bv), (ru, rv), 1.9);
             front(cv, bu + 0.45 * ru, 2.0, fur, paw);
             hind(cv, rump, 3.0, fur, paw, -0.5);
-            // head tilted back on the grass, upside down, tongue out
             lie_head(cv, &r, body, &d, hv, 0.0, true);
         }
         RollPose::Stand | RollPose::Sit => {}
     }
 }
 
-/// The body moved sideways, if needed, so the lying dog stays clear of the doghouse and
-/// inside the pane.
 pub(crate) fn roll_body(body: &Body, w: u16, h: u16) -> Body {
     let full = roll_body_full(body, w, h);
-    // shuffle over while lying down, and back while sitting up, so nothing jumps
     let s = match body.dpose.roll_pose() {
         Some((RollPose::Down, k)) => ease_k(k / 0.6),
         Some((RollPose::Sit, k)) => 1.0 - ease_k(k / 0.8),
@@ -442,8 +403,6 @@ fn roll_body_full(body: &Body, w: u16, h: u16) -> Body {
     Body { dx, ..body.clone() }
 }
 
-/// Screen columns the roll pose covers (left, right) relative to the dog's centre column,
-/// so the lying dog can be kept clear of the doghouse.
 fn roll_extent(w: u16, h: u16, scale: f32, face: f32) -> (f32, f32) {
     let d = lie_dims(w, h, scale, &BREEDS[0]);
     let back = d.bu - d.ru - 0.32 * d.ww - 1.0;
@@ -454,5 +413,3 @@ fn roll_extent(w: u16, h: u16, scale: f32, face: f32) -> (f32, f32) {
         (-front, -back)
     }
 }
-
-// ------------------------------------------------------------ standing, side view

@@ -126,7 +126,6 @@ fn ascii_mode_has_no_unicode() {
     assert!(cv.cells.iter().all(|c| c.ch.is_ascii()));
 }
 
-/// (rx, ry) of the pre-9cec593 eyes.
 fn old_eyes(g: &Geo) -> (i32, i32) {
     let ry = (((g.hh - 1) as f32 / 3.0).round() as i32).max(1);
     let rx = if g.hh <= 4 { 2 } else { g.hh - 1 };
@@ -141,7 +140,6 @@ fn inset(hwh: f32, rx: i32, ry: i32) -> i32 {
 }
 #[test]
 fn clamp_leaves_normal_sizes_alone() {
-    // (w, h, rx, ry, inset) of the pre-9cec593 eyes
     for (w, h, rx, ry, ins) in [
         (40, 40, 2, 1, 6),
         (80, 24, 2, 1, 8),
@@ -169,14 +167,12 @@ fn clamp_fits_two_eyes_in_a_narrow_head() {
         );
         let i = inset(g.hwh, rx2, ry2);
         assert!(i - rx2 >= 1, "{w}x{h} eyes touch");
-        // eye centre on the head (head half-width on the eye row, it narrows)
         let n = (g.hwh * (1.0 - 0.25 * (g.hh / 2) as f32 / g.hh as f32)).round() as i32;
         assert!(i <= n + 1, "{w}x{h} eye off the head");
         assert!(rx2 >= 1 && (1..=ry).contains(&ry2));
     }
 }
 
-/// Solo with a seed must render exactly as the build before visits existed.
 #[test]
 fn solo_seed_matches_old_build() {
     let mut app = App::new(120, 40, 42);

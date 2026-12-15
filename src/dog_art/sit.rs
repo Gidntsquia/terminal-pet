@@ -1,3 +1,4 @@
+//! The seated dog, facing the viewer.
 use super::rig::{Rig, coat};
 use super::roll::LieDims;
 use super::stand::draw_profile_head;
@@ -6,8 +7,6 @@ use crate::art::{Body, Canvas, Cell, Rgb};
 use crate::dog::{Pat, Tail};
 use crate::util::{shade, smooth};
 
-/// A rig for the seated front view: `u` is columns from the centre, `v` rows up from the
-/// feet; everything is sized from the seated width and height.
 pub(crate) fn sit_rig<'a>(body: &Body, w: u16, h: u16) -> Rig<'a> {
     let mut r = Rig::new(body, w, h);
     let (ww, hh) = seat_dims(w, h, body.scale);
@@ -23,7 +22,6 @@ pub(crate) fn sit_rig<'a>(body: &Body, w: u16, h: u16) -> Rig<'a> {
     r.f = 1.0;
     r.hru = (0.42 * ww).max(4.0);
     r.hrv = 0.18 * hh;
-    // the head turns toward a scritching hand
     r.hu = p.tilt * 0.04 * ww + body.dir * body.touch * 0.12 * ww;
     r.hv = 0.745 * hh + p.look_up * 0.03 * hh - p.tilt.abs() * 0.5;
     r.ox = body.cx as f32 + body.dx;
@@ -48,7 +46,6 @@ fn draw_sit_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose, side: f32, h
     let mut end = (bu, bv);
     for k in 0..=n {
         let t = k as f32 / n as f32;
-        // out along the grass, then curling up
         let ang = t * 1.5 + wag;
         let u = bu + len * ang.sin() * 0.9 * (0.4 + 0.6 * t);
         let v = bv + 0.22 * hh * (1.0 - ang.cos()) * if b.tail == Tail::Curl { 1.5 } else { 1.0 };
@@ -80,7 +77,6 @@ pub(crate) fn draw_sit(cv: &mut Canvas, body: &Body) {
     let b = r.br;
     let side = if p.spin < 0.0 { -1.0 } else { 1.0 };
     draw_sit_tail(&r, cv, p, side, hh);
-    // haunches (the hind thighs), then the body, chest bib and front legs
     let tu = 0.26 * ww;
     for s in [-1.0f32, 1.0] {
         r.ell(
@@ -92,7 +88,6 @@ pub(crate) fn draw_sit(cv: &mut Canvas, body: &Body) {
                 (c, shade(col, -0.5, TINT))
             },
         );
-        // hind paws poke out to the sides
         r.ell(
             cv,
             (s * (tu + 0.12 * ww), 0.04 * hh + 0.5),
@@ -111,7 +106,6 @@ pub(crate) fn draw_sit(cv: &mut Canvas, body: &Body) {
         (0.3 * ww, 0.24 * hh),
         &|u, v, x, y| coat(&r, u, v, x, y),
     );
-    // chest bib
     r.ell(
         cv,
         (0.0, 0.46 * hh),
@@ -123,7 +117,6 @@ pub(crate) fn draw_sit(cv: &mut Canvas, body: &Body) {
             )
         },
     );
-    // front legs and paws
     let ls = (0.14 * ww).max(2.3);
     let lw = (0.05 * ww).max(1.0);
     let paw = (0.06 * hh).max(1.0);
@@ -154,7 +147,6 @@ pub(crate) fn draw_sit(cv: &mut Canvas, body: &Body) {
             },
         );
     }
-    // scratching: a hind foot lifted to the ear
     if p.scratch > 0.0 {
         let k = (p.fast_ph * 0.5).sin() * 0.5 + 0.5;
         for i in 0..7 {
@@ -167,7 +159,6 @@ pub(crate) fn draw_sit(cv: &mut Canvas, body: &Body) {
         }
     }
     draw_sit_head(&r, cv, body, hh);
-    // ink on the coat
     if let Some((left, ox)) = body.splat {
         let k = if left > 1.4 {
             1.0
@@ -193,12 +184,9 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
     let p = &body.dpose;
     let (hu, hv, hru, hrv) = (r.hu, r.hv, r.hru, r.hrv);
     let face = if p.spin < 0.0 { -1.0 } else { 1.0 };
-    // turning from the side view: the face slides toward `face` (three-quarter view) and
-    // the eyes close up, easing back to the front face as `turn` reaches 1
     let q = 1.0 - smooth(0.0, 1.0, p.turn.clamp(0.0, 1.0));
     let fo = face * q * 0.45 * hru;
     let squeeze = 1.0 - 0.5 * q;
-    // ears behind the head: pointed and up, or floppy at the sides
     let eard = 0.0;
     for s in [-1.0f32, 1.0] {
         let tilt = if s == face { p.tilt * 0.8 } else { 0.0 };
@@ -243,7 +231,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
             );
         }
     }
-    // head
     r.ell(cv, (hu, hv), (hru, hrv), &|_, v, x, y| {
         let rel = ((v - hv) / hrv).clamp(-1.0, 1.0);
         match b.pat {
@@ -269,7 +256,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
     if b.pat == Pat::Dalmatian {
         r.stamp(cv, hu - hru * 0.6, hv + hrv * 0.4, '\u{25cf}', b.dark);
     }
-    // muzzle, nose, mouth
     let muz = if b.pat == Pat::Shepherd {
         b.dark
     } else {
@@ -281,7 +267,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
     let nv = mv + mrv * 0.55;
     r.stamp(cv, hu - 0.5, nv, '\u{2588}', b.nose);
     r.stamp(cv, hu + 0.5, nv, '\u{2588}', b.nose);
-    // the nose's screen columns and row (the nap keeps the lids clear of it)
     let (nx0, ny) = r.xy(hu - 0.5, r.fv(nv));
     let nx1 = r.xy(hu + 0.5, r.fv(nv)).0;
     if p.open > 0.15 || p.tongue > 0.3 {
@@ -293,13 +278,9 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
             r.stamp(cv, hu + 0.5, mv - mrv - 0.8, '\u{2588}', TONGUE);
         }
     }
-    // big wide-set eyes with a shine, rosy cheeks; eyes follow the look direction
-    // eye offset snapped to half columns so both eyes land on the same cell grid offset
-    // (otherwise one eye's ellipse samples a cell fewer than the other)
     let ex = ((0.5 * hru).max(2.0) * squeeze * 2.0).round() / 2.0;
     let ev = hv + 0.12 * hrv;
     let nap = body.closed;
-    // asleep the eyes look nowhere: centred on the face
     let shift = if nap { 0.0 } else { 0.5 * face };
     let dark = (0x18, 0x12, 0x14);
     let iris = if b.eye.0 as u32 + b.eye.1 as u32 + b.eye.2 as u32 > 200 {
@@ -310,7 +291,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
     for s in [-1.0f32, 1.0] {
         let eu = hu + s * ex + shift;
         if nap {
-            // asleep: a dark `u` lid line per eye, 3 cells on a wide head, 2, or one
             let wide = if ex >= 3.0 {
                 8.0
             } else if ex >= 2.5 {
@@ -329,8 +309,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
             } else {
                 &[(0.0, '\u{2580}', 'u')]
             };
-            // screen columns of the lid; on a small head it is pushed outward so at least
-            // one fur column stays between the lid and the nose
             let (_, ey) = r.xy(eu, r.fv(ev));
             let mut cols: Vec<(i32, char, char)> = cells
                 .iter()
@@ -349,7 +327,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                     c.0 += d;
                 }
             }
-            // no cell background: put fur above and below so the dark lid has fur around it
             let fur = shade(b.coat, 0.0, TINT);
             for &(x, _, _) in &cols {
                 for dy in [-1, 1] {
@@ -358,7 +335,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                     }
                 }
             }
-            // and fur between the lid and the nose on the lid's row
             if (ey - ny).abs() <= 1 {
                 let (a0, a1) = (nx0.min(nx1), nx0.max(nx1));
                 for &(x, _, _) in &cols {
@@ -379,8 +355,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                 );
             }
         } else if body.closed || body.blink {
-            // closed lid: the cell is lid skin with a thin dark gap along its top edge (the lash line), so
-            // it reads as a slit under a lid, not a hole; one `-` per eye in ascii
             let skin = shade(b.coat, 1.0, TINT);
             for du in [-0.5f32, 0.5] {
                 let ch = if cv.ascii { '-' } else { '\u{2586}' };
@@ -389,7 +363,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
         } else {
             let (eru, erv) = ((0.11 * hru).max(1.0), (0.13 * hrv).max(1.0));
             r.ell(cv, (eu, ev), (eru, erv), &|_, _, _, _| ('\u{2588}', iris));
-            // the shine up-left in both eyes (one light source), as before the eye-size fix
             r.stamp(cv, eu - 0.4, ev + erv * 0.6, '\u{25cf}', (255, 255, 255));
         }
         r.stamp(
@@ -413,14 +386,8 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
     }
 }
 
-// ------------------------------------------------------------ the seated head, anywhere
-
-/// One head, drawn alone: cells relative to the head's centre cell.
 type Sprite = Vec<(i32, i32, Cell)>;
 
-/// The seated dog's head drawn on its own at the seated size, as cells relative to its
-/// centre, so every pose pastes exactly the seated head: the same rows and columns, eyes,
-/// blush, nose, ears and markings. `side` draws the chibi profile facing `face`.
 pub(crate) fn head_sprite(
     body: &Body,
     w: u16,
@@ -461,8 +428,6 @@ pub(crate) fn head_sprite(
     out
 }
 
-/// Paste a head sprite with its centre at local (`u`, `v`) of `r`. `flip` turns it upside
-/// down (on its back); cells that would land below `floor` (local v) fold up onto it.
 pub(crate) fn paste(
     r: &Rig,
     cv: &mut Canvas,
@@ -492,13 +457,10 @@ pub(crate) fn paste(
     }
 }
 
-/// The seated front leg's half-width (columns): every leg in every pose is this thick.
 pub(crate) fn seat_lw(ww: f32) -> f32 {
     (0.05 * ww).max(1.0)
 }
 
-/// A straight piece of leg from `a` to `b` (local), as thick as the seated front leg: a
-/// cell is in when it is within `lw` columns or 0.8 rows of the line.
 pub(crate) fn fat_seg(
     r: &Rig,
     cv: &mut Canvas,
@@ -524,14 +486,10 @@ pub(crate) fn fat_seg(
     );
 }
 
-/// The seated dog's rounded paw (5 columns by 2 rows at the seated size), centred at local
-/// (`u`, `v`); `v` should sit half way between two rows.
 pub(crate) fn seat_paw(r: &Rig, cv: &mut Canvas, (u, v): (f32, f32), lw: f32, c: Rgb) {
     r.ell(cv, (u, v), (lw + 1.0, 1.0), &|_, _, _, _| ('\u{2588}', c));
 }
 
-/// A chunky leg through `pts` (local) with the seated paw at the end, toes `toe` columns
-/// forward of the last point.
 pub(crate) fn chunky_leg(
     r: &Rig,
     cv: &mut Canvas,
@@ -549,12 +507,9 @@ pub(crate) fn chunky_leg(
     }
 }
 
-/// The seated haunch (hind thigh), the same size and shade as on the seated dog.
 pub(crate) fn seat_haunch(r: &Rig, cv: &mut Canvas, at: (f32, f32), d: &LieDims, dk: f32) {
     r.ell(cv, at, (0.2 * d.ww, 0.2 * d.hh), &|u, v, x, y| {
         let (c, col) = coat(r, u, v, x, y);
         (c, shade(col, dk, TINT))
     });
 }
-
-// ------------------------------------------------------------ rolling over

@@ -8,7 +8,6 @@ fn mk(pid: u32, w: u16, h: u16) -> App {
     a
 }
 
-/// Deliver every queued message until the network is quiet.
 fn pump(apps: &mut [App]) {
     loop {
         let mut msgs = vec![];
@@ -73,18 +72,15 @@ fn visit_goes_out_plays_and_comes_home() {
     app(&mut v, 10).init_color(1, false);
     app(&mut v, 10).visit_key();
     step(&mut v, 0.5);
-    // Swimming out: still drawn at home, not yet in B.
     assert!(matches!(v[0].home, Home::Leaving { .. }));
     assert!(v[1].guests.is_empty());
     step(&mut v, 1.3);
-    // Never in two places: A has no body once B has the guest.
     assert!(v[0].is_away());
     assert_eq!(v[1].guests.len(), 1);
     assert!(v[0].bodies().is_empty());
     assert_eq!(v[1].bodies().len(), 2);
     assert_eq!(v[1].note.as_ref().unwrap().0, "A purple friend is here!");
     assert!(v[1].guests[0].tag > 0.0);
-    // At no sampled moment is the squid present in both.
     let mut seen_moves = std::collections::HashSet::new();
     for _ in 0..(21.0 / 0.0625) as usize {
         step(&mut v, 0.0625);
@@ -146,7 +142,7 @@ fn host_killed_mid_visit_guest_is_home_within_2s() {
     v[0].visit_key();
     step(&mut v, 6.0);
     assert!(v[0].is_away());
-    v.pop(); // kill -9: no goodbye
+    v.pop();
     step(&mut v, 2.0);
     assert_eq!(v[0].home, Home::Home);
     assert_eq!(v[0].bodies().len(), 1);
@@ -182,7 +178,6 @@ fn party_shrinks_and_recovers() {
     step(&mut v, 1.0);
     v[0].visit_key();
     v[2].visit_key();
-    // Pick B (pid 2) for both: only B is a candidate once the others go away.
     step(&mut v, 8.0);
     let away: Vec<u32> = v.iter().filter(|a| a.is_away()).map(|a| a.pid).collect();
     assert!(!away.is_empty());
@@ -258,10 +253,10 @@ fn auto_visit_happens_without_keys() {
 fn no_own_visit_for_10_min_after_a_visit() {
     let mut v = pair();
     for a in v.iter_mut() {
-        a.next_visit = a.t + 1.0; // would visit on its own right away
+        a.next_visit = a.t + 1.0;
     }
     v[0].visit_key();
-    step(&mut v, 45.0); // visit runs and ends
+    step(&mut v, 45.0);
     assert!(
         v.iter()
             .all(|a| a.guests.is_empty() && a.home == Home::Home)
@@ -277,7 +272,6 @@ fn no_own_visit_for_10_min_after_a_visit() {
 
 #[test]
 fn fish_send_is_rate_limited_and_arrives_as_yum() {
-    // Count Fish messages with a fresh run so we can see the outbox.
     let mut a = mk(1, 120, 40);
     a.peers.insert(
         2,
@@ -299,7 +293,6 @@ fn fish_send_is_rate_limited_and_arrives_as_yum() {
         fish += a.outbox.drain(..).filter(|(_, m)| *m == Msg::Fish).count();
     }
     assert!(fish <= 1, "sent {fish} fish in 5 s");
-    // Spaced presses eventually send, and the receiver reacts with Yum!.
     let mut b = mk(2, 120, 40);
     b.on_msg(1, Msg::Fish);
     for _ in 0..16 {
@@ -359,7 +352,7 @@ fn bubble_stream_arrives_and_squid_looks() {
 
 #[test]
 fn nothing_sent_without_neighbors_or_when_solo() {
-    let mut a = App::new(120, 40, 5); // solo: social never enabled
+    let mut a = App::new(120, 40, 5);
     for _ in 0..50 {
         a.press(Key::Feed);
         a.press(Key::Play);

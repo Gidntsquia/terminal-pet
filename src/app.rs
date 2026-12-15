@@ -1,4 +1,4 @@
-//! Animation state machine. No rendering here; `art` draws from this state.
+//! The shared engine: input, timers and the state every pet animates from.
 use crate::art::{Body, PRESETS, Palette, geo_s, lerp_pal};
 use crate::link::Msg;
 use crate::social::{Fx, Guest, Home, In, Peer};
@@ -22,14 +22,12 @@ pub enum Behavior {
     Stretch,
     Groom,
     SlowBlink,
-    // dog idles
     Sniff,
     Dig,
     Nap,
     EarScratch,
     TailSpin,
     Bark,
-    // capybara idles
     Graze,
     Soak,
     Flop,
@@ -45,14 +43,12 @@ pub enum Kind {
     Capybara,
 }
 
-/// Idle-time state. Key reactions are layered separately (`React`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Idle,
     IdleBehavior(Behavior),
 }
 
-/// The three stackable key reactions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Feed,
@@ -86,7 +82,6 @@ impl Key {
     }
 }
 
-/// A running reaction: seconds in, and total length (grows with repeat presses).
 #[derive(Clone, Copy, Default, Debug)]
 pub struct React {
     pub on: bool,
@@ -94,23 +89,18 @@ pub struct React {
     pub dur: f32,
 }
 
-/// A fish on its way to the mouth; `born` is in feed-reaction time.
 pub struct Fish {
     pub born: f32,
     pub from: (f32, f32),
 }
 
-/// A thing flying sideways across the screen (tossed fish or ink puff).
 pub struct Flyer {
     pub x: f32,
     pub y: f32,
     pub vx: f32,
     pub ink: bool,
-    /// A cat's toy mouse (draws `~o`/`o~`).
     pub mouse: bool,
-    /// Incoming ink: bursts and startles the squid on reaching this x.
     pub hit_x: Option<f32>,
-    /// A local toy mouse / ink aimed at this guest (pid): reaches it when passing its x.
     pub target: Option<u32>,
 }
 
@@ -128,9 +118,7 @@ pub struct Heart {
     pub life: f32,
 }
 pub struct Ink {
-    /// A cat's pounce flash rather than squid ink.
     pub spark: bool,
-    /// A brown mud cloud (a capybara's splash) rather than squid ink.
     pub mud: bool,
     pub x: f32,
     pub y: f32,
@@ -152,7 +140,6 @@ pub fn color_list() -> String {
     v.join(", ")
 }
 
-/// Case-insensitive color name lookup.
 pub fn parse_color(s: &str) -> Option<ColorChoice> {
     let s = s.to_ascii_lowercase();
     if s == "random" {
@@ -164,12 +151,10 @@ pub fn parse_color(s: &str) -> Option<ColorChoice> {
         .map(ColorChoice::Preset)
 }
 
-/// Preset picked by `--color random` for a seed.
 pub fn random_preset(seed: u64) -> usize {
     StdRng::seed_from_u64(seed).random_range(0..PRESETS.len())
 }
 
-/// A mouse event the app reacts to (left button only for Down/Up/Drag).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ptr {
     Down,
@@ -195,17 +180,13 @@ struct Drag {
 }
 
 const FADE: f32 = 0.5;
-/// Counted presses per key within `PRESS_WINDOW` seconds.
 pub const PRESS_CAP: usize = 5;
 pub const PRESS_WINDOW: f32 = 3.0;
-/// Seconds a repeat press adds to a running reaction.
 pub const EXTEND: f32 = 1.0;
 
 pub struct App {
     pub mono: bool,
-    /// Color-name message and seconds left.
     pub cmsg: Option<(String, f32)>,
-    /// Timed message from the visit/message system.
     pub note: Option<(String, f32)>,
     pub kind: Kind,
     pub cat: cat::CatState,
@@ -234,22 +215,18 @@ pub struct App {
     pub(crate) dart_from: (f32, f32),
     pub target: (f32, f32),
     pub jolt: f32,
-    /// Seconds left of a squid's startle at a toy mouse, and the mouse's direction.
     pub startle: f32,
     pub startle_dir: f32,
-    /// Ink splat on a cat's fur: (seconds left, x offset from cat centre).
     pub splat: Option<(f32, f32)>,
-    /// Seconds left of a squid jetting away from a bark.
     pub scare: f32,
     pub next_idle: f32,
     pub next_blink: f32,
     pub quit: bool,
-    /// Horizontal drift: position in -1..=1, current burst (from, to, seconds in).
     pos: f32,
     pub(crate) burst: (f32, f32, f32),
     pub(crate) next_burst: f32,
+    /// The squid golden test pins the order of draws from this; effects use `vrng`.
     pub(crate) rng: StdRng,
-    // ---- shared window / visits (see social.rs) ----
     pub scale: f32,
     pub host_dx: f32,
     pub fx: Fx,
@@ -272,9 +249,7 @@ pub struct App {
     pub touch: Touch,
     drag: Option<Drag>,
     msg_t: f32,
-    /// Which body drew each cell in the last frame (see `art::Canvas::owner`).
     hit: Vec<u8>,
-    /// Session stats (memory only) and whether the `i` info card is open.
     pub stats: crate::stats::Stats,
     pub card: bool,
 }
@@ -356,7 +331,6 @@ impl App {
         }
     }
 
-    /// The pet trait object for this process; `None` for the squid.
     pub fn pet(&self) -> Option<&'static dyn crate::pet::Pet> {
         self.kind.pet()
     }
@@ -368,7 +342,6 @@ impl App {
         }
     }
 
-    /// Set the starting preset; `announce` shows "I'm <name> today!".
     pub fn init_color(&mut self, idx: usize, announce: bool) {
         self.color = idx;
         self.breed_from = idx;
@@ -379,7 +352,6 @@ impl App {
         }
     }
 
-    /// Fade to the next preset (the `c` key).
     pub fn next_color(&mut self) {
         if let Some(p) = self.pet() {
             self.breed_from = self.color;
@@ -407,17 +379,14 @@ impl App {
         }
     }
 
-    /// Info-card label for drag seconds: per pet via the `Pet` trait, "Cuddled" for the squid.
     pub fn drag_label(&self) -> &'static str {
         self.pet().map_or("Cuddled", |p| p.drag_label())
     }
 
-    /// The drag gesture as a verb ("cuddle" for the squid).
     pub fn drag_verb(&self) -> &'static str {
         self.pet().map_or("cuddle", |p| p.drag_verb())
     }
 
-    /// Info-card title: pet kind and color / breed, e.g. "Dog · golden".
     pub fn card_title(&self, ascii: bool) -> String {
         let name = self.pet().map_or("squid", |p| p.name());
         let mut c = name.chars();
@@ -429,7 +398,6 @@ impl App {
         format!("{cap} {dot} {}", self.kind_name(self.color))
     }
 
-    /// Current preset index (the target one while fading).
     pub fn color_idx(&self) -> usize {
         self.color
     }
@@ -452,7 +420,6 @@ impl App {
         ease(r.st / 0.3) * (1.0 - ease((r.st - (r.dur - 0.3)) / 0.3))
     }
 
-    /// 0..1 ring brightness: ramps in 0.3 s on pet/play, out at the end.
     pub fn flash(&self) -> f32 {
         Self::react_flash(&self.pet).max(Self::react_flash(&self.play))
     }
@@ -468,13 +435,10 @@ impl App {
         }
     }
 
-    /// Record which body drew each cell in the frame just drawn.
     pub fn set_hit(&mut self, owner: Vec<u8>) {
         self.hit = owner;
     }
 
-    /// Like `owner_at`, but while a squid is ruffling its tentacles sway faster than the
-    /// hit map refreshes, so accept a click within 2 cells of it.
     fn who_at(&self, col: u16, row: u16) -> Option<Who> {
         if let Some(w) = self.owner_at(col, row) {
             return Some(w);
@@ -544,7 +508,6 @@ impl App {
         }
     }
 
-    /// A mouse event at a cell. Misses (water, text, effects) do nothing.
     pub fn pointer(&mut self, ev: Ptr, col: u16, row: u16) {
         let who = self.who_at(col, row);
         match ev {
@@ -563,7 +526,6 @@ impl App {
                 let Some(mut d) = self.drag.take() else {
                     return;
                 };
-                // a one-cell wobble of the hand is still a click
                 if col.abs_diff(d.origin.0).max(row.abs_diff(d.origin.1)) > 1 {
                     d.moved = true;
                 }
@@ -678,12 +640,10 @@ impl App {
         }
     }
 
-    /// Seconds of unused window: true if the press counts (at most 5 per key per 3 s).
     fn count_press(&mut self, k: Key) -> bool {
         self.count_slot(k.idx())
     }
 
-    /// Mouse gestures (3 = boop, 4 = stroke, 5 = ruffle) have their own caps so they combine.
     fn count_slot(&mut self, slot: usize) -> bool {
         let t = self.t;
         let p = &mut self.presses[slot];
@@ -695,8 +655,6 @@ impl App {
         true
     }
 
-    /// A feed / pet / play key press. Reactions layer; repeats add and extend.
-    /// Returns whether the press counted.
     pub fn press(&mut self, k: Key) -> bool {
         if matches!(self.home, Home::Away { .. } | Home::Leaving { .. }) {
             return false;
@@ -722,7 +680,6 @@ impl App {
         true
     }
 
-    /// Start the reaction, or extend a running one. `need` = minimum seconds left.
     pub(crate) fn bump(&mut self, k: Key, need: f32) {
         let base = k.base();
         let r = self.react(k);
@@ -743,7 +700,6 @@ impl App {
         self.fish.push(Fish { born, from });
     }
 
-    /// Where a spawned effect appears: the squid's resting center.
     pub fn spawn_x(&self) -> f32 {
         self.geo().cx as f32 + self.host_dx + self.wander()
     }
@@ -794,7 +750,6 @@ impl App {
                 self.note = None;
             }
         }
-        // Fish-like drift: mostly still, an occasional short burst to a new spot.
         if self.burst.2 < BURST {
             self.burst.2 += dt;
             self.pos = self.burst.0 + (self.burst.1 - self.burst.0) * ease(self.burst.2 / BURST);
@@ -820,7 +775,6 @@ impl App {
             self.st = 0.0;
             self.next_idle = self.t + self.rng.random_range(10.0..25.0);
         }
-        // Layered key reactions: each runs its own clock.
         let was = self.any_react();
         for r in [&mut self.feed, &mut self.pet, &mut self.play] {
             if r.on {
@@ -857,7 +811,6 @@ impl App {
         if self.t >= self.next_blink + 0.15 {
             self.next_blink = self.t + self.rng.random_range(3.0..7.0);
         }
-        // bubbles
         let g = self.geo();
         if let Some(p) = self.pet() {
             p.update(self, dt);
@@ -915,11 +868,9 @@ impl App {
         }
     }
 
-    // ---- derived animation parameters ----
     pub fn fish_age(&self, f: &Fish) -> f32 {
         self.feed.st - f.born
     }
-    /// (dx, dy) in cells: play dart offset plus idle bob.
     pub fn offset(&self) -> (f32, f32) {
         if let Some(p) = self.pet() {
             return p.offset(self);
@@ -946,7 +897,6 @@ impl App {
             bob + py + jolt + self.fx.dy + self.touch.dy(),
         )
     }
-    /// Sideways offset while the squid jets off-screen and back after a bark.
     fn scare_dx(&self) -> f32 {
         if self.scare <= 0.0 {
             return 0.0;
@@ -962,14 +912,12 @@ impl App {
         let side = if self.pos >= 0.0 { 1.0 } else { -1.0 };
         side * k * (self.w as f32 / 2.0 + 3.0 * self.geo().maxw + self.h as f32 * 0.5 + 4.0)
     }
-    /// Horizontal offset in cells: rests, then drifts in a short burst.
     pub fn wander(&self) -> f32 {
         let g = self.geo();
         let n = 1 + self.guests.len();
         let room = (self.w as f32 / n as f32 / 2.0 - g.maxw * 2.2).max(0.0);
         room * self.pos
     }
-    /// Diagonal lean in columns per row; tilts toward the swim direction.
     pub fn lean(&self) -> f32 {
         let (from, to, t) = self.burst;
         let bell = if t < BURST {
@@ -979,18 +927,15 @@ impl App {
         };
         0.2 + 0.4 * (to - from).signum() * bell
     }
-    /// Where the host squid's mouth is (columns).
     pub fn mouth_x(&self) -> f32 {
         self.geo().cx as f32 + self.offset().0
     }
-    /// Food positions while feeding (one per fish still on screen).
     pub fn foods(&self) -> Vec<(f32, f32)> {
         match self.pet() {
             Some(p) => p.foods(self),
             None => self.default_foods(),
         }
     }
-    /// Food on its way to the host's mouth (the shared fall-and-eat path).
     pub fn default_foods(&self) -> Vec<(f32, f32)> {
         if !self.feed.on {
             return vec![];
@@ -1013,7 +958,6 @@ impl App {
             })
             .collect()
     }
-    /// Draw data for the host squid.
     pub fn host_body(&self) -> Body {
         if let Some(p) = self.pet() {
             return p.host_body(self);

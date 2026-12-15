@@ -1,3 +1,4 @@
+//! Command line, terminal setup and the event loop.
 pub mod app;
 pub mod art;
 pub mod capybara;
@@ -29,7 +30,7 @@ use ratatui::style::Color;
 use std::io::{self, stdout};
 use std::time::{Duration, Instant, SystemTime};
 
-const FRAME: Duration = Duration::from_millis(62); // ~16 fps
+const FRAME: Duration = Duration::from_millis(62);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
@@ -51,7 +52,6 @@ fn restore() {
     let _ = execute!(stdout(), DisableMouseCapture, Show, LeaveAlternateScreen);
 }
 
-/// Run the pet, reading `--pet` (squid by default) and the other flags.
 pub fn cli() -> io::Result<()> {
     let prog = "terminal-pet";
     let fail = |m: String| -> ! {
@@ -343,7 +343,6 @@ fn run(
     Ok(())
 }
 
-/// `squid, cat, dog`: the names `--pet` accepts.
 fn pet_names() -> String {
     let mut v = vec!["squid"];
     v.extend(Kind::ALL.iter().filter_map(|k| k.pet()).map(pet::Pet::name));
@@ -364,7 +363,6 @@ fn parse_pet(s: &str) -> Option<Kind> {
         .find(|k| k.pet().is_some_and(|p| p.name() == s))
 }
 
-/// Every pet's breeds, for the `--breed` missing-value message.
 fn all_breeds() -> String {
     Kind::ALL
         .iter()

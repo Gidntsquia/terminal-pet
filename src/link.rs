@@ -1,5 +1,4 @@
-//! Local-only datagram link between pets: one Unix socket per process in a
-//! private (0700) directory. No network. Any setup problem means "run solo".
+//! The socket link between panes and the messages that cross it.
 use std::fs;
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
@@ -8,21 +7,13 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Msg {
-    /// Heartbeat: `away` = squid not at home; `accept` = window big enough for guests.
-    Hello {
-        away: bool,
-        accept: bool,
-    },
+    Hello { away: bool, accept: bool },
     Req,
     Ack,
     Nak,
-    /// Guest arrives (preset index).
     Arrive(u8),
-    /// A cat guest arrives (breed index).
     ArriveCat(u8),
-    /// A dog guest arrives (breed index).
     ArriveDog(u8),
-    /// A capybara guest arrives (variant index).
     ArriveCapybara(u8),
     Color(u8),
     Recall,
@@ -30,13 +21,9 @@ pub enum Msg {
     Bye,
     Fish,
     Ink,
-    /// A cat's toy mouse skitters across.
     Mouse,
-    /// A dog's bark: cats arch, squids jet away.
     Bark,
-    /// A capybara's mud splash: cats shake a paw, dogs roll in it, squids puff it away.
     Splash,
-    /// Bubble stream; x position as 0..1 of the width.
     Bubbles(f32),
 }
 
@@ -123,7 +110,6 @@ fn default_dir() -> PathBuf {
 }
 
 impl Link {
-    /// Join the local link, or `None` (run solo) if it can't be set up safely.
     pub fn open() -> Option<Link> {
         Link::open_in(&default_dir(), std::process::id())
     }
@@ -150,7 +136,6 @@ impl Link {
             path,
             pid,
         };
-        // On failure `link` drops here and removes the socket file.
         ok.then_some(link)
     }
 
@@ -170,7 +155,6 @@ impl Link {
                     io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
                 ) =>
             {
-                // Left over from a dead process.
                 let _ = fs::remove_file(&p);
             }
             _ => {}

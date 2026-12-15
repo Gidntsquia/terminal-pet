@@ -1,21 +1,16 @@
+//! Dog breeds and their coat patterns.
 use crate::art::Rgb;
 
-/// Coat markings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pat {
     Plain,
-    /// White face mask, chest and belly.
     Husky,
     Dalmatian,
-    /// Dark saddle, white chest and tail tip.
     Beagle,
     Shepherd,
-    /// White chest and socks.
     Corgi,
     Poodle,
-    /// Mottled cattle dog: speckled back, cream chest and legs.
     Heeler,
-    /// Long floppy ears and a long muzzle.
     Dachshund,
 }
 
@@ -33,16 +28,12 @@ pub enum Tail {
 pub struct Breed {
     pub name: &'static str,
     pub coat: Rgb,
-    /// Saddle, spots, ears or mask.
     pub dark: Rgb,
-    /// Muzzle, chest and socks.
     pub light: Rgb,
     pub nose: Rgb,
     pub eye: Rgb,
     pub pat: Pat,
-    /// Leg length factor (the corgi is 0.5).
     pub leg: f32,
-    /// Overall size factor.
     pub size: f32,
     pub ears_up: bool,
     pub tail: Tail,
@@ -67,7 +58,6 @@ const fn b(name: &'static str, coat: Rgb, dark: Rgb, light: Rgb, pat: Pat) -> Br
     }
 }
 
-/// Cycle order for `c`.
 pub const BREEDS: [Breed; 11] = [
     Breed {
         tail: Tail::Plume,
@@ -157,7 +147,6 @@ pub const BREEDS: [Breed; 11] = [
             Pat::Shepherd,
         )
     },
-    // the hot dog
     Breed {
         leg: 0.4,
         size: 1.0,
@@ -170,7 +159,6 @@ pub const BREEDS: [Breed; 11] = [
             Pat::Dachshund,
         )
     },
-    // Bluey and Bingo, the Heeler sisters
     Breed {
         ears_up: true,
         tail: Tail::Bushy,

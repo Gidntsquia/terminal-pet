@@ -1,6 +1,4 @@
-//! The cat: breeds, per-cat animation state and the `App` methods that drive it.
-//! Drawing lives in `cat_art`. Everything here only runs when `App::kind` is `Cat`.
-//! `CatPet` implements the shared `Pet` trait and routes the engine to the methods below.
+//! The cat's breeds, timers and state.
 use crate::app::{App, BOOP, BURST, Behavior, Bubble, Heart, Key, Kind, State, ease};
 use crate::art::{Body, Canvas, Geo, Rgb};
 use crate::link::Msg;
@@ -10,7 +8,6 @@ use crate::util::tri;
 use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 
-/// Coat marking style. Markings are drawn with glyphs as well as color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pat {
     Solid,
@@ -26,17 +23,13 @@ pub enum Pat {
 pub struct Breed {
     pub name: &'static str,
     pub base: Rgb,
-    /// Stripe / patch / point color.
     pub dark: Rgb,
-    /// Muzzle, bib and paw color where the pattern uses one.
     pub light: Rgb,
     pub eye: Rgb,
     pub nose: Rgb,
     pub inner: Rgb,
     pub pat: Pat,
-    /// Size factor (maine-coon is bigger).
     pub size: f32,
-    /// Fur fringe beyond the outline, in columns.
     pub fluff: f32,
     pub shaggy: bool,
     pub tufts: bool,
@@ -67,7 +60,6 @@ const fn b(name: &'static str, base: Rgb, dark: Rgb, light: Rgb, eye: Rgb, pat: 
     }
 }
 
-/// Cycle order for `c`.
 pub const BREEDS: [Breed; 12] = [
     b(
         "tabby",
@@ -194,7 +186,6 @@ pub fn breed_list() -> String {
     v.join(", ")
 }
 
-/// Breed index for `--breed NAME`; `Err(true)` is random.
 pub fn parse_breed(s: &str) -> Option<Result<usize, ()>> {
     let s = s.to_ascii_lowercase();
     if s == "random" {
@@ -203,12 +194,10 @@ pub fn parse_breed(s: &str) -> Option<Result<usize, ()>> {
     BREEDS.iter().position(|b| b.name == s).map(Ok)
 }
 
-/// Breed picked by `--breed random` for a seed.
 pub fn random_breed(seed: u64) -> usize {
     rand::rngs::StdRng::seed_from_u64(seed).random_range(0..BREEDS.len())
 }
 
-/// Per-cat animation timers that the squid does not have.
 #[derive(Default)]
 pub struct CatState {
     pub next_ear: f32,
@@ -217,26 +206,20 @@ pub struct CatState {
     pub next_tail: f32,
     pub tail_t: f32,
     pub bag: Vec<Behavior>,
-    /// Laser waypoints (fractions of the window) and zoomie targets (cells from center).
     pub way: [(f32, f32); 5],
     pub dashes: [f32; 4],
-    /// Seconds left of the arch-and-puff after a bark.
     pub bark_t: f32,
-    /// Seconds left of shaking mud off a paw after a capybara's splash.
     pub yuck_t: f32,
 }
 
-/// Everything about the cat's pose that is not already in `Body`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CatPose {
     pub walking: bool,
-    /// Walk / run cycle phase (radians).
     pub step: f32,
     pub stretch: f32,
     pub groom: f32,
     pub groom_ph: f32,
     pub sneeze: f32,
-    /// -1 left / 1 right ear flicking, magnitude 0..1.
     pub ear: f32,
     pub tail_tw: f32,
     pub slow: bool,
@@ -247,9 +230,7 @@ pub struct CatPose {
     pub eat: f32,
     pub puffy: bool,
     pub running: bool,
-    /// Pupil direction, each -1..1 (y > 0 is down).
     pub gaze: (f32, f32),
-    /// 0..1 a muddy paw held up and shaken, with a disgusted squint.
     pub yuck: f32,
 }
 
@@ -257,7 +238,6 @@ pub const ZOOM_AT: f32 = 3.2;
 const ZOOM_SEG: f32 = 0.7;
 pub const PLAY_LEN: f32 = 7.4;
 
-/// How far the muddy paw is up, `left` seconds before the shaking ends.
 pub fn yuck_k(left: f32) -> f32 {
     let u = crate::social::SPLASH_T - left;
     ease(u / 0.3) * ease(left / 0.4)
@@ -268,7 +248,6 @@ impl App {
         self.kind == Kind::Cat
     }
 
-    /// Switch this process to the cat (call right after `App::new`).
     pub fn init_cat(&mut self) {
         self.kind = Kind::Cat;
         self.cat.next_ear = self.t + self.rng.random_range(3.0..8.0);
@@ -282,7 +261,7 @@ impl App {
             Behavior::Groom,
             Behavior::LookLeft,
             Behavior::LookRight,
-            Behavior::InkPuff, // the sneeze
+            Behavior::InkPuff,
             Behavior::SlowBlink,
         ];
         v.shuffle(&mut self.rng);
@@ -312,7 +291,6 @@ impl App {
         self.set_msg("Achoo!");
     }
 
-    /// Dust motes drifting up through the sunbeam.
     pub(crate) fn cat_motes(&mut self, dt: f32) {
         if self.bubbles.len() < 40 && self.rng.random_range(0.0..1.0) < 2.0 * dt {
             let g = self.geo();
@@ -372,7 +350,6 @@ impl App {
         self.play.dur = self.play.dur.max(self.play.st + PLAY_LEN);
     }
 
-    /// Horizontal play offset: pounce lunge, then zoomies across the screen.
     pub fn cat_dx(&self) -> f32 {
         if !self.play.on {
             return 0.0;
@@ -398,7 +375,6 @@ impl App {
         self.play.on && (ZOOM_AT..ZOOM_AT + ZOOM_SEG * 4.0).contains(&self.dart_s)
     }
 
-    /// The red laser dot (cell coordinates) while it is on screen.
     pub fn laser_pos(&self) -> Option<(f32, f32)> {
         if !self.play.on || self.dart_s >= 3.0 {
             return None;
@@ -412,11 +388,9 @@ impl App {
             let (a, b) = (cell(self.cat.way[i]), cell(self.cat.way[i + 1]));
             Some((a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u))
         } else if s < 2.5 {
-            // it stops, the cat pounces
             let p = cell(self.cat.way[4]);
             Some((p.0 + 0.8 * (s * 20.0).sin(), p.1))
         } else {
-            // missed: it skitters away
             let p = cell(self.cat.way[4]);
             let k = ease((s - 2.5) / 0.4);
             let far = if p.0 > w / 2.0 { 2.0 } else { w - 2.0 };
@@ -432,7 +406,6 @@ impl App {
             ..Default::default()
         };
         let gx = self.geo().cx as f32 + self.offset().0;
-        // idle behaviors
         if let State::IdleBehavior(b) = self.state {
             let st = self.st;
             match b {
@@ -455,7 +428,6 @@ impl App {
         if let Some((left, _)) = self.splat
             && left < 1.4
         {
-            // shaking the ink off
             p.wiggle = (t * 40.0).sin() * (left / 1.4).min(1.0);
         }
         if self.cat.ear_t > 0.0 {
@@ -471,7 +443,6 @@ impl App {
         if self.cat.yuck_t > 0.0 {
             p.yuck = yuck_k(self.cat.yuck_t);
         }
-        // treat: watch it fall, bat it, eat it
         if self.feed.on
             && let Some(f) = self.fish.last()
         {
@@ -483,7 +454,6 @@ impl App {
             p.swat = tri(a, 0.8, 1.5);
             p.eat = tri(a, 1.4, 2.4);
         }
-        // laser dot, pounce, zoomies
         if self.play.on {
             let s = self.dart_s;
             if let Some(d) = self.laser_pos() {
@@ -507,7 +477,6 @@ impl App {
         p
     }
 
-    /// Draw data for the host cat.
     pub fn cat_host_body(&self) -> Body {
         let g = self.geo();
         let (dx, dy) = self.offset();
@@ -655,7 +624,6 @@ impl Pet for CatPet {
     }
     fn on_mouse(&self, _app: &mut App, _dir: f32) {}
     fn on_ink(&self, app: &mut App, ox: f32) {
-        // inked: dark splat on the fur, sneeze, shake it off
         app.splat = Some((2.0, ox));
         app.state = State::IdleBehavior(Behavior::InkPuff);
         app.st = 0.0;
@@ -663,13 +631,11 @@ impl Pet for CatPet {
         app.note = Some(("Pfft!".to_string(), 2.0));
     }
     fn on_bark(&self, app: &mut App) {
-        // arch up and puff the tail
         app.cat.bark_t = crate::social::BARK_T;
         app.jolt = 0.4;
         app.note = Some(("Hsss!".to_string(), 2.0));
     }
     fn on_splash(&self, app: &mut App) {
-        // mud on a paw: hold it up, shake it, pull a face
         app.cat.yuck_t = crate::social::SPLASH_T;
         app.note = Some(("Ew, mud! *shake shake*".to_string(), 2.5));
     }

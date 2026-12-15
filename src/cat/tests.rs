@@ -9,7 +9,6 @@ fn cat(w: u16, h: u16, seed: u64) -> App {
     a
 }
 
-/// Draw a frame; returns a cat cell and an empty-room cell.
 fn framed(a: &mut App) -> ((u16, u16), (u16, u16)) {
     let cv = crate::art::render(a, false);
     a.set_hit(cv.owner.clone());
@@ -96,13 +95,11 @@ fn click_drag_scroll_on_cat_and_misses() {
     a.pointer(Ptr::Up, off.0, off.1);
     a.pointer(Ptr::Scroll, off.0, off.1);
     assert!(a.msg.is_none() && a.hearts.is_empty() && a.touch.boop == 0.0);
-    // click = boop
     a.pointer(Ptr::Down, c.0, c.1);
     a.pointer(Ptr::Up, c.0, c.1);
     assert_eq!(a.msg, Some("Mrrp?"));
     assert_eq!(a.hearts.len(), 1);
     assert!(a.touch.boop > 0.0);
-    // drag = stroke
     let mut b = cat(120, 40, 1);
     let (c, _) = framed(&mut b);
     b.pointer(Ptr::Down, c.0, c.1);
@@ -113,7 +110,6 @@ fn click_drag_scroll_on_cat_and_misses() {
     assert_eq!(b.msg, Some("Purrrr \u{2665}"));
     assert!(b.hearts.len() >= 4 && b.eyes_closed() && b.blush() > 0.0);
     assert!(b.cat_host_body().lean != 0.0);
-    // scroll = ruffle, no hearts
     let mut d = cat(120, 40, 1);
     let (c, _) = framed(&mut d);
     d.pointer(Ptr::Scroll, c.0, c.1);
@@ -287,18 +283,14 @@ fn tail_sweeps_without_jumping_during_a_drag() {
         prev = t;
         seen.push(t);
     }
-    // A full swing is 2*reach cells in 0.4 s: ~1/6 of it per 62 ms frame, never the
-    // old instant flip. (The spec's "3 cells" cannot hold with a 0.4 s swing at this width.)
     assert!(
         worst <= 0.2 * 2.0 * reach,
         "tail tip jumped {worst} cells: {seen:?}"
     );
-    // it did swing across, and passes through the middle on the way
     let (lo, hi) = seen
         .iter()
         .fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
     assert!(lo < -0.5 * reach && hi > 0.5 * reach, "{seen:?}");
-    // after release the tail stays on the side the drag left it
     let before = tip(&a);
     a.pointer(Ptr::Up, r, row);
     for _ in 0..40 {
@@ -306,7 +298,6 @@ fn tail_sweeps_without_jumping_during_a_drag() {
     }
     assert!((tip(&a) - before).abs() < 0.01, "tail moved after release");
 
-    // drag left, release mid-sweep: the tail finishes fully on the left
     a.pointer(Ptr::Down, r, row);
     for _ in 0..10 {
         a.pointer(Ptr::Drag, r, row);
@@ -323,7 +314,6 @@ fn tail_sweeps_without_jumping_during_a_drag() {
         a.update(0.0625);
     }
     assert!(tip(&a) < -0.95 * reach, "stuck: {}", tip(&a));
-    // then drag right: it reaches the right
     a.pointer(Ptr::Down, r, row);
     for _ in 0..15 {
         a.pointer(Ptr::Drag, r, row);

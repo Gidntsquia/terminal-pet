@@ -1,3 +1,4 @@
+//! The dog's `Pet` impl and how guests fit on its lawn.
 use super::{
     BREEDS, CHASE_T, DogPose, PLAY_LEN, ROLL_LEN, RollPose, TOSS_CATCH, TOSS_LAND, TURN_T, roll_at,
 };
@@ -11,7 +12,6 @@ use rand::Rng;
 pub struct DogPet;
 pub static DOG: DogPet = DogPet;
 
-/// Column a guest is drawn centred on (a squid also jerks aside when startled).
 pub(crate) fn guest_drawn_x(g: &Guest) -> f32 {
     match g.kind {
         Kind::Squid => g.x + g.fx.dx - g.startle_dir * g.jerk(),
@@ -19,8 +19,6 @@ pub(crate) fn guest_drawn_x(g: &Guest) -> f32 {
     }
 }
 
-/// How far (columns) a guest of `kind` reaches left and right of its centre (a cat's tail
-/// makes it lopsided): as measured on screen, or a generous estimate before that.
 pub(crate) fn guest_reach(app: &App, kind: Kind) -> (f32, f32) {
     if let Some(e) = app
         .dog
@@ -35,18 +33,13 @@ pub(crate) fn guest_reach(app: &App, kind: Kind) -> (f32, f32) {
     (half, half)
 }
 
-/// A guest's drawn width (columns, at the current scale), from the half that faces away
-/// from the dog: the measured half towards the dog can run into the dog's own cells.
 fn guest_span(app: &App, g: &Guest) -> f32 {
     let (l, r) = guest_reach(app, g.kind);
     2.0 * if g.side < 0.0 { l } else { r }
 }
 
-/// How far (in seated widths, `seat_dims().0`) the seated dog reaches from its centre to
-/// the left (floppy ears and paws); the tail reaches a little further right.
 const SEAT_REACH: f32 = 0.65;
 
-/// Half the seated dog's whole drawn width (ears, paws and tail), in seated widths.
 const DOG_REACH: f32 = 0.72;
 
 fn guest_half_estimate(app: &App, kind: Kind) -> f32 {
@@ -59,8 +52,6 @@ fn guest_half_estimate(app: &App, kind: Kind) -> f32 {
     }
 }
 
-/// A squid guest's size factor (absolute, not relative to the host's) and height in rows:
-/// about 0.8 of the seated dog's height.
 fn squid_guest_size(app: &App) -> (f32, i32) {
     let (_, hh) = crate::dog_art::seat_dims(app.w, app.h, app.scale);
     let s = 0.7 * (hh + 1.0) * 0.75 / 0.8 / (app.h as f32 * 0.8);
@@ -92,8 +83,6 @@ impl Pet for DogPet {
     }
     fn update(&self, app: &mut App, dt: f32) {
         app.dog_motes(dt);
-        // no wander across the yard during an action or right after it: the dog sits a
-        // moment first, so e.g. a roll-over does not run on into a walk
         if app.any_react() || app.state != State::Idle {
             app.next_burst = app.next_burst.max(app.t + 2.5);
         }
@@ -101,7 +90,6 @@ impl Pet for DogPet {
             app.dog.roll_base = None;
         }
         app.dog_update(dt);
-        // side view while moving, spinning or rolling; then the head turns to the front
         let p = app.dog_pose();
         let moving = p.walking || p.running || p.spin.abs() < 0.999;
         let side = moving || p.roll_pose().is_some_and(|(r, _)| r != RollPose::Sit);
@@ -116,7 +104,6 @@ impl Pet for DogPet {
         if app.t >= app.dog.next_wag + 0.8 {
             app.dog.next_wag = app.t + app.rng.random_range(3.0..8.0);
         }
-        // last, once facing and pose for this frame are settled
         app.dog_keep_clear(dt);
     }
     fn msg_for(&self, k: Key) -> &'static str {
@@ -148,7 +135,6 @@ impl Pet for DogPet {
         let g = app.geo();
         match k {
             Key::Feed => {
-                // toss from a random side; alternate catching it and letting it land
                 let x = g.cx as f32 + app.dog_dx();
                 let side = if app.rng.random_bool(0.5) { 1.0 } else { -1.0 };
                 let sx = (x + side * app.w as f32 * 0.42).clamp(2.0, app.w as f32 - 3.0);
@@ -186,8 +172,6 @@ impl Pet for DogPet {
                 let lim = (app.w as f32 / 2.0 - g.maxw * 1.3).max(0.0);
                 let first = if app.rng.random_bool(0.5) { 1.0 } else { -1.0 };
                 let r = app.rng.random_range(0.6..=1.0);
-                // the ball lands where the dog can fetch it without covering the doghouse or
-                // running out of the pane; the other side when that leaves too short a run
                 let mut best = (f32::MIN, first, 0.0);
                 for side in [first, -first] {
                     let d = side * lim * r;
@@ -267,22 +251,18 @@ impl Pet for DogPet {
         Throw::Bark
     }
     fn on_mouse(&self, app: &mut App, dir: f32) {
-        // chase the toy mouse across the yard
         app.dog.chase = (dir, CHASE_T);
         app.set_msg("Woof woof!");
     }
     fn on_ink(&self, app: &mut App, ox: f32) {
-        // inked: a splat on the coat, shaken off
         app.splat = Some((2.0, ox));
         app.note = Some(("Pfft!".to_string(), 2.0));
     }
     fn on_bark(&self, app: &mut App) {
-        // another dog barks: tilt the head and bark back
         app.touch.boop = BOOP;
         app.dog.bark_t = 0.6;
     }
     fn on_splash(&self, app: &mut App) {
-        // mud! roll in it happily, and wear the flecks a while
         let fresh = !app.pet.on || app.dog.roll_base.is_none();
         app.bump(Key::Pet, 3.0);
         if fresh {
@@ -302,8 +282,6 @@ impl Pet for DogPet {
     }
     fn host_body(&self, app: &App) -> Body {
         let mut body = app.dog_host_body();
-        // the pose may have moved on since the last update measured it: top up the step
-        // away from the doghouse for this frame
         let p = &body.dpose;
         if !(p.seated() || p.inside || p.roll > 0.0 || app.dog.nap_k > 0.0) {
             let (lo, hi) = app.yard_range(&body);
@@ -315,22 +293,18 @@ impl Pet for DogPet {
     fn guest_fit(&self, app: &App, guest: Kind) -> (f32, f32) {
         let ground = crate::dog_art::ground(app.w, app.h).0;
         match guest {
-            // a visiting cat is smaller than the host and stands on the lawn
             Kind::Cat => {
                 let (_, hh) = crate::dog_art::seat_dims(app.w, app.h, app.scale);
                 let total = ((hh * 0.75).round() as i32).max(6);
                 let fit = total as f32 / (app.h as f32 * 0.68 * app.scale).max(1.0);
                 (fit, (ground - (3 + total) + 1) as f32)
             }
-            // a visiting squid floats over the lawn, about 0.8 of the seated dog's height
-            // (as in the cat room) with all its tentacles above the grass
             Kind::Squid => {
                 let (s, total) = squid_guest_size(app);
                 let fit = s / app.scale.max(0.05);
                 (fit, (ground - 4 - total) as f32 - 1.0)
             }
             Kind::Dog => (1.0, 0.0),
-            // a visiting capybara sits on the lawn, about 3/4 of the dog's height
             Kind::Capybara => (0.75, 0.0),
         }
     }
@@ -339,8 +313,6 @@ impl Pet for DogPet {
         if x >= dog_x {
             return dx;
         }
-        // a guest between the doghouse and the dog keeps to its stretch of lawn: never
-        // over the house, never into the room the dog runs and fetches in
         let (l, r) = guest_reach(app, guest);
         let (ww, _) = crate::dog_art::seat_dims(app.w, app.h, app.scale);
         let gap = if guest == Kind::Squid { 5.0 } else { 3.0 };
@@ -349,8 +321,6 @@ impl Pet for DogPet {
         (x + dx).clamp(lo, hi) - x
     }
     fn visit_scale(&self, app: &App, target: f32) -> f32 {
-        // the dog and its guests keep their solo size while they fit side by side across
-        // the pane; only a crowd shrinks, and never below the engine's `target`
         let k = app.scale.max(0.05);
         let (ww, _) = crate::dog_art::seat_dims(app.w, app.h, 1.0);
         let mut need = 2.0 * DOG_REACH * ww;
@@ -358,13 +328,11 @@ impl Pet for DogPet {
             need += guest_span(app, g) / k + 2.0;
         }
         let room = app.w as f32 - 2.0;
-        // small overlaps are not worth a size change: stay full size unless it clearly
-        // does not fit, so the dog never flickers between sizes as a guest moves
         let fit = room / need;
+        // A small overlap keeps full size, or the dog would flicker between sizes as a guest moves.
         (if fit >= 0.85 { 1.0 } else { fit }).min(1.0).max(target)
     }
     fn host_x(&self, app: &App, x: f32) -> f32 {
-        // keep the seated dog on the pane with room for the guests on each side of it
         let (ww, _) = crate::dog_art::seat_dims(app.w, app.h, app.scale);
         let half = DOG_REACH * ww;
         let (mut left, mut right) = (0.0, 0.0);
@@ -389,20 +357,13 @@ impl Pet for DogPet {
         (1.0, app.w as f32 - 1.0)
     }
     fn guest_x(&self, app: &App, guest: Kind, x: f32) -> f32 {
-        // keep the guest (a squid's tentacle tips, a cat's tail included) on the open
-        // lawn, clear of the doghouse and of the seated dog
         let (l, r) = guest_reach(app, guest);
         let (ww, _) = crate::dog_art::seat_dims(app.w, app.h, app.scale);
         let dog_x = app.geo().cx as f32 + app.host_dx;
         let dog_half = SEAT_REACH * ww;
         if x < dog_x {
             let (lo, hi) = (1.0 + l, dog_x - dog_half - r - 1.0);
-            if lo <= hi {
-                // next to the house, leaving the standing dog the most room to play
-                lo
-            } else {
-                (lo + hi) / 2.0
-            }
+            if lo <= hi { lo } else { (lo + hi) / 2.0 }
         } else {
             x.max(dog_x + dog_half + l + 1.0)
         }
@@ -444,7 +405,6 @@ impl Pet for DogPet {
                     (g.touch.boop / BOOP).clamp(0.0, 1.0) * 0.8
                 },
                 spin: face,
-                // rolling in a capybara's mud splash
                 roll: if g.splash > 0.0 {
                     roll_at(crate::social::SPLASH_T - g.splash)
                 } else {

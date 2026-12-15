@@ -1,3 +1,4 @@
+//! Tests that write frames to disk for the capture and review scripts.
 use super::*;
 use crate::Key;
 
@@ -42,7 +43,6 @@ fn ansi_rows(cv: &crate::art::Canvas) -> Vec<String> {
 
 type Set = Box<dyn Fn(&mut CapyPose)>;
 
-/// Every rig pose: rest silhouettes, walk frames, transitions, the big poses.
 fn rig_sets() -> Vec<(String, Set)> {
     let mut sets: Vec<(String, Set)> = vec![
         ("sit".into(), Box::new(|_| {})),
@@ -61,7 +61,6 @@ fn rig_sets() -> Vec<(String, Set)> {
             }),
         ));
     }
-    // the three quarter steps: in-betweens 2, 4 and 6 of the 7
     for k in [0.25f32, 0.5, 0.75] {
         sets.push((
             format!("sit>stand {k}"),
@@ -139,7 +138,6 @@ fn rig_sets() -> Vec<(String, Set)> {
     sets
 }
 
-/// The body of one rig pose: a soak over the pool.
 fn rig_body(a: &App, name: &str, set: &Set, w: u16, h: u16) -> crate::art::Body {
     let mut body = a.capy_host_body();
     set(&mut body.cpose);
@@ -150,7 +148,6 @@ fn rig_body(a: &App, name: &str, set: &Set, w: u16, h: u16) -> crate::art::Body 
     body
 }
 
-/// One rig pose drawn alone (the soak at the pool over drawn water).
 fn rig_canvas(a: &App, name: &str, set: &Set, w: u16, h: u16) -> crate::art::Canvas {
     let pool = Some(art::pool(w, h));
     let body = rig_body(a, name, set, w, h);
@@ -167,7 +164,6 @@ fn rig_canvas(a: &App, name: &str, set: &Set, w: u16, h: u16) -> crate::art::Can
     cv
 }
 
-/// Rig silhouettes, one per panel: `RIG=file.ans SIZE=96x22 cargo test --lib dump_rig`.
 #[test]
 fn dump_rig() {
     let Ok(path) = std::env::var("RIG") else {
@@ -191,10 +187,6 @@ fn dump_rig() {
     std::fs::write(path, out).unwrap();
 }
 
-/// The judge panel's frames (`scripts/capy_panel.sh`): `CAPY_PANEL=dir cargo test --lib
-/// capybara::tests::dump_panel` writes `<animation>-<i>.ans`, one 96x22 capture per frame
-/// with only the capybara drawn (snout left), for seated, walk, roll, getting up, lying
-/// down, graze, stretch and wading into the pool.
 #[test]
 fn dump_panel() {
     let Ok(dir) = std::env::var("CAPY_PANEL") else {
@@ -215,7 +207,6 @@ fn dump_panel() {
                 Box::new(move |p: &mut CapyPose| {
                     p.sil = stand;
                     p.walking = true;
-                    // the eight frames the judges passed: every other one of the 16
                     p.step = (2 * q) as f32;
                 }) as Set
             })
@@ -283,7 +274,6 @@ fn dump_panel() {
             .unwrap();
         }
     }
-    // wading in: the real soak idle, caught as it goes in, only the capybara kept
     let mut a = capy(w, h, 5);
     run(&mut a, 0.3);
     art::hush(&mut a);
@@ -294,8 +284,6 @@ fn dump_panel() {
         let sink = a.capy_pose().sink;
         if k < 4 && sink >= [0.01, 0.4, 0.75, 1.0][k] {
             let cv = crate::art::frame(&a, false);
-            // the capybara and the whole pool it walks into (the same water in every
-            // frame, so a piece of it never floats beside the animal)
             let pool = art::pool(w, h);
             let wet = |i: usize| {
                 let (x, y) = ((i % cv.w) as i32, (i / cv.w) as i32);
@@ -316,7 +304,6 @@ fn dump_panel() {
     assert_eq!(k, 4, "the soak never went all the way in");
 }
 
-/// ANSI rows of the cells `keep` picks (foreground and background colours).
 fn panel_rows(cv: &crate::art::Canvas, keep: impl Fn(usize) -> bool) -> Vec<String> {
     (0..cv.h)
         .map(|y| {
@@ -343,9 +330,6 @@ fn panel_rows(cv: &crate::art::Canvas, keep: impl Fn(usize) -> bool) -> Vec<Stri
         .collect()
 }
 
-/// Frames for the docs: `DUMP=dir cargo test --lib capybara::tests::dump_frames`
-/// writes `poses.ans` (seated, graze, soak, nap, bird, melon, p, roll, muddy side by
-/// side) and `capybara-<variant>.ans` for each variant.
 #[test]
 fn dump_frames() {
     let Ok(dir) = std::env::var("DUMP") else {
