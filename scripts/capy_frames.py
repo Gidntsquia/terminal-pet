@@ -21,7 +21,7 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
-PX, PY = 6, 8  # one sextant pixel, in picture pixels (a terminal cell is 1:2, 12 x 24)
+PX, PY = 6, 8
 CW, CH = 2 * PX, 3 * PY
 BG = (0x10, 0x12, 0x18)
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
@@ -30,7 +30,6 @@ SGR = re.compile(r"\x1b\[([0-9;]*)m")
 
 
 def sextant_bits(ch):
-    """The 2x3 cell bits (bit 0 top left .. bit 5 bottom right) of a block or sextant."""
     c = ord(ch)
     if 0x1FB00 <= c <= 0x1FB3B:
         n = c - 0x1FB00 + 1
@@ -43,7 +42,6 @@ def sextant_bits(ch):
 
 
 def cells(text):
-    """Rows of (char, fg, bg) parsed from SGR text."""
     out = []
     for line in text.split("\n"):
         row, fg, bg, pos = [], None, None, 0
@@ -78,7 +76,6 @@ def cells(text):
 
 
 def render(text):
-    """The whole capture as a picture, sextant pixels PX x PY."""
     rows = cells(text)
     w = max([len(r) for r in rows] + [1])
     img = Image.new("RGB", (w * CW, len(rows) * CH), BG)
@@ -111,7 +108,6 @@ def render(text):
 
 
 def bbox(img):
-    """Box of everything that is not terminal background (None if empty)."""
     px = img.load()
     xs, ys = [], []
     for y in range(img.height):
@@ -130,7 +126,6 @@ def pad(box, img, m):
 
 
 def code_mark(img, code):
-    """CODE in the top-left corner, white on black, big enough to read after scaling."""
     if not code:
         return img
     d = ImageDraw.Draw(img)
@@ -145,7 +140,6 @@ def is_picture(src):
 
 
 def load(src):
-    """A frame as a picture: a terminal dump is drawn, a picture file is read."""
     if is_picture(src):
         return Image.open(src).convert("RGB")
     return render(open(src, encoding="utf-8").read())
@@ -168,7 +162,6 @@ def frame(src, out, code=None, label=None):
 def strip(out, title, srcs, code=None, cols=None, prefix=""):
     imgs = [load(s) for s in srcs]
     if any(is_picture(s) for s in srcs):
-        # pictures are already cropped: centre each on one canvas of the largest size
         W, H = max(i.width for i in imgs), max(i.height for i in imgs)
         canv = []
         for i in imgs:

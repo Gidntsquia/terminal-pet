@@ -79,14 +79,11 @@ ANSWER = "capybara"
 JUDGES = 3
 CANDS = 3
 HOURS = 8.0
-AT_ONCE = 2  # the usage guard allows two headless runs at once
-STEP_TIMEOUT = 900  # seconds a judge may take for one reply
-BASE_FRAMES = os.path.join(R12, "round-21", "ans")  # a05fd1a's capture
-# the two sets the owner rejected, judged before any round counts
+AT_ONCE = 2
+STEP_TIMEOUT = 900
+BASE_FRAMES = os.path.join(R12, "round-21", "ans")
 REJECTED = [("round 11", os.path.join(ROOT, "plans", "r11", "round-3", "ans")),
             ("round 9", os.path.join(R12, "calib-r9"))]
-# every animation in judging order, with its frame count, frames per strip row, what it
-# shows, and which photos go beside it (R10: the sitting sheet for the three sitting ones)
 ANIMS = [
     ("walk", 8, 4, "walk, the animal walking to the left, one full stride", ("standing",)),
     ("roll", 7, 4, "roll, the animal lying on its belly flops onto its side, onto its back, "
@@ -106,14 +103,12 @@ NAMES = [a[0] for a in ANIMS]
 SITTING = ("seated", "situp", "getup")
 COUNTS = {a[0]: a[1] for a in ANIMS}
 PARTS = ("back", "neck", "head", "face", "legs", "feet", "coat")
-# words a judge may use for a part, read as that part
 SYNONYMS = {"body": "back", "belly": "back", "rump": "back", "torso": "back", "outline": "back",
             "back/body": "back", "barrel": "back", "throat": "neck", "ear": "head", "ears": "head",
             "skull": "head", "eye": "face", "eyes": "face", "nose": "face", "muzzle": "face",
             "snout": "face", "mouth": "face", "leg": "legs", "foot": "feet", "paws": "feet",
             "paw": "feet", "toes": "feet", "fur": "coat", "colour": "coat", "color": "coat",
             "colours": "coat", "colors": "coat"}
-# what a candidate may change; the files whose constants are the table's parameters
 PARAM_FILES = ["scripts/capy_parts.py", "src/capybara.rs", "src/capybara_art.rs"]
 SOURCES = PARAM_FILES + ["src/capybara_frames.rs", "scripts/capy_frames.py",
                          "scripts/capy_panel.sh", "scripts/capy_panel.py",
@@ -148,7 +143,6 @@ def hashes():
 
 
 def sections(path):
-    """A prompt file's `=== NAME` sections."""
     text = open(path, encoding="utf-8").read()
     if ANSWER in text.lower():
         sys.exit(f"{path} names the animal: take it out")
@@ -174,10 +168,7 @@ def save(path, data):
     os.replace(path + ".tmp", path)
 
 
-# ---- frames and pictures -------------------------------------------------------------------
-
 def frames_in(d):
-    """{animation: [frame files in order]} for the animations found in folder d."""
     out = {}
     for name in NAMES:
         fs = []
@@ -227,16 +218,12 @@ def fit(img, w, h):
 
 
 def photo_sheets():
-    """The uncaptioned photo pictures, built once into plans/r13/photos/, every animal facing
-    left like the drawings: {"standing", "lying", "swimming", "sitting": path}."""
     pd = os.path.join(R13, "photos")
     os.makedirs(pd, exist_ok=True)
     paths = {k: os.path.join(pd, f"{k}.png") for k in ("standing", "lying", "swimming", "sitting")}
     if all(os.path.exists(p) for p in paths.values()):
         return paths
     white = (255, 255, 255)
-    # standing: photo 028 (cropped to the animal, mirrored) over four Muybridge frames
-    # (mirrored, the plate's frame numbers cut off)
     p028 = Image.open(os.path.join(REF, "028.jpg")).convert("RGB").crop((1750, 2250, 5700, 4520))
     p028 = fit(ImageOps.mirror(p028), 1480, 900)
     plates = []
@@ -250,7 +237,6 @@ def photo_sheets():
     for i, p in enumerate(plates):
         sheet.paste(p, (10 + i * 372, p028.height + 20))
     sheet.save(paths["standing"])
-    # lying: kilby (cropped to the animal) over sleeping; both already face left
     kil = Image.open(os.path.join(REF, "kilby.jpg")).convert("RGB").crop((950, 450, 4600, 2600))
     kil = fit(kil, 1400, 820)
     slp = fit(Image.open(os.path.join(REF, "sleeping.jpg")).convert("RGB"), 1400, 640)
@@ -258,11 +244,8 @@ def photo_sheets():
     sheet.paste(kil, ((1420 - kil.width) // 2, 10))
     sheet.paste(slp, ((1420 - slp.width) // 2, kil.height + 20))
     sheet.save(paths["lying"])
-    # swimming: photo 055 cropped to the head and back above the water, mirrored
     swim = Image.open(os.path.join(REF, "055.jpg")).convert("RGB").crop((600, 1300, 6400, 4000))
     fit(ImageOps.mirror(swim), 1400, 700).save(paths["swimming"])
-    # sitting (R10): the Commons photo "Capybara Sitting Sideways", cropped to the animal
-    # and mirrored so it faces left
     sit = Image.open(os.path.join(REF, "sitting_sideways.jpg")).convert("RGB").crop((180, 50, 820, 620))
     sit = ImageOps.mirror(sit)
     sit.resize((sit.width * 2, sit.height * 2), Image.LANCZOS).save(paths["sitting"])
@@ -278,7 +261,6 @@ def new_code(rng, used):
 
 
 def pictures(frames, jd, blind_i, rng):
-    """Judge pictures: [(animation or None, coded picture, code)], the blind frame first."""
     os.makedirs(jd, exist_ok=True)
     used = set()
     walk = frames["walk"]
@@ -295,8 +277,6 @@ def pictures(frames, jd, blind_i, rng):
     return out
 
 
-# ---- replies -------------------------------------------------------------------------------
-
 def message(text, paths):
     content = [{"type": "text", "text": text}]
     for path in paths:
@@ -307,7 +287,6 @@ def message(text, paths):
 
 
 def fields(reply):
-    """{KEY: [values]} for the CODES, ANIMAL, OVERALL, FAULT, RANK and CLAIM n lines."""
     out = {}
     for line in reply.splitlines():
         line = line.strip().lstrip("-*>• ").strip("`*").strip()
@@ -342,8 +321,6 @@ def parse_blind(reply, code):
 
 
 def parse_anim(reply, code):
-    """OVERALL plus zero or more faults (R6: none is a valid reply). A FAULT line with its
-    five fields but an empty photo or drawing half is left out and counted (R7)."""
     got = fields(reply)
     bad = code_check(got, code)
     if bad:
@@ -376,7 +353,6 @@ def parse_anim(reply, code):
 
 
 def parse_rank(reply, codes):
-    """codes: {code: animation}. The reply ranks every animation once, worst first."""
     got = fields(reply)
     if "RANK" not in got:
         return "the RANK line is missing"
@@ -407,9 +383,6 @@ class UsageLimit(RuntimeError):
 
 
 def converse(who, cwd, turns, retry, jd, attempt):
-    """One launch, one conversation: each turn (tag, text, pictures, check) is sent after the
-    last is answered, and a reply that cannot be read is asked for once more.
-    Returns (records, cost)."""
     os.makedirs(cwd, exist_ok=True)
     os.makedirs(jd, exist_ok=True)
     events = open(os.path.join(jd, f"events-{attempt}.jsonl"), "w", encoding="utf-8")
@@ -473,7 +446,6 @@ def converse(who, cwd, turns, retry, jd, attempt):
 
 
 def launch(who, cwd, turns, retry, jd):
-    """A conversation launched at most twice: {launches, cost, turns, error}."""
     rec = {"launches": 0, "cost": 0.0, "turns": [], "error": None}
     for attempt in (1, 2):
         rec["launches"] += 1
@@ -482,7 +454,7 @@ def launch(who, cwd, turns, retry, jd):
         except UsageLimit as e:
             rec["error"] = f"attempt {attempt}: usage limit: {e}"
             return rec
-        except Exception as e:  # noqa: BLE001 - a dead run is logged and launched again
+        except Exception as e:
             rec["error"] = f"attempt {attempt}: {e}"
             continue
         rec["cost"] += cost
@@ -496,7 +468,6 @@ def launch(who, cwd, turns, retry, jd):
 
 
 def judge(j, pics, photos, texts, jd, frames, rng):
-    """Judge j: the blind step, every animation, then the ranking."""
     k = sum(1 for name, _, _ in pics if name)
     turns = []
     for name, path, code in pics:
@@ -513,7 +484,7 @@ def judge(j, pics, photos, texts, jd, frames, rng):
         turns.append((name, text, [path] + [photos[x] for x in kinds],
                       lambda r, c=code: parse_anim(r, c)))
     again = [(name, path, code) for name, path, code in pics if name]
-    rng.shuffle(again)  # R11: the order shuffled per judge
+    rng.shuffle(again)
     codes = {code: name for name, _, code in again}
     turns.append(("rank", texts["RANK"].replace("{K}", str(k)), [p for _, p, _ in again],
                   lambda r: parse_rank(r, codes)))
@@ -523,15 +494,13 @@ def judge(j, pics, photos, texts, jd, frames, rng):
 
 
 def second_pass(recs, frames, photos, texts, out, rng):
-    """R8: one conversation sees every major of the set beside its frames and photos and
-    answers CONFIRM or REJECT; sets `confirmed` on each major fault. Returns its record."""
     turns, slots = [], []
     for name, _, cols, what, kinds in ANIMS:
         claims = [(r["judge"], f) for r in recs for t in r["turns"] if t["name"] == name
                   for f in t["faults"] if f["sev"] == "major"]
         if not claims:
             continue
-        rng.shuffle(claims)  # no claim's place says which judge made it
+        rng.shuffle(claims)
         pic = os.path.join(out, "filter", f"{name}.png")
         os.makedirs(os.path.dirname(pic), exist_ok=True)
         strip(pic, " ", frames[name], None, cols)
@@ -556,8 +525,6 @@ def second_pass(recs, frames, photos, texts, out, rng):
     return rec
 
 
-# ---- scoring -------------------------------------------------------------------------------
-
 def confirmed(rec, name=None):
     return [(t["name"], f) for t in rec["turns"] if "faults" in t and name in (None, t["name"])
             for f in t["faults"] if f["sev"] == "major" and f.get("confirmed")]
@@ -568,7 +535,6 @@ def named(rec):
 
 
 def mark(rec):
-    """One judge's verdict: PASS when it named the animal and none of its majors stands."""
     if rec["error"] or not rec["turns"]:
         return "ERROR"
     return "PASS" if named(rec) and not confirmed(rec) else "FAIL"
@@ -583,8 +549,6 @@ def ranking(rec):
 
 
 def target_of(recs):
-    """R11: the animation most judges rank worst among those with a confirmed major; ties go
-    to the higher score, then to the worse mean rank."""
     per = per_anim(recs)
     live = [n for n in NAMES if per[n] > 0]
     if not live:
@@ -599,8 +563,6 @@ def target_of(recs):
 
 
 def agreement(recs):
-    """R13: confirmed majors grouped by (animation, part): [(animation, part, judges, texts)],
-    those two or more judges named first."""
     g = {}
     for r in recs:
         for name, f in confirmed(r):
@@ -612,8 +574,6 @@ def agreement(recs):
 
 
 def judge_sets(sets, rng):
-    """Three fresh judges and one second pass on each set [(frames, out folder, seed)], all
-    from one pool of AT_ONCE. Returns one result dict per set and writes each result.json."""
     texts, ftexts = sections(PROMPT), sections(FILTER)
     photos = photo_sheets()
     tasks = []
@@ -651,11 +611,7 @@ def judge_sets(sets, rng):
     return res
 
 
-# ---- reporting -------------------------------------------------------------------------------
-
 def summary(rec, m):
-    """One judge on one log line: verdict, blind answer, confirmed/claimed majors per
-    animation, and the animation it ranked worst."""
     if m == "ERROR":
         return f"J{rec['judge']} ERROR ({rec['error']})"
     per = []
@@ -710,7 +666,6 @@ def print_set(label, d):
 
 
 def print_faults(d, only=None):
-    """The overall sentences and the confirmed majors, those of two or more judges first."""
     for r in d["judges"]:
         for t in r["turns"]:
             if "overall" in t and only in (None, t["name"]):
@@ -723,7 +678,6 @@ def print_faults(d, only=None):
 
 
 def faults_rows(label, d):
-    """R13: every confirmed major group into faults.tsv, single-judge ones included."""
     new = not os.path.exists(FAULTS)
     with open(FAULTS, "a") as f:
         if new:
@@ -733,8 +687,6 @@ def faults_rows(label, d):
             text = " // ".join(texts).replace("\t", " ").replace("\n", " ")
             f.write(f"{label}\t{a}\t{p}\t{len(js)}\t{work}\t{text}\n")
 
-
-# ---- the table -----------------------------------------------------------------------------
 
 def tsv_rows():
     if not os.path.exists(TSV):
@@ -753,7 +705,6 @@ def tsv_add(row):
 
 
 def consts_of(path, text):
-    """{NAME: value} for a source file's upper-case constants (python by ast, Rust by regex)."""
     out = {}
     if path.endswith(".py"):
         try:
@@ -779,7 +730,6 @@ def consts_of(path, text):
 
 
 def consts_at(ref):
-    """Every parameter at a git ref, or in the working tree for ref None."""
     out = {}
     for p in PARAM_FILES:
         if ref is None:
@@ -812,7 +762,6 @@ def flat(v):
 
 
 def near(a, b):
-    """R5: two values within 5% of each other, number by number."""
     fa, fb = flat(a), flat(b)
     if fa is None or fb is None:
         return a == b
@@ -829,8 +778,6 @@ def params_text(diff):
 
 
 def tried(diff):
-    """R5: the candidate's parameters that land within 5% of a value a discard or
-    old-prompt row already tried: [(name, value, row, its value)]."""
     hits = []
     for e in load(PARAMS, []):
         if e["status"] not in ("discard", "old-prompt"):
@@ -842,8 +789,6 @@ def tried(diff):
 
 
 def import_old():
-    """R4: rounds 1-20 of the round-12 panel as old-prompt rows (score = its claimed majors,
-    there being no second pass then), parameters diffed between the rounds' commits."""
     if any(r["status"] == "old-prompt" for r in tsv_rows()):
         sys.exit("results.tsv already holds the old-prompt rows")
     shas = {}
@@ -870,7 +815,6 @@ def import_old():
                  "fault": subject[:200], "params": params_text(diff), "time": when})
         plist.append({"row": f"r12-{n}", "status": "old-prompt", "target": "all", "params": diff})
         prev = sha
-    # round 21's changes were tried too, though that round was never judged by the old panel
     if 21 in shas or prev:
         diff = param_diff(consts_at(prev), consts_at("a05fd1a"))
         plist.append({"row": "r12-21", "status": "old-prompt", "target": "all", "params": diff})
@@ -879,7 +823,6 @@ def import_old():
 
 
 def history(anim):
-    """R5: the 20 best rows (best last, as OPRO shows them) and every row for the target."""
     rows = tsv_rows()
     new = [r for r in rows if r["status"] in ("keep", "discard")]
     old = [r for r in rows if r["status"] == "old-prompt"]
@@ -898,8 +841,6 @@ def history(anim):
                       f"{m.group(1) if m else '?'} {r['status']} posture {r['posture_failures']} | "
                       f"{r['fault'][:110]} | {r['params'][:400]}")
 
-
-# ---- the loop ------------------------------------------------------------------------------
 
 def need_calibration():
     cal = load(CALIBRATED, {})
@@ -943,7 +884,6 @@ def row_of(n, k, sha, d, post, status, target, fault, diff):
 
 
 def baseline(rng):
-    """Round 1's first step (R1): the kept best is scored by the new pipeline."""
     need_calibration()
     if load(STATE):
         sys.exit("the baseline is already scored (plans/r13/state.json)")
@@ -974,8 +914,6 @@ def baseline(rng):
 
 
 def cand(k, fault, change):
-    """The working tree becomes candidate k of this round: checked, committed on its own
-    branch, captured, and the tree returned to the kept best."""
     st = load(STATE) or sys.exit("run --baseline first")
     n = st["round"]
     if str(k) in st["cands"]:
@@ -1081,10 +1019,6 @@ def judge_round(rng):
 
 
 def rejudge(rng):
-    """One more draw of three judges and a second pass on the baseline's frames and on the
-    kept best's, for the report's question of how far a score moves between draws. Rows go to
-    plans/r13/rejudge.tsv and lines to plans/r13/rejudge/LOG.md; results.tsv, JUDGE_LOG.md,
-    faults.tsv and state.json are not touched, so a draw here keeps or discards nothing."""
     need_calibration()
     st = load(STATE) or sys.exit("run --baseline first")
     kept = st["kept"]

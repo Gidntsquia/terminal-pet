@@ -16,7 +16,6 @@ FG = (0xD0, 0xD0, 0xD0)
 
 
 def sextant_bits(ch):
-    """The 2x3 cell bits (bit 0 top left .. bit 5 bottom right) of a block or sextant."""
     c = ord(ch)
     if 0x1FB00 <= c <= 0x1FB3B:
         n = c - 0x1FB00 + 1
@@ -29,7 +28,6 @@ def sextant_bits(ch):
 
 
 def blocks(d, ch, x, y, fg):
-    """Fill block and sextant characters as rectangles (DejaVu has no sextant glyphs)."""
     b = sextant_bits(ch)
     if b is None:
         return False

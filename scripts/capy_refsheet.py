@@ -15,11 +15,11 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import capy_frames as cf  # noqa: E402
+import capy_frames as cf
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REF = os.path.join(ROOT, "plans", "r8", "ref")
-H = 220  # every picture's height
+H = 220
 GAP, LAB = 12, 34
 PANEL = (0x28, 0x2C, 0x34)
 
@@ -35,7 +35,6 @@ def photo(name):
 
 
 def crop(img, f):
-    """The part of a photo the animal fills (fractions of width and height)."""
     w, h = img.size
     return img.crop((round(f[0] * w), round(f[1] * h), round(f[2] * w), round(f[3] * h)))
 
@@ -45,7 +44,6 @@ def fit(img):
 
 
 def row(items):
-    """[(label, image)] side by side at height H, labels under them."""
     tiles = [(lab, fit(im)) for lab, im in items]
     w = sum(t.width for _, t in tiles) + GAP * (len(tiles) + 1)
     out = Image.new("RGB", (w, H + LAB + GAP), PANEL)
@@ -60,7 +58,7 @@ def row(items):
 
 
 def main(ans, out):
-    a = lambda n: term(os.path.join(ans, n + ".ans"))  # noqa: E731
+    a = lambda n: term(os.path.join(ans, n + ".ans"))
     rows = [
         ("Photo 028 (Laurent, CC BY-SA) beside the pet standing", row([
             ("photo 028", crop(photo("028.jpg"), (0.2, 0.42, 0.72, 0.98))),

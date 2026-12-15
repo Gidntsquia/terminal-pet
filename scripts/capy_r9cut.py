@@ -16,7 +16,6 @@ from PIL import Image, ImageSequence
 from scipy import ndimage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# animation: (gif, [frame numbers]); picked from the GIFs' runs of identical poses
 PICKS = {
     "seated": ("idle", [0]),
     "walk": ("walk", [5, 6, 7, 8, 9, 10, 11, 12]),
@@ -33,11 +32,10 @@ MARGIN = 20
 
 
 def animal_box(fr):
-    """Box of the largest brown patch (the animal) in a recorded frame."""
     a = np.asarray(fr).astype(int)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     m = (r > g + 8) & (g > b) & (r - b > 35) & (r > 60) & ((g - b) <= 90)
-    m[395:, :] = False  # the footer
+    m[395:, :] = False
     lab, n = ndimage.label(ndimage.binary_closing(m, iterations=3))
     sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
     ys, xs = np.nonzero(lab == 1 + int(np.argmax(sizes)))

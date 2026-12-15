@@ -31,7 +31,6 @@ def table(head, body):
 
 
 def passed(kept):
-    """The opening's last sentence: whether the kept best's own judging was a PASS."""
     try:
         d = json.load(open(os.path.join(ROOT, kept["result"], "result.json")))
     except (OSError, KeyError, ValueError):
