@@ -26,3 +26,8 @@ strip = true
 [profile.test]
 opt-level = 2
 debug = 0
+
+[lints.clippy]
+allow_attributes_without_reason = "warn"
+redundant_closure_for_method_calls = "warn"
+unwrap_used = "warn"

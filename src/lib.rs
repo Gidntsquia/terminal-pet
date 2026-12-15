@@ -346,7 +346,7 @@ fn run(
 /// `squid, cat, dog`: the names `--pet` accepts.
 fn pet_names() -> String {
     let mut v = vec!["squid"];
-    v.extend(Kind::ALL.iter().filter_map(|k| k.pet()).map(|p| p.name()));
+    v.extend(Kind::ALL.iter().filter_map(|k| k.pet()).map(pet::Pet::name));
     v.join(", ")
 }
 

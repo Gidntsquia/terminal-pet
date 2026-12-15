@@ -3,7 +3,7 @@
 use crate::app::{App, Flyer, Heart, Key, Kind, ease};
 use crate::art::{Body, PRESETS};
 use crate::link::Msg;
-use crate::pet::Throw;
+use crate::pet::{Pet, Throw};
 use rand::Rng;
 use rand::seq::SliceRandom;
 
@@ -29,7 +29,10 @@ pub const SCARE_T: f32 = 4.0;
 const AWAY_FAILSAFE: f32 = 45.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-#[allow(clippy::enum_variant_names)]
+#[allow(
+    clippy::enum_variant_names,
+    reason = "`Home::Home` is the pet at home, the state the others leave and return to"
+)]
 pub enum Home {
     Home,
     Pending { to: u32, t0: f32 },
@@ -319,7 +322,7 @@ impl App {
                     }
                 }
             }
-            Key::Play => match self.pet().map(|p| p.throws()) {
+            Key::Play => match self.pet().map(Pet::throws) {
                 Some(Throw::Bark) => self.send_bark(),
                 Some(Throw::Splash) => self.send_splash(),
                 thrown => self.send_thrown(thrown == Some(Throw::Mouse), y),
@@ -740,7 +743,7 @@ impl App {
                         let dist = d.abs().max(10.0);
                         let from_pid = ctl.parts[from];
                         let to_pid = ctl.parts[to];
-                        let thrown = self.kind_of(from_pid).pet().map(|p| p.throws());
+                        let thrown = self.kind_of(from_pid).pet().map(Pet::throws);
                         match thrown {
                             Some(Throw::Mouse) => {
                                 // the cat's turn: it throws the toy mouse
@@ -826,11 +829,11 @@ impl App {
     }
 
     pub fn mote_chars(&self) -> [char; 3] {
-        self.pet().map_or(['o', 'O', '\u{b0}'], |p| p.mote_chars())
+        self.pet().map_or(['o', 'O', '\u{b0}'], Pet::mote_chars)
     }
 
     pub fn stream_char(&self) -> char {
-        self.pet().map_or('o', |p| p.stream_char())
+        self.pet().map_or('o', Pet::stream_char)
     }
 
     /// Size factor and row shift for a guest of kind `k` in this pet's scene.
