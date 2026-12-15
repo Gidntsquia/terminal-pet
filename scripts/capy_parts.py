@@ -1,31 +1,10 @@
 #!/usr/bin/env python3
-"""The one capybara, defined once as parts and posed into every frame the pet shows.
+"""The one capybara, defined once as parts and posed into every frame the pet shows."""
 
-Run from the repo root with the Pillow venv (round 12):
-
-    plans/r8/venv/bin/python -I scripts/capy_parts.py preview OUT_DIR   # PNGs at 96x22
-    plans/r8/venv/bin/python -I scripts/capy_parts.py splice            # src/capybara_frames.rs
-
-The parts (template pixels: the seated sprite's grid, 100 x 93, ground under row 92):
-
-* the barrel: a tube of elliptical cross-sections along a spine that can bend and roll. Its
-  side outline (back peak over the hips, steep round rump, no tail, deep chest) follows Giles
-  Laurent's 028 side-view photo and Muybridge Plate 746; nose to rump is about 2.7 times the
-  depth.
-* the head: a box head about a quarter of the length, as one side-view raster in the seated
-  grid (tall blunt nose, mouth under it, deep jaw, small round ear at the top rear, eye high
-  and 56% back). It is placed whole (turned, flipped) so the eye, ear and nostril the renderer
-  draws land on it.
-* four legs: chains of capsules (upper leg, lower leg, foot; the hind leg has a hock), short
-  and dark below the belly, 4-toed blunt forefeet and longer flat hind feet.
-
-One band map shades all of it (`0`-`9` dark to light): on the barrel by where on the tube a
-point is (dark back ridge, red-brown flank, barely paler belly) and which way it faces (the
-underside in shadow); on the head by region (crown, jaw shadow); legs and feet dark. Every
-frame is these parts moved and drawn with a depth buffer: nothing is traced per frame.
-"""
-
+import argparse
 import math
+from collections import namedtuple
+from functools import cache
 import os
 import re
 import sys
@@ -40,8 +19,6 @@ GROUND = 93.0
 RU0, RW, RV0 = -64, 256, -48
 RH = TH + 60 - RV0
 SS = 4
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
 
 HEAD_K = 1.22
 HEAD_TRACE = [
@@ -139,6 +116,10 @@ WIDE_K = [(0.0, 0.84), (12.0, 0.9), (26.0, 0.99), (42.0, 1.08), (64.0, 1.08), (8
           (100.0, 0.95)]
 
 
+BARREL_LEN = 100.45
+Profile = namedtuple("Profile", "s top bot")
+
+
 def catmull(pts, n=10, closed=True):
     p = [np.array(q, float) for q in pts]
     m = len(p)
@@ -158,6 +139,7 @@ def catmull(pts, n=10, closed=True):
     return [tuple(q) for q in out]
 
 
+@cache
 def profile():
     outline = catmull(BARREL_TOP, closed=False) + catmull(BARREL_BOT[::-1], closed=False)
     k = 10
@@ -173,11 +155,11 @@ def profile():
             s.append((x + 0.5) / k)
             top.append(col[0] / k)
             bot.append((col[-1] + 1) / k)
-    return np.array(s), np.array(top), np.array(bot)
+    assert s[-1] == BARREL_LEN, s[-1]
+    return Profile(np.array(s), np.array(top), np.array(bot))
 
 
-PROF_S, PROF_TOP, PROF_BOT = profile()
-BARREL_LEN = PROF_S[-1]
+HeadRaster = namedtuple("HeadRaster", "band x0 y0")
 
 
 def _stand_of(X, Y):
@@ -210,6 +192,7 @@ def ear_mask(su, sv):
     return (np.abs((su - cx) / rx) ** EAR_N + dy ** EAR_N <= 1.0) & (sv <= cy + ry)
 
 
+@cache
 def head_raster():
     x0, y0, x1, y1 = -4, -4, 60, 50
     w, h = (x1 - x0) * SS, (y1 - y0) * SS
@@ -227,25 +210,23 @@ def head_raster():
     band = head_shade(X, Y)
     band = np.where(m, band, -1.0)
     band[e] = 3.3
-    return band, x0, y0
-
-
-HEAD_BAND, HEAD_X0, HEAD_Y0 = head_raster()
+    return HeadRaster(band, x0, y0)
 
 HEAD_HALF_W = [(0.0, 10.4), (5.8, 11.8), (14.0, 12.6), (23.0, 12.8), (35.0, 12.8), (46.0, 11.8)]
 EAR_Z, EAR_T = 6.7, 1.4
 
 
+@cache
 def head_volume():
-    h, w = HEAD_BAND.shape
-    ys = (np.arange(h) + 0.5) / SS + HEAD_Y0
-    xs = (np.arange(w) + 0.5) / SS + HEAD_X0
+    h, w = head_raster().band.shape
+    ys = (np.arange(h) + 0.5) / SS + head_raster().y0
+    xs = (np.arange(w) + 0.5) / SS + head_raster().x0
     X, Y = np.meshgrid(xs - HEAD_PIVOT[0], ys - HEAD_PIVOT[1])
     c, si = math.cos(HEAD_STAND_A), math.sin(HEAD_STAND_A)
     su = HEAD_STAND_AT[0] + c * X + si * Y
     sv = HEAD_STAND_AT[1] - si * X + c * Y
-    ear = ear_mask(su, sv) & (HEAD_BAND >= 0)
-    body = (HEAD_BAND >= 0) & ~ear
+    ear = ear_mask(su, sv) & (head_raster().band >= 0)
+    body = (head_raster().band >= 0) & ~ear
     rows = np.arange(h)[:, None].repeat(w, 1).astype(float)
     any_ = body.any(0)
     top = np.where(any_, np.where(body, rows, np.inf).min(0), 0.0)
@@ -256,25 +237,24 @@ def head_volume():
     rel = np.abs(srel)
     wmax = np.interp(X + HEAD_PIVOT[0], [a for a, _ in HEAD_HALF_W], [b for _, b in HEAD_HALF_W])
     half_w = np.maximum(wmax * (1 - rel ** 3) ** (1 / 3), 0.5)
-    jj, ii = np.nonzero(HEAD_BAND >= 0)
+    jj, ii = np.nonzero(head_raster().band >= 0)
     us, vs = [], []
     for oy in (0.25, 0.75):
         for ox in (0.25, 0.75):
-            us.append((ii + ox) / SS + HEAD_X0)
-            vs.append((jj + oy) / SS + HEAD_Y0)
+            us.append((ii + ox) / SS + head_raster().x0)
+            vs.append((jj + oy) / SS + head_raster().y0)
     k = 4
     t = lambda a: np.tile(a[jj, ii], k)
     jaw = head_jaw(X + HEAD_PIVOT[0], Y + HEAD_PIVOT[1])
-    return (np.concatenate(us), np.concatenate(vs), t(HEAD_BAND), t(half_w), t(ear),
+    return (np.concatenate(us), np.concatenate(vs), t(head_raster().band), t(half_w), t(ear),
             t(srel), t(half / SS), t(wmax), t(jaw))
 
 
-HEAD_VOL = head_volume()
 HEAD_AXIS_V = float(HEAD_PIVOT[1])
 
 
 def head_roll_points(roll):
-    U, V, B, W, E, R, H, WM, J = HEAD_VOL
+    U, V, B, W, E, R, H, WM, J = head_volume()
     if abs(roll) < 1e-9:
         return U, V, np.zeros(len(U)), B
     c, s = math.cos(roll), math.sin(roll)
@@ -387,9 +367,12 @@ class Pose:
         self.below = False
 
 
-REST = Pose("rest", None)
-REST.neck = (HEAD_STAND_AT[0] - BARREL_U0, SPINE_V - HEAD_STAND_AT[1])
-REST.scruff = 0.0
+@cache
+def rest_pose():
+    p = Pose("rest", None)
+    p.neck = (HEAD_STAND_AT[0] - BARREL_U0, SPINE_V - HEAD_STAND_AT[1])
+    p.scruff = 0.0
+    return p
 
 
 def alpha_of(p):
@@ -397,12 +380,12 @@ def alpha_of(p):
         return p.alpha
     ks = np.array([k[0] for k in p.knots])
     ka = np.array([k[1] for k in p.knots])
-    return np.interp(PROF_S, ks, ka)
+    return np.interp(profile().s, ks, ka)
 
 
 def spine(p):
     a = alpha_of(p)
-    ds = np.diff(PROF_S, prepend=PROF_S[0]) * p.len_k
+    ds = np.diff(profile().s, prepend=profile().s[0]) * p.len_k
     t = np.stack([np.cos(a), np.sin(a)], 1)
     P = np.cumsum(t * ds[:, None], 0)
     P = P - P[0] + np.array(p.anchor, float)
@@ -412,7 +395,7 @@ def spine(p):
 
 def station(p, s):
     P, t, n, a = spine(p)
-    i = int(np.clip(np.searchsorted(PROF_S, s), 0, len(PROF_S) - 1))
+    i = int(np.clip(np.searchsorted(profile().s, s), 0, len(profile().s) - 1))
     return P[i], t[i], n[i], a[i]
 
 
@@ -432,14 +415,10 @@ def from_world(p, s, w):
     return float(d @ t), float(d @ n)
 
 
-_BONES = {}
-
-
+@cache
 def stand_bones(hind):
-    if hind not in _BONES:
-        leg = next(g for g in stand().legs if g.hind == hind and g.near)
-        _BONES[hind] = [math.dist(a, b) for a, b in zip(leg.pts, leg.pts[1:])]
-    return _BONES[hind]
+    leg = next(g for g in stand().legs if g.hind == hind and g.near)
+    return [math.dist(a, b) for a, b in zip(leg.pts, leg.pts[1:])]
 
 
 def true_bones(hind, pts):
@@ -455,7 +434,7 @@ def leg_rest(hind, near, pts, dls=None):
     s = HIND_S if hind else FORE_S
     side = 1 if near else -1
     dls = dls or [LEG_DL] * len(pts)
-    pts = [(*from_world(REST, s, q), side * d) for q, d in zip(pts, dls)]
+    pts = [(*from_world(rest_pose(), s, q), side * d) for q, d in zip(pts, dls)]
     return Leg(hind, near, true_bones(hind, pts))
 
 
@@ -504,7 +483,7 @@ class Canvas:
         sh = lambda a: a.reshape(RH, SS, RW, SS).transpose(0, 2, 1, 3).reshape(RH, RW, SS * SS)
         b, g = sh(self.b), sh(self.g)
         filled = b >= 0
-        return np.where(filled, g, 0).sum(2) / np.maximum(filled.sum(2), 1) > DITHER
+        return np.where(filled, g, 0).sum(2) / np.maximum(filled.sum(2), 1) > dither()
 
     def capsule(self, a, b, r0, r1, band, floor=None, bulge=0.3, rim=0.0):
         (ua, va, za), (ub, vb, zb) = a, b
@@ -533,12 +512,14 @@ class Canvas:
         b = self.b.reshape(RH, SS, RW, SS).transpose(0, 2, 1, 3).reshape(RH, RW, SS * SS)
         filled = (b >= 0).sum(2)
         mean = np.where(b >= 0, b, 0).sum(2) / np.maximum(filled, 1)
-        thr = DITHER
+        thr = dither()
         q = np.clip(np.floor(mean + thr), 0, 9).astype(int)
         return np.where(filled * 2 >= SS * SS, q, -1)
 
 
-DITHER = np.random.default_rng(12).random((RH, RW))
+@cache
+def dither():
+    return np.random.default_rng(12).random((RH, RW))
 
 
 BARREL_FUR = [(0.0, 2.6), (0.5, 2.85), (0.9, 3.3), (1.2, 3.9), (1.5, 4.5), (1.8, 4.95),
@@ -561,17 +542,17 @@ def tuck_of(p):
     if p.tuck_s is not None:
         return p.tuck_s
     lo, mid, hi = p.tuck_at
-    return p.tuck * np.interp(PROF_S, [lo, mid, hi], [0.0, 1.0, 0.0])
+    return p.tuck * np.interp(profile().s, [lo, mid, hi], [0.0, 1.0, 0.0])
 
 
 def barrel_points(p):
     P, t, n, a = spine(p)
-    top, bot = PROF_TOP, PROF_BOT
-    A = (bot - top) / 2 * (1 + (p.depth_k - 1) * PROF_S / BARREL_LEN)
+    top, bot = profile().top, profile().bot
+    A = (bot - top) / 2 * (1 + (p.depth_k - 1) * profile().s / BARREL_LEN)
     E = SPINE_V - (top + bot) / 2
-    B = WIDE * A * np.interp(PROF_S, [k for k, _ in WIDE_K], [w for _, w in WIDE_K])
+    B = WIDE * A * np.interp(profile().s, [k for k, _ in WIDE_K], [w for _, w in WIDE_K])
     step = 0.12
-    ss = np.arange(0, len(PROF_S), max(1, int(round(step / (PROF_S[1] - PROF_S[0])))))
+    ss = np.arange(0, len(profile().s), max(1, int(round(step / (profile().s[1] - profile().s[0])))))
     th = np.linspace(0, 2 * np.pi, int(2 * np.pi * A.max() / 0.12), endpoint=False)
     S, T = np.meshgrid(ss, th, indexing="ij")
     a_ = A[S]
@@ -580,7 +561,7 @@ def barrel_points(p):
     if tw.any():
         h = h - np.where(np.cos(T) < 0, tw[S] * a_ * np.cos(T), 0.0)
     if p.scruff:
-        w = np.clip((NECK_SLOPE_TO - PROF_S[S]) / (NECK_SLOPE_TO - 4.0), 0, 1)
+        w = np.clip((NECK_SLOPE_TO - profile().s[S]) / (NECK_SLOPE_TO - 4.0), 0, 1)
         h = h - np.where(np.cos(T) > 0, p.scruff * w * np.cos(T), 0.0)
     l = B[S] * np.sin(T)
     c, si = math.cos(p.roll), math.sin(p.roll)
@@ -596,11 +577,11 @@ def barrel_points(p):
     if p.roll:
         fur = fur + (1 - c) / 2 * np.interp(d, [k for k, _ in BELLY_ROLL], [b for _, b in BELLY_ROLL])
     band = fur + light_of(up)
-    band -= NECK_DARK * np.clip((34.0 - PROF_S[S]) / 22.0, 0, 1) * (0.6 + 0.4 * np.clip(np.cos(T) + 0.3, 0, 1))
-    g = np.minimum(np.gradient(A, PROF_S), 0.0)
+    band -= NECK_DARK * np.clip((34.0 - profile().s[S]) / 22.0, 0, 1) * (0.6 + 0.4 * np.clip(np.cos(T) + 0.3, 0, 1))
+    g = np.minimum(np.gradient(A, profile().s), 0.0)
     band -= RUMP_RIM * (1.0 - 1.0 / np.sqrt(1.0 + g[S] ** 2))
     r0, r1, rk = RUMP_DARK
-    band -= rk * np.clip((PROF_S[S] - r0) / (r1 - r0), 0, 1) * np.clip(np.cos(T) + 0.4, 0, 1)
+    band -= rk * np.clip((profile().s[S] - r0) / (r1 - r0), 0, 1) * np.clip(np.cos(T) + 0.4, 0, 1)
     return u.ravel(), v.ravel(), z.ravel(), band.ravel()
 
 
@@ -619,8 +600,8 @@ def head_points(hp):
 
 def head_slices():
     out = []
-    U, V, E, WM = HEAD_VOL[0], HEAD_VOL[1], HEAD_VOL[4], HEAD_VOL[7]
-    for u in range(int(HEAD_X0), int(HEAD_X0) + HEAD_BAND.shape[1] // SS):
+    U, V, E, WM = head_volume()[0], head_volume()[1], head_volume()[4], head_volume()[7]
+    for u in range(int(head_raster().x0), int(head_raster().x0) + head_raster().band.shape[1] // SS):
         m = (~E) & (U >= u) & (U < u + 1)
         if not m.any():
             continue
@@ -732,7 +713,7 @@ def render(p, grey=False):
     cv.splat(u, v, z, band)
     fu, fv, fb, fz = head_points(hp)
     if p.throat is not None and len(p.throat) > 3 and p.throat[3] < 1.0 and abs(hp[5]) < 1e-9:
-        fb = fb + (1.0 - p.throat[3]) * head_jaw(HEAD_VOL[0], HEAD_VOL[1])
+        fb = fb + (1.0 - p.throat[3]) * head_jaw(head_volume()[0], head_volume()[1])
     mg = muzzle_grey(hp)
     if floor is not None:
         keep = fv < GROUND
@@ -1023,7 +1004,7 @@ def stretch(k):
 
 def leg_screen(p, hind, near, offs, fur=5):
     s = HIND_S if hind else FORE_S
-    dt0, dh0 = from_world(REST, s, HIP if hind else SHOULDER)
+    dt0, dh0 = from_world(rest_pose(), s, HIP if hind else SHOULDER)
     dl0 = LEG_DL if near else -LEG_DL
     c, si = math.cos(p.roll), math.sin(p.roll)
     pts = [(dt0, dh0, dl0)] + [(dt0 + a, dh0 + u * c - z * si, dl0 + u * si + z * c)
@@ -1038,7 +1019,7 @@ def lie():
     p.len_k = LIE_LEN_K
     p.tuck, p.tuck_at = LIE_TUCK
     if LIE_LIFT[0]:
-        p.tuck_s = tuck_of(p) + LIE_LIFT[0] * np.interp(PROF_S, LIE_LIFT[1], [0.0, 1.0, 1.0, 0.0])
+        p.tuck_s = tuck_of(p) + LIE_LIFT[0] * np.interp(profile().s, LIE_LIFT[1], [0.0, 1.0, 1.0, 0.0])
     p.ground, p.sink, p.clamp = True, LIE_SINK, True
     p.head_a = LIE_HEAD_A
     p.head_off = LIE_HEAD_OFF
@@ -1455,13 +1436,16 @@ def changes():
     return out
 
 
-_HIPS = {}
-
-
 def near_hip_u(p):
     leg = next(g for g in p.legs if g.hind and g.near)
     ((u, _, _),) = to_world(p, leg.s, [leg.pts[0]])
     return u
+
+
+@cache
+def settled_hip_u(end):
+    pose = (seated, stand, lie)[end]()
+    return near_hip_u(resolve(pose)[0])
 
 
 def change_shift(p):
@@ -1469,12 +1453,8 @@ def change_shift(p):
     if not m:
         return 0
     x, y, q = int(m.group(1)), int(m.group(2)), int(m.group(3))
-    ends = {0: seated, 1: stand, 2: lie}
-    for e in (x, y):
-        if e not in _HIPS:
-            _HIPS[e] = near_hip_u(resolve(ends[e]())[0])
     k = q / (SIL_STEPS + 1)
-    want = _HIPS[x] + (_HIPS[y] - _HIPS[x]) * k
+    want = settled_hip_u(x) + (settled_hip_u(y) - settled_hip_u(x)) * k
     return int(round(want - near_hip_u(resolve(p)[0])))
 
 
@@ -1689,6 +1669,7 @@ def bands_png(px, path, k=4):
     Image.fromarray(a).save(path)
 
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRAMES = os.path.join(ROOT, "src", "capybara_frames.rs")
 
 
@@ -1834,7 +1815,7 @@ pub const SIL_STEPS: u8 = {SIL_STEPS};
 /// How far from standing to swimming the two wading in-betweens are.
 pub const WADE_TWEEN: (f32, f32) = {WADE_TWEEN};
 """
-    head = """//! The capybara's drawn frames, all generated by `scripts/capy_parts.py` (round 12): one
+    head = """//! The capybara's drawn frames, all generated by `scripts/capy_parts.py`: one
 //! capybara defined once as parts (a barrel that bends and rolls, a box head, four legs
 //! with feet) with one band map, posed into every frame. Do not edit by hand: change the
 //! parts or a pose there and run
@@ -1865,36 +1846,45 @@ pub static TEMPLATES: &[Tpl] = &[
     imp = "use std::f32::consts::PI;\n\n"
     if not re.search(r"\bPI\b", text.replace(imp, "")):
         text = text.replace(imp, "")
-    open(FRAMES, "w").write(text)
+    with open(FRAMES, "w") as out_file:
+        out_file.write(text)
     print(f"wrote {FRAMES}: {len(out)} templates + SEATED", file=sys.stderr)
 
 
+def write_previews(out, only):
+    os.makedirs(out, exist_ok=True)
+    imgs = []
+    for p in poses() + changes() + tweens():
+        if only and p.name not in only:
+            continue
+        px, hp, gm = render(p, grey=True)
+        cells = preview(px, hp, h=32, x0=30.0, gm=gm, dry=LIE_DRY * lying_of(p.name))
+        ys = [y for _, y in cells]
+        xs = [x for x, _ in cells]
+        im = cells_png(cells, os.path.join(out, p.name + ".png"), h=32)
+        ImageDraw.Draw(im).text((4 + max(0, (min(xs) - 2) * 12), 2 + max(0, (min(ys) - 2) * 24)),
+                                p.name, fill=(200, 200, 200))
+        x_lo, x_hi = (min(xs) - 2) * 12, (max(xs) + 3) * 12
+        y_lo, y_hi = (min(ys) - 2) * 24, (max(ys) + 2) * 24
+        imgs.append(im.crop((max(0, x_lo), max(0, y_lo), x_hi, y_hi)))
+        bands_png(px, os.path.join(out, p.name + "_bands.png"))
+    sheet(imgs, os.path.join(out, "sheet.png"))
+
+
 def main():
-    if len(sys.argv) >= 3 and sys.argv[1] == "preview":
-        out = sys.argv[2]
-        os.makedirs(out, exist_ok=True)
-        only = sys.argv[3:] or None
-        imgs = []
-        for p in poses() + changes() + tweens():
-            if only and p.name not in only:
-                continue
-            px, hp, gm = render(p, grey=True)
-            cells = preview(px, hp, h=32, x0=30.0, gm=gm, dry=LIE_DRY * lying_of(p.name))
-            ys = [y for _, y in cells]
-            xs = [x for x, _ in cells]
-            im = cells_png(cells, os.path.join(out, p.name + ".png"), h=32)
-            ImageDraw.Draw(im).text((4 + max(0, (min(xs) - 2) * 12), 2 + max(0, (min(ys) - 2) * 24)),
-                                    p.name, fill=(200, 200, 200))
-            x_lo, x_hi = (min(xs) - 2) * 12, (max(xs) + 3) * 12
-            y_lo, y_hi = (min(ys) - 2) * 24, (max(ys) + 2) * 24
-            imgs.append(im.crop((max(0, x_lo), max(0, y_lo), x_hi, y_hi)))
-            bands_png(px, os.path.join(out, p.name + "_bands.png"))
-        sheet(imgs, os.path.join(out, "sheet.png"))
-        return
-    if len(sys.argv) >= 2 and sys.argv[1] == "splice":
+    parser = argparse.ArgumentParser(
+        prog="capy_parts", description=__doc__,
+        epilog="Run from the repo root: plans/r8/venv/bin/python -I scripts/capy_parts.py splice")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("splice", help="write src/capybara_frames.rs (about 7 minutes)")
+    preview_cmd = commands.add_parser("preview", help="write a PNG of each pose at 96x22")
+    preview_cmd.add_argument("dir", metavar="DIR", help="folder the PNGs go to")
+    preview_cmd.add_argument("names", nargs="*", help="only these poses (default: all)")
+    args = parser.parse_args()
+    if args.command == "splice":
         emit()
-        return
-    print(__doc__)
+    else:
+        write_previews(args.dir, args.names)
 
 
 if __name__ == "__main__":
