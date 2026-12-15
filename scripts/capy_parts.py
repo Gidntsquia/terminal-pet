@@ -115,7 +115,7 @@ HEAD_K = 1.22  # round 14: 1.12 (the round-13 judges, all three: small; 028: 1.0
 # the ear a notch inside the outline and no dip behind it; overlaid on the standing photo the
 # head sat about 9 px low, its chin at the belly line): the back of the skull rounded down
 # behind the ear, so with the head raised (`HEAD_DROP`) the ear stands clear over a dip
-HEAD_028 = [
+HEAD_TRACE = [
     (39.6, 46.0), (37.0, 42.5), (33.5, 39.0), (30.0, 36.0), (26.5, 33.6), (22.0, 33.6),
     (18.0, 34.4), (14.0, 35.3), (10.0, 36.2), (6.5, 36.9), (3.2, 37.5), (1.2, 38.4),
     (0.3, 39.8), (0.0, 43.0), (0.0, 47.0), (0.0, 51.5), (0.3, 54.6), (1.2, 56.5), (3.2, 57.4),
@@ -143,26 +143,26 @@ HEAD_028 = [
 # round 9 (the round-8 judges, all three: the chin as low as the belly, no throat): the
 # jaw rises from the chin toward its angle as in 028, halfway back from round 7's level
 # jaw, so the throat shows under the jaw's back
-NOSE_028 = (0.0, 46.0)
+NOSE_TRACE = (0.0, 46.0)
 
 
 HEAD_TILT = 0.0
-PIVOT_028 = (29.0, 46.0)
+PIVOT_TRACE = (29.0, 46.0)
 
 
 def _k(pt):
-    u = NOSE_028[0] + HEAD_K * (pt[0] - NOSE_028[0])
-    v = NOSE_028[1] + HEAD_K * (pt[1] - NOSE_028[1])
-    pu = NOSE_028[0] + HEAD_K * (PIVOT_028[0] - NOSE_028[0])
-    pv = NOSE_028[1] + HEAD_K * (PIVOT_028[1] - NOSE_028[1])
+    u = NOSE_TRACE[0] + HEAD_K * (pt[0] - NOSE_TRACE[0])
+    v = NOSE_TRACE[1] + HEAD_K * (pt[1] - NOSE_TRACE[1])
+    pu = NOSE_TRACE[0] + HEAD_K * (PIVOT_TRACE[0] - NOSE_TRACE[0])
+    pv = NOSE_TRACE[1] + HEAD_K * (PIVOT_TRACE[1] - NOSE_TRACE[1])
     c, s = math.cos(HEAD_TILT), math.sin(HEAD_TILT)
     du, dv = u - pu, v - pv
     return (pu + c * du + s * dv, pv - s * du + c * dv)
 
 
-HEAD_STAND = [_k(q) for q in HEAD_028]
+HEAD_STAND = [_k(q) for q in HEAD_TRACE]
 # the head's top line standing (the bridge of the nose to the ear), for the shading
-HEAD_TOP = sorted(_k(q) for q in HEAD_028[:9])
+HEAD_TOP = sorted(_k(q) for q in HEAD_TRACE[:9])
 # a small round ear set at the very back of the crown, barely above the outline
 # round 6 (the round-5 judges: a tall thin post): a small rounded cup wider than it is
 # tall, low at the back of the crown, barely above the outline
@@ -182,7 +182,7 @@ EAR_STAND = (*_k((23.2, 32.5)), 3.8, 3.3)  # round 8 (the round-7 judges: a poin
 # want a distinct rounded flap just behind the eye): where it was (further forward put it
 # within a cell of the eye at 60x20), narrower and 0.3 px taller, 3.8 by 3.3
 # round 15: 0.6 px higher and 0.7 px further back, so it still rises two sextant rows over
-# the boxier head's raised forehead (`HEAD_028`'s top line from the eye forward) and stays
+# the boxier head's raised forehead (`HEAD_TRACE`'s top line from the eye forward) and stays
 # a cell behind the eye at 60x20 (the seated-head test)
 # round 7 (the round-6 judges: low and forward, close behind the nose): just under the top
 # line, about two thirds of the way back to the ear
@@ -207,7 +207,7 @@ EAR_N = 3.0  # the ear's superellipse power: a round leaf (round 12: 2.0's top w
 # Every pose's head_a is relative to it (HEAD_STAND_A + the turn from the traced head).
 HEAD_STAND_A = 0.05  # round 11 (the round-10 judges: the seated head a level plank jutting over
 # the chest like a shelf; they want it tilted slightly nose-down, the sitting photo): 0.05
-HEAD_STAND_AT = _k(PIVOT_028)  # the pivot (back of the skull at mid-depth), world, standing
+HEAD_STAND_AT = _k(PIVOT_TRACE)  # the pivot (back of the skull at mid-depth), world, standing
 # standing and walking, the head turned this much further nose-down than traced (round 8:
 # the round-7 judges, all three: the nose straight forward; they want the muzzle below the
 # eye line, as in 028 and Plate 746)
