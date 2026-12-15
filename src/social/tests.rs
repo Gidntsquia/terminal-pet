@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::{Behavior, State};
 use crate::art::geo_s;
 
 fn mk(pid: u32, w: u16, h: u16) -> App {

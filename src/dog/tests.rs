@@ -1,5 +1,6 @@
 use super::*;
-use crate::pet;
+use crate::app::BURST;
+use crate::{Key, pet};
 
 pub fn dog(w: u16, h: u16, seed: u64) -> App {
     let mut a = App::new(w, h, seed);

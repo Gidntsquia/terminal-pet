@@ -1,4 +1,5 @@
 use super::*;
+use crate::Key;
 
 pub fn capy(w: u16, h: u16, seed: u64) -> App {
     let mut a = App::new(w, h, seed);

@@ -2,11 +2,16 @@
 use crate::art::{Body, PRESETS, Palette, geo_s, lerp_pal};
 use crate::link::Msg;
 use crate::social::{Fx, Guest, Home, In, Peer};
-pub use crate::util::ease;
 use crate::{capybara, cat, dog};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use std::collections::BTreeMap;
+
+mod squid;
+mod touch;
+
+pub use crate::util::ease;
+pub use touch::{BOOP, RUFFLE_NOTCH, STARTLE_T, TAIL_SWING, Touch};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Behavior {
@@ -162,84 +167,6 @@ pub fn parse_color(s: &str) -> Option<ColorChoice> {
 /// Preset picked by `--color random` for a seed.
 pub fn random_preset(seed: u64) -> usize {
     StdRng::seed_from_u64(seed).random_range(0..PRESETS.len())
-}
-
-/// Mouse reaction state for one squid (the host's or a guest's).
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Touch {
-    /// Seconds left in a boop bounce.
-    pub boop: f32,
-    /// 0..1 curl toward the pointer; follows `held`.
-    pub touch: f32,
-    pub held: bool,
-    pub at: (f32, f32),
-    /// -1..1: pointer side relative to the squid's center.
-    pub dir: f32,
-    /// 0..1: how far the cat tail has swung to the far side (eased).
-    pub flip: f32,
-    /// Side the tail is heading to (0 or 1); kept after release.
-    pub flip_want: f32,
-    /// Seconds of ruffle left, and where.
-    pub ruffle: f32,
-    pub ruffle_at: (f32, f32),
-    /// 0..1 smoothed ruffle strength; eases in and out.
-    pub ruffle_lvl: f32,
-    /// Guests only: seconds of closed eyes and blush left.
-    pub stroke: f32,
-    /// Purr phase, advances while stroked.
-    pub phase: f32,
-}
-
-pub const BOOP: f32 = 0.5;
-/// Seconds a squid stays puffed after a toy mouse startles it.
-pub const STARTLE_T: f32 = 0.6;
-/// Seconds for the cat tail to swing fully from one side to the other.
-pub const TAIL_SWING: f32 = 0.4;
-pub const RUFFLE_NOTCH: f32 = 0.8;
-
-impl Touch {
-    pub fn update(&mut self, dt: f32) {
-        self.boop = (self.boop - dt).max(0.0);
-        self.ruffle = (self.ruffle - dt).max(0.0);
-        let rate = if self.ruffle > 0.0 {
-            dt / 1.0
-        } else {
-            -dt / 1.6
-        };
-        self.ruffle_lvl = (self.ruffle_lvl + rate).clamp(0.0, 1.0);
-        self.stroke = (self.stroke - dt).max(0.0);
-        let d = if self.held { dt / 0.25 } else { -dt };
-        self.touch = (self.touch + d).clamp(0.0, 1.0);
-        self.phase += dt * 16.0;
-        // The tail follows the pointer side while held and stays put on release.
-        if self.held {
-            self.flip_want = if self.dir < 0.0 { 1.0 } else { 0.0 };
-        }
-        // Keep swinging after release so the tail always finishes on one side.
-        let step = dt / TAIL_SWING;
-        self.flip += (self.flip_want - self.flip).clamp(-step, step);
-    }
-    /// Cat tail side in -1..1 (1 = rest side); sweeps continuously.
-    pub fn tail_side(&self) -> f32 {
-        1.0 - 2.0 * self.flip
-    }
-    /// Downward dip (cells) of the boop bounce.
-    pub fn dy(&self) -> f32 {
-        // stroke: quick purr wobble while held
-        let purr = 0.7 * ease(self.touch) * self.phase.sin();
-        if self.boop <= 0.0 {
-            return purr;
-        }
-        // boop: big dip that springs back with a small rebound
-        let u = 1.0 - self.boop / BOOP;
-        purr + 3.5 * (std::f32::consts::PI * u).sin() * (1.0 - 0.5 * u)
-    }
-    pub fn lean(&self) -> f32 {
-        -self.dir * ease(self.touch)
-    }
-    pub fn ruffle_k(&self) -> f32 {
-        ease(self.ruffle_lvl)
-    }
 }
 
 /// A mouse event the app reacts to (left button only for Down/Up/Drag).
@@ -795,44 +722,6 @@ impl App {
         true
     }
 
-    /// The squid's own key reactions (not routed through the `Pet` trait).
-    fn squid_press(&mut self, k: Key) {
-        let g = self.geo();
-        match k {
-            Key::Feed => {
-                let from = (self.mouth_x(), -1.0);
-                self.add_fish(from);
-            }
-            Key::Pet => {
-                self.bump(k, 0.0);
-                let n = self.rng.random_range(3..=6);
-                for _ in 0..n {
-                    let x = self.spawn_x() + self.rng.random_range(-g.hwh..=g.hwh);
-                    let y = (g.top + g.mh / 2) as f32;
-                    let age = -self.rng.random_range(0.0..0.6);
-                    self.hearts.push(Heart {
-                        x,
-                        y,
-                        age,
-                        life: 2.0,
-                    });
-                }
-            }
-            Key::Play => {
-                self.bump(k, 3.4);
-                let (px, py) = self.dart_offset();
-                self.dart_from = (px, py);
-                self.dart_s = 0.0;
-                let lim = (self.w as f32 / 2.0 - g.maxw * 2.2).max(0.0);
-                self.target = (
-                    self.rng.random_range(-lim..=lim),
-                    self.rng.random_range(-1.0..=2.0),
-                );
-                self.spawn_ink(self.spawn_x(), (g.top + g.mh) as f32, 50, 1.0);
-            }
-        }
-    }
-
     /// Start the reaction, or extend a running one. `need` = minimum seconds left.
     pub(crate) fn bump(&mut self, k: Key, need: f32) {
         let base = k.base();
@@ -852,40 +741,6 @@ impl App {
         self.bump(Key::Feed, 3.0);
         let born = self.feed.st;
         self.fish.push(Fish { born, from });
-    }
-
-    fn spawn_ink(&mut self, x: f32, y: f32, n: usize, speed: f32) {
-        for _ in 0..n {
-            let a = self.rng.random_range(0.0..std::f32::consts::TAU);
-            let s = self.rng.random_range(3.0..14.0) * speed;
-            self.ink.push(Ink {
-                spark: false,
-                mud: false,
-                x,
-                y,
-                vx: a.cos() * s * 2.0,
-                vy: a.sin() * s,
-                age: 0.0,
-                life: self.rng.random_range(1.0..2.2),
-            });
-        }
-    }
-
-    /// Ink puff for effects that are not tied to the main rng stream.
-    pub(crate) fn spawn_ink_v(&mut self, x: f32, y: f32, n: usize, vx: f32, spread: f32) {
-        for _ in 0..n {
-            let s = self.vrng.random_range(0.6..1.0);
-            self.ink.push(Ink {
-                spark: false,
-                mud: false,
-                x,
-                y,
-                vx: vx * s + self.vrng.random_range(-spread..=spread),
-                vy: self.vrng.random_range(-4.0..4.0),
-                age: 0.0,
-                life: self.vrng.random_range(1.0..1.8),
-            });
-        }
     }
 
     /// Where a spawned effect appears: the squid's resting center.
@@ -1067,78 +922,6 @@ impl App {
     // ---- derived animation parameters ----
     pub fn fish_age(&self, f: &Fish) -> f32 {
         self.feed.st - f.born
-    }
-    pub fn puff(&self) -> f32 {
-        let sp = if self.startle > 0.0 && self.pet().is_none() {
-            1.0 + 0.3 * (std::f32::consts::PI * (1.0 - self.startle / STARTLE_T)).sin()
-        } else {
-            1.0
-        };
-        if !self.feed.on {
-            return sp;
-        }
-        self.fish
-            .iter()
-            .map(|f| self.fish_age(f))
-            .filter(|a| (1.2..2.2).contains(a))
-            .map(|a| 1.0 + 0.25 * (std::f32::consts::PI * (a - 1.2)).sin())
-            .fold(sp, f32::max)
-    }
-    pub fn curl(&self) -> f32 {
-        if !self.feed.on {
-            return 0.0;
-        }
-        self.fish
-            .iter()
-            .map(|f| {
-                let a = self.fish_age(f);
-                ease((a - 1.0) / 0.4) * (1.0 - ease((a - 2.4) / 0.5))
-            })
-            .fold(0.0, f32::max)
-    }
-    pub fn blush(&self) -> f32 {
-        let r = &self.pet;
-        if !r.on {
-            return 0.0;
-        }
-        ease(r.st / 0.3) * (1.0 - ease((r.st - (r.dur - 0.5)) / 0.5))
-    }
-    pub fn eyes_closed(&self) -> bool {
-        self.pet.on
-    }
-    pub fn blinking(&self) -> bool {
-        self.t >= self.next_blink && self.t < self.next_blink + 0.15
-    }
-    pub fn look(&self) -> i32 {
-        match self.state {
-            State::IdleBehavior(Behavior::LookLeft) if (0.2..1.6).contains(&self.st) => -1,
-            State::IdleBehavior(Behavior::LookRight) if (0.2..1.6).contains(&self.st) => 1,
-            _ => 0,
-        }
-    }
-    pub fn yawning(&self) -> bool {
-        matches!(self.state, State::IdleBehavior(Behavior::Yawn)) && (0.2..1.6).contains(&self.st)
-    }
-    /// Dart offset in cells from the play reaction.
-    fn dart_offset(&self) -> (f32, f32) {
-        if !self.play.on {
-            return (0.0, 0.0);
-        }
-        let s = self.dart_s;
-        let k = if s < 0.3 {
-            0.0
-        } else if s < 0.7 {
-            ease((s - 0.3) / 0.4)
-        } else if s < 1.2 {
-            1.0
-        } else {
-            1.0 - ease((s - 1.2) / 2.0)
-        };
-        let keep = 1.0 - ease(s / 0.5);
-        (
-            self.target.0 * k + self.dart_from.0 * keep,
-            self.target.1 * k + self.dart_from.1 * keep,
-        )
     }
     /// (dx, dy) in cells: play dart offset plus idle bob.
     pub fn offset(&self) -> (f32, f32) {
