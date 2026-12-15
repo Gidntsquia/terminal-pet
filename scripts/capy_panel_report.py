@@ -11,12 +11,12 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-R13 = os.path.join(ROOT, "plans", "r13")
+PANEL_DIR = os.path.join(ROOT, "plans", "r13")
 ANIMS = ["walk", "roll", "seated", "graze", "stretch", "liedown", "getup", "situp", "nap", "wade"]
 
 
 def rows(name):
-    with open(os.path.join(R13, name), newline="") as f:
+    with open(os.path.join(PANEL_DIR, name), newline="") as f:
         return list(csv.DictReader(f, delimiter="\t"))
 
 
@@ -45,7 +45,7 @@ def passed(kept):
 def main():
     note = sys.argv[1] if len(sys.argv) > 1 else ""
     res = [r for r in rows("results.tsv") if r["status"] != "old-prompt"]
-    state = json.load(open(os.path.join(R13, "state.json")))
+    state = json.load(open(os.path.join(PANEL_DIR, "state.json")))
     rounds = sorted({int(r["round"]) for r in res})
     out = ["# Capybara round 13: report\n"]
     if note:
@@ -107,7 +107,7 @@ def main():
                       for f in fr if int(f["judges"]) >= 2]))
     out.append(f"The {len(by.get(1, []))} faults one judge named are in `plans/r13/faults.tsv`.\n")
 
-    with open(os.path.join(R13, "REPORT.md"), "w") as f:
+    with open(os.path.join(PANEL_DIR, "REPORT.md"), "w") as f:
         f.write("\n".join(out))
     print("wrote plans/r13/REPORT.md:", len(res), "sets,", len(fr), "faults")
 
