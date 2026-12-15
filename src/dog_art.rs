@@ -45,7 +45,7 @@ const ZZZ: Rgb = (0xB0, 0xC0, 0xF0);
 pub fn draw_dog(cv: &mut Canvas, body: &Body) {
     let p = &body.dpose;
     if p.inside {
-        draw_inside(cv, body);
+        draw_sit(cv, &inside_body(body));
         return;
     }
     if let Some((pose, k)) = p.roll_pose() {
@@ -148,10 +148,6 @@ fn inside_body(body: &Body) -> Body {
     b2.closed = true;
     b2.blink = false;
     b2
-}
-
-fn draw_inside(cv: &mut Canvas, body: &Body) {
-    draw_sit(cv, &inside_body(body));
 }
 
 fn draw_zzz(cv: &mut Canvas, body: &Body, w: u16, h: u16) {

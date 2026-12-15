@@ -378,7 +378,7 @@ fn breeds_of(name: &str) -> String {
         .filter_map(|k| k.pet())
         .find(|p| p.name() == name)
         .map(pet::breed_list)
-        .unwrap_or_default()
+        .expect("the help names only pets that exist")
 }
 
 fn help(prog: &str) -> String {

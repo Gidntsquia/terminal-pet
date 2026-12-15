@@ -215,10 +215,6 @@ impl App {
         self.capy.ear_rng = 0x2545_F491;
     }
 
-    fn capy_variant(&self) -> &'static Variant {
-        art::variant(self.color_idx())
-    }
-
     pub fn capy_idle(&self) -> Option<Idle> {
         match self.state {
             State::IdleBehavior(b) => Idle::of(b),
@@ -309,7 +305,7 @@ impl App {
     }
 
     fn capy_size(&self) -> f32 {
-        self.scale * self.capy_variant().size
+        self.scale * art::variant(self.color_idx()).size
     }
 
     pub fn capy_walk_range(&self) -> (f32, f32) {

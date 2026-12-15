@@ -94,9 +94,8 @@ impl P<'_> {
         let l = &self.l;
         let (ux, uy) = (x as f32 - self.cx, y as f32 - self.y0);
         let (nx, ny) = (ux / self.m, uy / self.t);
-        let hair = l.sb.pat == Pat::Hairless;
         let tex = |c: Rgb| {
-            if !hair && (x + 3 * y).rem_euclid(7) == 0 {
+            if (x + 3 * y).rem_euclid(7) == 0 {
                 ('\u{2593}', shade(c, -0.14, TINT))
             } else {
                 ('\u{2588}', c)
