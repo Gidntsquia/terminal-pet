@@ -98,7 +98,14 @@ pub fn cli() -> io::Result<()> {
             "--solo" => solo = true,
             "--nap" => nap = true,
             "--no-mouse" => mouse = false,
-            "--seed" => seed = args.next().and_then(|s| s.parse().ok()).unwrap_or(seed),
+            "--seed" => {
+                let Some(v) = args.next() else {
+                    fail("missing value for --seed (a whole number)".into())
+                };
+                seed = v.parse().unwrap_or_else(|_| {
+                    fail(format!("bad value '{v}' for --seed (a whole number)"))
+                });
+            }
             "-h" | "--help" => {
                 println!("{}", help(prog));
                 return Ok(());
