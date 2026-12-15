@@ -2,6 +2,7 @@
 use crate::art::{Body, PRESETS, Palette, geo_s, lerp_pal};
 use crate::link::Msg;
 use crate::social::{Fx, Guest, Home, In, Peer};
+pub use crate::util::ease;
 use crate::{capybara, cat, dog};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
@@ -352,11 +353,6 @@ pub struct App {
 }
 
 pub(crate) const BURST: f32 = 1.8;
-
-pub fn ease(x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
-}
 
 impl App {
     pub fn new(w: u16, h: u16, seed: u64) -> Self {

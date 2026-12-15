@@ -8,6 +8,7 @@ use crate::capybara_art as art;
 use crate::link::Msg;
 use crate::pet::{Pet, Throw};
 use crate::social::Guest;
+use crate::util::tri;
 use rand::Rng;
 use rand::seq::SliceRandom;
 
@@ -393,14 +394,6 @@ pub struct CapyState {
     shiver: f32,
     stretch: f32,
     turn: f32,
-}
-
-fn tri(s: f32, a: f32, b: f32) -> f32 {
-    if s > a && s < b {
-        (std::f32::consts::PI * (s - a) / (b - a)).sin()
-    } else {
-        0.0
-    }
 }
 
 /// Seconds a change of silhouette takes (five in-between frames, eased).

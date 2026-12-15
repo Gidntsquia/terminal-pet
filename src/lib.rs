@@ -11,6 +11,7 @@ pub mod link;
 pub mod pet;
 pub mod social;
 pub mod stats;
+mod util;
 
 use app::{App, ColorChoice, Key, Kind, Ptr, color_list, parse_color, random_preset};
 use crossterm::cursor::{Hide, Show};

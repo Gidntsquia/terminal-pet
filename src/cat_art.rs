@@ -4,7 +4,9 @@
 use crate::app::App;
 use crate::art::{Body, Canvas, Geo, Rgb, lerp};
 use crate::cat::{BREEDS, Breed, Pat};
+use crate::util::{hash, shade};
 
+const TINT: (f32, f32) = (1.0, 1.0);
 const WHITE: Rgb = (0xFF, 0xFF, 0xFF);
 const WHISKER: Rgb = (0xE8, 0xE8, 0xF2);
 const FLUSH: Rgb = (0xFF, 0x6E, 0x8C);
@@ -24,22 +26,6 @@ pub fn geo_cat(w: u16, h: u16, scale: f32) -> Geo {
         al,
         maxw,
         hwh: maxw * 0.7,
-    }
-}
-
-fn hash(x: i32, y: i32, s: u32) -> u32 {
-    let mut h = (x as u32).wrapping_mul(374_761_393)
-        ^ (y as u32).wrapping_mul(668_265_263)
-        ^ s.wrapping_mul(2_246_822_519);
-    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
-    h ^ (h >> 16)
-}
-
-fn shade(c: Rgb, k: f32) -> Rgb {
-    if k >= 0.0 {
-        lerp(c, WHITE, k)
-    } else {
-        lerp(c, (0, 0, 0), -k)
     }
 }
 
@@ -121,7 +107,7 @@ impl P<'_> {
         let hair = l.sb.pat == Pat::Hairless;
         let tex = |c: Rgb| {
             if !hair && (x + 3 * y).rem_euclid(7) == 0 {
-                ('\u{2593}', shade(c, -0.14))
+                ('\u{2593}', shade(c, -0.14, TINT))
             } else {
                 ('\u{2588}', c)
             }
@@ -138,7 +124,7 @@ impl P<'_> {
                 ('\u{2593}', l.dark)
             }
             (Pat::Pointed, Reg::Body | Reg::Chest) if nx.abs() > 0.78 => {
-                ('\u{2592}', shade(l.base, -0.22))
+                ('\u{2592}', shade(l.base, -0.22, TINT))
             }
             (Pat::Tabby | Pat::Striped, _) => {
                 let stripe = match reg {
@@ -426,7 +412,7 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
         if raised_late && c == rest {
             continue;
         }
-        let toe = shade(p.l.base, -0.4);
+        let toe = shade(p.l.base, -0.4, TINT);
         for dx in [-1.0, 1.0] {
             p.cv.put(
                 (c.0 + dx).round() as i32,
@@ -482,7 +468,7 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
             let ex = hcx + side * 0.62 * ha;
             let ey = hcy - hb * 0.78 + f;
             p.ell(ex, ey, 0.17 * m, 0.05 * t + 0.4, Reg::Ear);
-            let c = shade(p.l.base, -0.4);
+            let c = shade(p.l.base, -0.4, TINT);
             for dx in -2..=2 {
                 p.cv.put(
                     (ex + dx as f32).round() as i32,
@@ -500,7 +486,7 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
     // forehead M for tabbies
     if sb.pat == Pat::Tabby {
         let my = (hcy - hb * 0.62).round() as i32;
-        let mc = shade(p.l.dark, 0.0);
+        let mc = shade(p.l.dark, 0.0, TINT);
         if ha >= 9.0 {
             p.cv.text(hcx.round() as i32 - 2, my, "|\\/|", mc);
         } else {
@@ -578,7 +564,7 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
     let mouth_c = if lum(p.l.base) < 90.0 {
         (0xB0, 0xA0, 0xA8)
     } else {
-        shade(p.l.base, -0.55)
+        shade(p.l.base, -0.55, TINT)
     };
     let chew = pose.eat > 0.2 && ((body.t * 8.0) as i32) % 2 == 0;
     p.cv.put(nx, ny + 1, if chew { 'o' } else { 'w' }, mouth_c);
@@ -631,7 +617,7 @@ pub fn draw_cat(cv: &mut Canvas, body: &Body, mono: bool) {
                 p.cv.put(x.round() as i32, y.round() as i32, '.', mud);
             }
         }
-        let toe = shade(p.l.base, -0.4);
+        let toe = shade(p.l.base, -0.4, TINT);
         p.cv.put(
             (rp.0 - 1.0).round() as i32,
             (rp.1 + pb * 0.4).round() as i32,

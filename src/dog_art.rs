@@ -4,7 +4,9 @@
 use crate::app::{App, Kind};
 use crate::art::{Body, Canvas, Cell, Geo, Rgb, lerp};
 use crate::dog::{BREEDS, Breed, HOLE_FILL, HOLE_STAY, Pat, RollPose, Tail};
+use crate::util::{hash, shade, smooth};
 
+const TINT: (f32, f32) = (0.15, 0.22);
 const GRASS: Rgb = (0x3E, 0x9B, 0x4A);
 const GRASS_D: Rgb = (0x2A, 0x6E, 0x36);
 const WOOD: Rgb = (0xB8, 0x8A, 0x5A);
@@ -24,12 +26,6 @@ const BISCUIT: Rgb = (0xE0, 0xA8, 0x60);
 const TONGUE: Rgb = (0xE8, 0x6A, 0x7A);
 const INK: Rgb = (0x38, 0x28, 0x68);
 const ZZZ: Rgb = (0xB0, 0xC0, 0xF0);
-
-fn hash(x: i32, y: i32) -> u32 {
-    let mut h = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263);
-    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
-    h ^ (h >> 16)
-}
 
 // ------------------------------------------------------------ layout
 
@@ -288,7 +284,7 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
     }
     for y in (horizon + 1)..(h - 2) {
         for x in 0..w {
-            let k = hash(x, y);
+            let k = hash(x, y, 0);
             let ch = match k % 13 {
                 0 => '"',
                 1 => ',',
@@ -305,7 +301,7 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
         let cx = w / 2 + app.dog_dx() as i32;
         let half = (0.5 * ww) as i32;
         for x in (cx - half)..=(cx + half) {
-            let k = hash(x + 77, dfeet);
+            let k = hash(x + 77, dfeet, 0);
             cv.put(
                 x,
                 dfeet - 1,
@@ -329,7 +325,7 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
         }
         let half = ru * (1.0 - dy * dy).sqrt();
         for x in ((tx as f32 - half).round() as i32)..=((tx as f32 + half).round() as i32) {
-            let k = hash(x, y);
+            let k = hash(x, y, 0);
             let (ch, c) = match k % 4 {
                 0 => ('@', LEAF2),
                 1 => ('#', LEAF),
@@ -353,7 +349,7 @@ pub fn draw_yard(cv: &mut Canvas, app: &App) {
         }
         let half = bu * (1.0 - dy * dy).sqrt();
         for x in ((bx - half).round() as i32)..=((bx + half).round() as i32) {
-            let k = hash(x + 911, y);
+            let k = hash(x + 911, y, 0);
             let (ch, c) = match k % 9 {
                 0 => ('*', FLOWER),
                 1 => ('o', FLOWER2),
@@ -551,20 +547,12 @@ impl<'a> Rig<'a> {
     }
 }
 
-fn shade(c: Rgb, k: f32) -> Rgb {
-    if k >= 0.0 {
-        lerp(c, (255, 255, 255), k * 0.15)
-    } else {
-        lerp(c, (0, 0, 0), -k * 0.22)
-    }
-}
-
 /// Fur at a body point: glyph and color for this breed's markings.
 fn coat(r: &Rig, u: f32, v: f32, x: i32, y: i32) -> (char, Rgb) {
     let (ch, c) = coat_flat(r, u, v, x, y);
     // same fur speckle as the cat: every seventh cell a darker, lighter-weight glyph
     if ch == '\u{2588}' && (x + 3 * y).rem_euclid(7) == 0 && r.br.pat != Pat::Poodle {
-        ('\u{2593}', shade(c, -0.6))
+        ('\u{2593}', shade(c, -0.6, TINT))
     } else {
         (ch, c)
     }
@@ -574,18 +562,18 @@ fn coat_flat(r: &Rig, u: f32, v: f32, x: i32, y: i32) -> (char, Rgb) {
     let b = r.br;
     let rel = ((v - r.vb) / r.rv).clamp(-1.0, 1.0);
     let uu = u / r.m;
-    let base = shade(b.coat, rel * 0.3);
+    let base = shade(b.coat, rel * 0.3, TINT);
     match b.pat {
         Pat::Plain => ('\u{2588}', base),
         Pat::Husky => {
             if rel < -0.25 || uu > 0.34 {
-                ('\u{2588}', shade(b.light, rel * 0.4))
+                ('\u{2588}', shade(b.light, rel * 0.4, TINT))
             } else {
-                ('\u{2593}', shade(b.coat, rel * 0.6))
+                ('\u{2593}', shade(b.coat, rel * 0.6, TINT))
             }
         }
         Pat::Dalmatian => {
-            let k = hash((u / 3.0).floor() as i32, (v / 2.0).floor() as i32);
+            let k = hash((u / 3.0).floor() as i32, (v / 2.0).floor() as i32, 0);
             if k.is_multiple_of(4) {
                 ('\u{2593}', b.dark)
             } else {
@@ -594,7 +582,7 @@ fn coat_flat(r: &Rig, u: f32, v: f32, x: i32, y: i32) -> (char, Rgb) {
         }
         Pat::Beagle => {
             if rel < -0.45 || uu > 0.33 {
-                ('\u{2588}', shade(b.light, rel * 0.4))
+                ('\u{2588}', shade(b.light, rel * 0.4, TINT))
             } else if rel > -0.2 && (-0.38..0.22).contains(&uu) {
                 ('\u{2593}', b.dark)
             } else {
@@ -603,14 +591,14 @@ fn coat_flat(r: &Rig, u: f32, v: f32, x: i32, y: i32) -> (char, Rgb) {
         }
         Pat::Shepherd => {
             if rel > -0.3 && uu < 0.28 {
-                ('\u{2593}', shade(b.dark, rel * 0.4))
+                ('\u{2593}', shade(b.dark, rel * 0.4, TINT))
             } else {
                 ('\u{2588}', base)
             }
         }
         Pat::Corgi => {
             if rel < -0.4 || uu > 0.36 {
-                ('\u{2588}', shade(b.light, rel * 0.3))
+                ('\u{2588}', shade(b.light, rel * 0.3, TINT))
             } else {
                 ('\u{2588}', base)
             }
@@ -618,8 +606,8 @@ fn coat_flat(r: &Rig, u: f32, v: f32, x: i32, y: i32) -> (char, Rgb) {
         Pat::Poodle => (if (x + y) % 3 == 0 { '@' } else { '\u{2588}' }, base),
         Pat::Heeler => {
             if rel < -0.4 || uu > 0.36 {
-                ('\u{2588}', shade(b.light, rel * 0.3))
-            } else if hash((u / 2.0).floor() as i32, v.floor() as i32).is_multiple_of(3) {
+                ('\u{2588}', shade(b.light, rel * 0.3, TINT))
+            } else if hash((u / 2.0).floor() as i32, v.floor() as i32, 0).is_multiple_of(3) {
                 ('\u{2593}', b.dark)
             } else {
                 ('\u{2588}', base)
@@ -627,7 +615,7 @@ fn coat_flat(r: &Rig, u: f32, v: f32, x: i32, y: i32) -> (char, Rgb) {
         }
         Pat::Dachshund => {
             if rel < -0.5 || uu > 0.38 {
-                ('\u{2588}', shade(b.light, rel * 0.3))
+                ('\u{2588}', shade(b.light, rel * 0.3, TINT))
             } else {
                 ('\u{2588}', base)
             }
@@ -668,7 +656,7 @@ fn draw_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose) {
                 0.3 * m,
                 false,
                 '\u{2593}',
-                shade(col, -0.4),
+                shade(col, -0.4, TINT),
             );
         }
         Tail::Curl => {
@@ -704,7 +692,7 @@ fn draw_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose) {
                 0.34 * m,
                 true,
                 '\u{2593}',
-                shade(col, -0.2),
+                shade(col, -0.2, TINT),
             );
             line(cv, -0.5 + 2.0 * up + wag, 0.34 * m, false, '\u{2588}', col);
         }
@@ -745,11 +733,11 @@ fn draw_sit_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose, side: f32, h
     let (bu, bv) = (0.40 * ww, 0.06 * hh + 0.5);
     let (len, thick, ch, col) = match b.tail {
         Tail::Straight => (0.34 * ww, false, '\u{2588}', b.coat),
-        Tail::Plume => (0.40 * ww, true, '\u{2593}', shade(b.coat, -0.2)),
+        Tail::Plume => (0.40 * ww, true, '\u{2593}', shade(b.coat, -0.2, TINT)),
         Tail::Curl => (0.26 * ww, true, '\u{2588}', b.coat),
         Tail::Stub => (0.12 * ww, true, '\u{2588}', b.coat),
         Tail::Pom => (0.22 * ww, false, '\u{2588}', b.coat),
-        Tail::Bushy => (0.42 * ww, true, '\u{2593}', shade(b.coat, -0.2)),
+        Tail::Bushy => (0.42 * ww, true, '\u{2593}', shade(b.coat, -0.2, TINT)),
     };
     let n = (len * 1.6).max(3.0) as i32;
     let mut end = (bu, bv);
@@ -796,7 +784,7 @@ fn draw_sit(cv: &mut Canvas, body: &Body) {
             (0.2 * ww, 0.2 * hh),
             &|u, v, x, y| {
                 let (c, col) = coat(&r, u, v, x, y);
-                (c, shade(col, -0.5))
+                (c, shade(col, -0.5, TINT))
             },
         );
         // hind paws poke out to the sides
@@ -826,7 +814,7 @@ fn draw_sit(cv: &mut Canvas, body: &Body) {
         &|_, v, _, _| {
             (
                 '\u{2588}',
-                shade(b.light, ((v - 0.38 * hh) / (0.16 * hh)) * 0.3),
+                shade(b.light, ((v - 0.38 * hh) / (0.16 * hh)) * 0.3, TINT),
             )
         },
     );
@@ -852,12 +840,12 @@ fn draw_sit(cv: &mut Canvas, body: &Body) {
                     ) {
                         b.light
                     } else {
-                        shade(b.coat, 0.6)
+                        shade(b.coat, 0.6, TINT)
                     };
                     return Some(('\u{2588}', c));
                 }
                 let (c, col) = coat(&r, u, v.min(0.3 * hh), x, y);
-                Some((c, shade(col, 0.4)))
+                Some((c, shade(col, 0.4, TINT)))
             },
         );
     }
@@ -909,7 +897,7 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
     let eard = 0.0;
     for s in [-1.0f32, 1.0] {
         let tilt = if s == face { p.tilt * 0.8 } else { 0.0 };
-        let c = shade(b.dark, -0.8);
+        let c = shade(b.dark, -0.8, TINT);
         let hu = hu - 0.5 * fo;
         if b.ears_up {
             let eh = (0.17 * hh).max(2.0);
@@ -962,7 +950,7 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                 }
             }
             Pat::Poodle => (if (x + y) % 2 == 0 { '@' } else { '\u{2588}' }, b.light),
-            _ => ('\u{2588}', shade(b.coat, rel * 0.5)),
+            _ => ('\u{2588}', shade(b.coat, rel * 0.5, TINT)),
         }
     });
     if b.pat == Pat::Poodle {
@@ -1057,7 +1045,7 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                 }
             }
             // no cell background: put fur above and below so the dark lid has fur around it
-            let fur = shade(b.coat, 0.0);
+            let fur = shade(b.coat, 0.0, TINT);
             for &(x, _, _) in &cols {
                 for dy in [-1, 1] {
                     if (ey + dy - ny).abs() > 0 || x < nx0.min(nx1) || x > nx0.max(nx1) {
@@ -1088,7 +1076,7 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
         } else if body.closed || body.blink {
             // closed lid: the cell is lid skin with a thin dark gap along its top edge (the lash line), so
             // it reads as a slit under a lid, not a hole; one `-` per eye in ascii
-            let skin = shade(b.coat, 1.0);
+            let skin = shade(b.coat, 1.0, TINT);
             for du in [-0.5f32, 0.5] {
                 let ch = if cv.ascii { '-' } else { '\u{2586}' };
                 r.stamp(cv, eu + du, ev, ch, if cv.ascii { dark } else { skin });
@@ -1238,7 +1226,7 @@ fn chunky_leg(r: &Rig, cv: &mut Canvas, pts: &[(f32, f32)], lw: f32, fur: Rgb, p
 fn seat_haunch(r: &Rig, cv: &mut Canvas, at: (f32, f32), d: &LieDims, dk: f32) {
     r.ell(cv, at, (0.2 * d.ww, 0.2 * d.hh), &|u, v, x, y| {
         let (c, col) = coat(r, u, v, x, y);
-        (c, shade(col, dk))
+        (c, shade(col, dk, TINT))
     });
 }
 
@@ -1297,7 +1285,7 @@ fn paw_col(b: &Breed) -> Rgb {
     ) {
         b.light
     } else {
-        shade(b.coat, 0.6)
+        shade(b.coat, 0.6, TINT)
     }
 }
 
@@ -1381,7 +1369,7 @@ fn lie_tail(r: &Rig, cv: &mut Canvas, p: &crate::dog::DogPose, root: (f32, f32),
         let v = root.1 + (0.12 * ww * t * t * (0.6 + 0.4 * wag)).max(0.0) * 0.5;
         r.stamp(cv, u, v, '\u{2588}', b.coat);
         if thick {
-            r.stamp(cv, u, v + 1.0, '\u{2593}', shade(b.coat, -0.2));
+            r.stamp(cv, u, v + 1.0, '\u{2593}', shade(b.coat, -0.2, TINT));
         }
         end = (u, v);
     }
@@ -1406,11 +1394,11 @@ fn lie_torso(r: &Rig, cv: &mut Canvas, (bu, bv): (f32, f32), (ru, rv): (f32, f32
             x => rel > 1.6 - x,
         };
         if light && along {
-            let spot = b.pat == Pat::Dalmatian && hash(x / 3, y).is_multiple_of(7);
+            let spot = b.pat == Pat::Dalmatian && hash(x / 3, y, 0).is_multiple_of(7);
             if spot {
                 ('\u{2593}', b.dark)
             } else {
-                ('\u{2588}', shade(b.light, 0.2))
+                ('\u{2588}', shade(b.light, 0.2, TINT))
             }
         } else {
             coat(r, u - bu, v, x, y)
@@ -1452,14 +1440,14 @@ fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
             let paw = paw_col(b);
             lie_tail(&r, cv, p, (bu - ru + 1.0, 0.8), ww);
             let reach = d.hc + 0.25 * d.hru;
-            let far = shade(b.coat, -0.9);
+            let far = shade(b.coat, -0.9, TINT);
             chunky_leg(
                 &r,
                 cv,
                 &[(bu + 0.5 * ru, 1.5), (reach - 3.0, 1.5)],
                 lw,
                 far,
-                shade(paw, -0.6),
+                shade(paw, -0.6, TINT),
                 0.5,
             );
             lie_torso(&r, cv, (bu, bv), (ru, rv), 0.0);
@@ -1471,7 +1459,7 @@ fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
                 cv,
                 &[(bu + 0.55 * ru, 0.5), (reach, 0.5)],
                 lw,
-                shade(b.coat, 0.15),
+                shade(b.coat, 0.15, TINT),
                 paw,
                 0.5,
             );
@@ -1484,7 +1472,7 @@ fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
             let b = r.br;
             let paw = paw_col(b);
             lie_tail(&r, cv, p, (bu - ru + 1.0, 0.8), ww);
-            let fur = shade(b.coat, 0.15);
+            let fur = shade(b.coat, 0.15, TINT);
             let top = bv + rv;
             if !a {
                 // back toward the viewer: the legs lie on the far side, paws peek over
@@ -1492,9 +1480,9 @@ fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
                     let u = bu + u0 * ru;
                     let up = top + 0.5 + (0.6 * wig(i as f32)).round();
                     fat_seg(&r, cv, (u, top - 2.0), (u + 1.0, up), lw, &|_, _, _, _| {
-                        ('\u{2588}', shade(b.coat, -0.6))
+                        ('\u{2588}', shade(b.coat, -0.6, TINT))
                     });
-                    seat_paw(&r, cv, (u + 1.5, up), lw, shade(paw, -0.4));
+                    seat_paw(&r, cv, (u + 1.5, up), lw, shade(paw, -0.4, TINT));
                 }
             }
             lie_torso(&r, cv, (bu, bv), (ru, rv), if a { 0.55 } else { 0.0 });
@@ -1551,8 +1539,8 @@ fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
             let paw = paw_col(b);
             lie_tail(&r, cv, p, (bu - ru + 1.0, 0.8), ww);
             let top = bv + rv;
-            let fur = shade(b.coat, if a { 0.15 } else { -0.6 });
-            let pc = if a { paw } else { shade(paw, -0.4) };
+            let fur = shade(b.coat, if a { 0.15 } else { -0.6 }, TINT);
+            let pc = if a { paw } else { shade(paw, -0.4, TINT) };
             let fold = 0.5 * ll;
             let legs = |cv: &mut Canvas| {
                 // front legs folded toward the chest, hind legs bent at the hock
@@ -1606,8 +1594,8 @@ fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
             let paw = paw_col(b);
             lie_tail(&r, cv, p, (bu - ru + 1.0, 0.8), ww);
             let top = bv + rv;
-            let far = shade(b.coat, -0.6);
-            let fur = shade(b.coat, 0.15);
+            let far = shade(b.coat, -0.6, TINT);
+            let fur = shade(b.coat, 0.15, TINT);
             let s = |i: f32| (0.5 * wig(i * 1.9)).round();
             let fold = (0.5 * ll).max(2.0);
             // forelegs: upper arm up from the chest, forearm folded back, paw curled
@@ -1629,8 +1617,8 @@ fn draw_roll(cv: &mut Canvas, body: &Body, pose: RollPose, k: f32) {
                     -0.8,
                 );
             };
-            front(cv, bu + 0.7 * ru, 0.0, far, shade(paw, -0.4));
-            hind(cv, rump + 3.0, 1.0, far, shade(paw, -0.4), -1.0);
+            front(cv, bu + 0.7 * ru, 0.0, far, shade(paw, -0.4, TINT));
+            hind(cv, rump + 3.0, 1.0, far, shade(paw, -0.4, TINT), -1.0);
             lie_torso(&r, cv, (bu, bv), (ru, rv), 1.9);
             front(cv, bu + 0.45 * ru, 2.0, fur, paw);
             hind(cv, rump, 3.0, fur, paw, -0.5);
@@ -1757,11 +1745,6 @@ fn snout(r: &Rig) -> (f32, f32, f32, f32) {
     (tip - mru, -0.42 * r.hrv, mru, mrv)
 }
 
-fn smooth(a: f32, b: f32, x: f32) -> f32 {
-    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// Socks: breeds with white feet get light lower legs.
 fn socks(b: &Breed) -> bool {
     matches!(
@@ -1772,12 +1755,12 @@ fn socks(b: &Breed) -> bool {
 
 /// Colour of the far legs in profile (darker, behind the body).
 pub(crate) fn far_leg(b: &Breed) -> Rgb {
-    shade(b.coat, -1.1)
+    shade(b.coat, -1.1, TINT)
 }
 
 /// Colour of the far paws in profile.
 pub(crate) fn far_paw(b: &Breed) -> Rgb {
-    shade(paw_col(b), -0.9)
+    shade(paw_col(b), -0.9, TINT)
 }
 
 /// One leg in profile, jointed: the front leg runs from the shoulder past the elbow, nearly
@@ -1848,11 +1831,19 @@ fn stand_leg(
     for k in q.iter_mut() {
         k.1 -= floor;
     }
-    let fur = if far { far_leg(b) } else { shade(b.coat, 0.15) };
+    let fur = if far {
+        far_leg(b)
+    } else {
+        shade(b.coat, 0.15, TINT)
+    };
     let sock = socks(b);
     let lower = move |v: f32| -> Rgb {
         if sock && v < 0.45 * l {
-            if far { shade(b.light, -0.9) } else { b.light }
+            if far {
+                shade(b.light, -0.9, TINT)
+            } else {
+                b.light
+            }
         } else {
             fur
         }
@@ -1865,7 +1856,7 @@ fn stand_leg(
         let (hu, hv) = (q[0].0, (l + d - 0.2 * hh).max(0.2 * hh));
         r.ell(cv, (hu, hv), (0.2 * ww, 0.2 * hh), &|u, v, x, y| {
             let (c, col) = coat(r, u, v, x, y);
-            (c, shade(col, dk))
+            (c, shade(col, dk, TINT))
         });
     } else {
         // the upper leg is mostly hidden in the body
@@ -1879,7 +1870,11 @@ fn stand_leg(
     seat_paw(r, cv, (pu + 0.6, pv + 0.5), lw, pc);
     if b.pat == Pat::Poodle {
         // pompoms at the ankle
-        let pom = if far { shade(b.light, -0.6) } else { b.light };
+        let pom = if far {
+            shade(b.light, -0.6, TINT)
+        } else {
+            b.light
+        };
         r.ell(
             cv,
             (q[2].0, q[2].1 * 0.6 + 1.0),
@@ -1903,7 +1898,7 @@ fn stand_body(r: &Rig, cv: &mut Canvas) {
     let top = |u: f32| croup + (wh - croup) * t_of(u);
     let bot = |u: f32| ll + tuck * (1.0 - smooth(0.3, 0.8, t_of(u)));
     let rear_bot = bot(ub);
-    let under = shade(r.br.coat, -0.2);
+    let under = shade(r.br.coat, -0.2, TINT);
     r.fill(cv, (-ru, ru), (ll, wh), &|u, v, x, y| {
         let inside = if u > uf {
             let (a, b) = ((u - uf) / cf, (v - (ll + wh) / 2.0) / (d / 2.0));
@@ -1927,7 +1922,7 @@ fn stand_body(r: &Rig, cv: &mut Canvas) {
     let light = r.br.light;
     let (bu, bv) = (ru - 0.3 * cf, ll + 0.45 * d);
     r.ell(cv, (bu, bv), (0.32 * cf, 0.32 * d), &|_, v, _, _| {
-        ('\u{2588}', shade(light, ((v - bv) / d) * 0.6))
+        ('\u{2588}', shade(light, ((v - bv) / d) * 0.6, TINT))
     });
 }
 
@@ -1963,7 +1958,7 @@ fn draw_profile_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
     let b = r.br;
     let p = &body.dpose;
     let (hu, hv, hru, hrv) = (r.hu, r.hv, r.hru, r.hrv);
-    let ear_c = shade(b.dark, -0.8);
+    let ear_c = shade(b.dark, -0.8, TINT);
     let up_ear = |cv: &mut Canvas, eu: f32, c: Rgb| {
         // the seated pointed ear, leaning back a little
         let eh = (0.17 * hh).max(2.0);
@@ -1984,7 +1979,7 @@ fn draw_profile_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
     };
     // the far ear peeks up behind
     if b.ears_up {
-        up_ear(cv, hu + 0.2 * hru, shade(ear_c, -0.6));
+        up_ear(cv, hu + 0.2 * hru, shade(ear_c, -0.6, TINT));
     }
     // the seated round head
     r.ell(cv, (hu, hv), (hru, hrv), &|_, v, x, y| {
@@ -1998,7 +1993,7 @@ fn draw_profile_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                 }
             }
             Pat::Poodle => (if (x + y) % 2 == 0 { '@' } else { '\u{2588}' }, b.light),
-            _ => ('\u{2588}', shade(b.coat, rel * 0.5)),
+            _ => ('\u{2588}', shade(b.coat, rel * 0.5, TINT)),
         }
     });
     if b.pat == Pat::Poodle {
@@ -2430,7 +2425,7 @@ pub fn draw_props(cv: &mut Canvas, app: &App) {
             let i = y as usize * cv.w + x as usize;
             if cv.cells[i].fg.is_some() && cv.cells[i].ch != ' ' && cv.owner[i] != crate::art::NONE
             {
-                let k = hash(x + 5, y);
+                let k = hash(x + 5, y, 0);
                 if k.is_multiple_of(3) {
                     cv.put(x, y, if k.is_multiple_of(2) { '"' } else { ',' }, GRASS);
                 }

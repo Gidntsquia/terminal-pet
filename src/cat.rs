@@ -6,6 +6,7 @@ use crate::art::{Body, Canvas, Geo, Rgb};
 use crate::link::Msg;
 use crate::pet::{Pet, Throw};
 use crate::social::Guest;
+use crate::util::tri;
 use rand::Rng;
 use rand::seq::SliceRandom;
 
@@ -261,15 +262,6 @@ pub const PLAY_LEN: f32 = 7.4;
 pub fn yuck_k(left: f32) -> f32 {
     let u = crate::social::SPLASH_T - left;
     ease(u / 0.3) * ease(left / 0.4)
-}
-
-fn tri(s: f32, a: f32, b: f32) -> f32 {
-    // 0 outside a..b, rises and falls inside (sin bump)
-    if (a..b).contains(&s) {
-        (std::f32::consts::PI * (s - a) / (b - a)).sin()
-    } else {
-        0.0
-    }
 }
 
 impl App {

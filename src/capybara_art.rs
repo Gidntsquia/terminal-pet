@@ -5,7 +5,9 @@
 use crate::app::{App, Kind};
 use crate::art::{Body, Canvas, Cell, Geo, Rgb, lerp};
 use crate::capybara::{CapyPose, Extra, ROLL_POSES, RollPose, Sil, VARIANTS, Variant};
+use crate::util::{ease, hash, shade};
 
+const TINT: (f32, f32) = (0.18, 0.25);
 const GRASS: Rgb = (0x4E, 0xA0, 0x48);
 const GRASS_D: Rgb = (0x2E, 0x70, 0x34);
 const REED: Rgb = (0x5A, 0x94, 0x3C);
@@ -36,20 +38,6 @@ const FLUSH: Rgb = (0xF0, 0x70, 0x80);
 const ZZZ: Rgb = (0xB0, 0xC0, 0xF0);
 const BIRD: Rgb = (0x58, 0x88, 0xD8);
 const BEAK: Rgb = (0xF0, 0xA0, 0x30);
-
-fn hash(x: i32, y: i32) -> u32 {
-    let mut h = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263);
-    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
-    h ^ (h >> 16)
-}
-
-fn shade(c: Rgb, k: f32) -> Rgb {
-    if k >= 0.0 {
-        lerp(c, (255, 255, 255), k * 0.18)
-    } else {
-        lerp(c, (0, 0, 0), -k * 0.25)
-    }
-}
 
 /// `unicode` normally, `ascii` under `--ascii` (for glyphs `asciify` would turn into `?`).
 fn g(cv: &Canvas, unicode: char, ascii: char) -> char {
@@ -283,7 +271,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
     }
     // the far bank: a line of grass tufts along the horizon
     for x in 0..wi {
-        let k = hash(x, hz);
+        let k = hash(x, hz, 0);
         cv.put(
             x,
             hz,
@@ -294,7 +282,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
     // the grassy bank down to the message rows
     for y in hz + 1..=ground_bot {
         for x in 0..wi {
-            let k = hash(x + 3, y * 7);
+            let k = hash(x + 3, y * 7, 0);
             if k.is_multiple_of(5) {
                 let ch = ['\'', ',', '"', '`'][(k as usize >> 4) % 4];
                 cv.put(x, y, ch, if k.is_multiple_of(3) { GRASS_D } else { GRASS });
@@ -313,7 +301,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
             if edge { '\u{2591}' } else { '\u{2592}' },
             if edge { MUD } else { MUD_D },
         );
-        if dx.abs() < mw - 2 && hash(mx + dx, 9).is_multiple_of(3) {
+        if dx.abs() < mw - 2 && hash(mx + dx, 9, 0).is_multiple_of(3) {
             cv.put(mx + dx, feet, '\u{2591}', MUD);
         }
     }
@@ -374,7 +362,7 @@ pub fn draw_bank(cv: &mut Canvas, app: &App) {
         let x0 = pl.vx0()
             + 3
             + ((pl.x1 - pl.vx0() - 6) as f32 * (i as f32 + 0.5) / n as f32) as i32
-            + (hash(i, 5) % 3) as i32
+            + (hash(i, 5, 0) % 3) as i32
             - 1;
         let step = (t / 0.8) as i32 + i * 2 + i / 3;
         let k = step.rem_euclid(6);
@@ -486,7 +474,7 @@ fn draw_rim(cv: &mut Canvas, pl: &Pool, ring: f32) {
                         x,
                         y,
                         ch,
-                        if hash(x, y).is_multiple_of(2) {
+                        if hash(x, y, 0).is_multiple_of(2) {
                             STONE
                         } else {
                             STONE_D
@@ -499,7 +487,7 @@ fn draw_rim(cv: &mut Canvas, pl: &Pool, ring: f32) {
             let mut x = a;
             let mut n = 0;
             while x <= b {
-                let len = (3 + (hash(x, y * 3) % 3) as i32).min(b - x + 1);
+                let len = (3 + (hash(x, y * 3, 0) % 3) as i32).min(b - x + 1);
                 let c = if n % 2 == 0 { STONE } else { STONE_D };
                 for k in 0..len {
                     let ch = if len == 1 {
@@ -611,11 +599,6 @@ pub fn sextant(bits: u8) -> char {
 /// Seconds each roll pose after the first starts with the in-between from the pose before.
 pub const ROLL_TWEEN: f32 = 0.1;
 
-fn smooth(x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
-}
-
 /// Where a pose sits between two silhouettes, and the template step that shows it: (from,
 /// to, how far for placing it, the key's step, kick). A change is eased and cut into eighths,
 /// so it shows as `SIL_STEPS` (7) in-between frames, slower at its ends; steps 2, 4 and 6
@@ -652,7 +635,7 @@ fn sil_q(p: &CapyPose) -> (Sil, Sil, f32, u8, bool) {
         };
     }
     let n = SIL_STEPS as f32 + 1.0;
-    let q = (smooth(k) * n + 0.5).floor();
+    let q = (ease(k) * n + 0.5).floor();
     if a == b || q <= 0.0 {
         (a, a, 0.0, 0, false)
     } else if q >= n {
@@ -669,7 +652,7 @@ pub fn step_k(q: u8) -> f32 {
     let (mut lo, mut hi) = (0.0f32, 1.0f32);
     for _ in 0..30 {
         let m = (lo + hi) / 2.0;
-        if smooth(m) * n < q as f32 {
+        if ease(m) * n < q as f32 {
             lo = m;
         } else {
             hi = m;
@@ -1515,7 +1498,7 @@ fn lying(p: &CapyPose) -> f32 {
 fn sandy(c: Rgb) -> Rgb {
     let lum = 0.30 * c.0 as f32 + 0.59 * c.1 as f32 + 0.11 * c.2 as f32;
     let g = |d: f32| (lum + d).round().clamp(0.0, 255.0) as u8;
-    shade(lerp(c, (g(10.0), g(2.0), g(-14.0)), 0.55), 0.7)
+    shade(lerp(c, (g(10.0), g(2.0), g(-14.0)), 0.55), 0.7, TINT)
 }
 
 /// How much greyer than the flank the back's tones are (round 8: 0.3; round 17: 0.38, the
@@ -1530,7 +1513,7 @@ const BACK_DARK: f32 = 0.48;
 /// shadow and the back greyer than the flank, `BACK_DULL`).
 pub fn tones(coat: Rgb, v: &Variant) -> [Rgb; 5] {
     [
-        shade(dull(lerp(coat, v.dark, 0.6), BACK_DULL), -0.25),
+        shade(dull(lerp(coat, v.dark, 0.6), BACK_DULL), -0.25, TINT),
         dull(lerp(coat, v.dark, BACK_DARK), BACK_DULL),
         coat,
         lerp(coat, v.light, 0.55),
@@ -1577,7 +1560,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     let tone = tones(coat0, v).map(|c| lerp(wet_fur(lerp(c, sandy(c), dry), wet), night, dim));
     let back_c = tone[1];
     let belly_c = tone[3];
-    let dark_c = shade(lerp(back_c, v.dark, 0.7), -0.4);
+    let dark_c = shade(lerp(back_c, v.dark, 0.7), -0.4, TINT);
     // a capybara's legs are its darkest fur, darker than the ridge: off the seated
     // sprite, fur of band 0 (the legs, the mouth line) takes this sixth tone (round 6: no
     // darker than this, or a leg sinks into the dark pane and reads as a thin stick; round
@@ -1630,10 +1613,10 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
             let (ch, col) = match speck {
                 Some(s)
                     if inner
-                        && hash(x, y).is_multiple_of(7)
+                        && hash(x, y, 0).is_multiple_of(7)
                         && ((x - eye_cell.0).abs() > 2 || (y - eye_cell.1).abs() > 1) =>
                 {
-                    (s, shade(col, -0.15))
+                    (s, shade(col, -0.15, TINT))
                 }
                 _ => (ch, col),
             };
@@ -1926,7 +1909,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
         }
     } else if sp.open {
         let (mx, my) = sp.head_xy(MOUTH_AT.0, MOUTH_AT.1);
-        put_feature(sc, mx, my, g(sc, '\u{2588}', 'o'), shade(NOSE, 0.1));
+        put_feature(sc, mx, my, g(sc, '\u{2588}', 'o'), shade(NOSE, 0.1, TINT));
     }
     // round 14: no shut-mouth line (round 13 drew one; the round-13 judges, all three, read
     // it as a long slit or an open smile cutting the chin off the muzzle)
@@ -1999,7 +1982,7 @@ fn draw_sprite_extra(sc: &mut Canvas, body: &Body, sp: &Sprite, eye: (i32, i32),
             let pink = (0xF0, 0x70, 0xA8);
             let (x, y) = top(sc, 28, 1);
             sc.put(x - 1, y - 1, g(sc, '\u{2588}', '>'), pink);
-            sc.put(x, y - 1, up(sc, 'o'), shade(pink, -0.3));
+            sc.put(x, y - 1, up(sc, 'o'), shade(pink, -0.3, TINT));
             sc.put(x + 1, y - 1, g(sc, '\u{2588}', '<'), pink);
         }
         Extra::Crown => {
@@ -2059,7 +2042,7 @@ pub fn mud_flecks(sc: &mut Canvas, k: f32) {
     for y in from..=y1 {
         for x in 0..sc.w as i32 {
             let i = y as usize * sc.w + x as usize;
-            let hsh = hash(x * 3 + 1, y * 5 + 2);
+            let hsh = hash(x * 3 + 1, y * 5 + 2, 0);
             if sc.cells[i].fg.is_some()
                 && hsh.is_multiple_of(7)
                 && ((hsh >> 8) % 100) as f32 / 100.0 < k
@@ -2112,16 +2095,16 @@ fn ruffle_puffs(sc: &mut Canvas, body: &Body, coat: Rgb) {
                         && ny < sc.h as i32
                         && sc.cells[ny as usize * sc.w + nx as usize].fg.is_some()
                 });
-                let k = hash(x + ph, y);
+                let k = hash(x + ph, y, 0);
                 if sc.cells[i].fg.is_none() && near && (k % 3) as f32 <= 2.0 * body.ruffle {
                     sc.put(
                         x,
                         y,
                         if k.is_multiple_of(2) { '"' } else { '\'' },
-                        shade(coat, 0.6),
+                        shade(coat, 0.6, TINT),
                     );
                 } else if sc.cells[i].fg.is_some() && k.is_multiple_of(4) {
-                    sc.put(x, y, '"', shade(coat, 0.4));
+                    sc.put(x, y, '"', shade(coat, 0.4, TINT));
                 }
             }
         }

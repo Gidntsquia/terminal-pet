@@ -7,6 +7,7 @@ use crate::art::{Body, Canvas, Geo, Rgb};
 use crate::link::Msg;
 use crate::pet::{Pet, Throw};
 use crate::social::{GPhase, Guest};
+use crate::util::tri;
 use rand::Rng;
 use rand::seq::SliceRandom;
 
@@ -434,14 +435,6 @@ impl Default for DogPose {
             up: false,
             turn: 1.0,
         }
-    }
-}
-
-fn tri(s: f32, a: f32, b: f32) -> f32 {
-    if (a..b).contains(&s) {
-        (std::f32::consts::PI * (s - a) / (b - a)).sin()
-    } else {
-        0.0
     }
 }
 
