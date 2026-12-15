@@ -1084,18 +1084,6 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
                     if cv.ascii { a } else { ch },
                     if cv.ascii { dark } else { fur },
                 );
-                #[cfg(test)]
-                if RECORD.get() {
-                    NAP_FACE.with(|f| f.borrow_mut().push((0, x, ey)));
-                }
-            }
-            #[cfg(test)]
-            if RECORD.get() {
-                NAP_FACE.with(|f| {
-                    let mut f = f.borrow_mut();
-                    f.push((1, nx0, ny));
-                    f.push((1, nx1, ny));
-                });
             }
         } else if body.closed || body.blink {
             // closed lid: the cell is lid skin with a thin dark gap along its top edge (the lash line), so
@@ -1134,31 +1122,8 @@ fn draw_sit_head(r: &Rig, cv: &mut Canvas, body: &Body, hh: f32) {
 
 // ------------------------------------------------------------ the seated head, anywhere
 
-#[cfg(test)]
-thread_local! {
-    /// Whether `NAP_FACE` and `PASTED` record (only the tests that read them switch it on,
-    /// so the thousands of frames other tests draw do not pile up in them).
-    pub(crate) static RECORD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Screen cells of the napping dog's lids (0) and nose (1) since the last clear.
-    pub(crate) static NAP_FACE: std::cell::RefCell<Vec<(u8, i32, i32)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
 /// One head, drawn alone: cells relative to the head's centre cell.
 type Sprite = Vec<(i32, i32, Cell)>;
-
-#[cfg(test)]
-thread_local! {
-    /// Screen cells of every head pasted since the last clear (tests measure them).
-    pub(crate) static PASTED: std::cell::RefCell<Vec<(i32, i32, Cell)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// The seated head on its own (tests compare every pose's head with it).
-#[cfg(test)]
-pub(crate) fn seated_head(body: &Body, w: u16, h: u16, side: bool) -> Vec<(i32, i32, Cell)> {
-    head_sprite(body, w, h, false, side, 1.0)
-}
 
 /// The seated dog's head drawn on its own at the seated size, as cells relative to its
 /// centre, so every pose pastes exactly the seated head: the same rows and columns, eyes,
@@ -1217,20 +1182,6 @@ fn paste(r: &Rig, cv: &mut Canvas, s: &Sprite, (u, v): (f32, f32), flip: bool, f
         let y = y.min(ground);
         let x = x0 + dx + r.shear(y);
         cv.put(x, y, ch, col);
-        #[cfg(test)]
-        if RECORD.get() {
-            PASTED.with(|p| {
-                p.borrow_mut().push((
-                    x,
-                    y,
-                    Cell {
-                        ch,
-                        fg: Some(col),
-                        bg: None,
-                    },
-                ))
-            });
-        }
     }
 }
 
