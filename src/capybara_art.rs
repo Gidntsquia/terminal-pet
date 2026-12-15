@@ -579,22 +579,6 @@ fn tmpl(u: i32, v: i32) -> u8 {
     SEATED[v as usize].as_bytes()[u as usize]
 }
 
-/// How cells are drawn: sextants (2 x 3 pixels per cell, the default), half blocks
-/// (`TERM_PET_BLOCKS=half`, for fonts without sextants) or ASCII (`--ascii`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Blocks {
-    Sextant,
-    Half,
-}
-
-pub fn blocks() -> Blocks {
-    static B: std::sync::OnceLock<Blocks> = std::sync::OnceLock::new();
-    *B.get_or_init(|| match std::env::var("TERM_PET_BLOCKS").as_deref() {
-        Ok("half") => Blocks::Half,
-        _ => Blocks::Sextant,
-    })
-}
-
 /// The sextant for filled pixels `bits` (bit 0 top left, bit 1 top right, ... bit 5
 /// bottom right), using `▌`, `▐` and `█` where Unicode has no sextant.
 pub fn sextant_bits(c: char) -> Option<u8> {
@@ -1370,15 +1354,6 @@ impl Sprite {
             && !self.lit(x - dx, y - dy)
             && !self.lit(x + dx, y - dy)
     }
-
-    /// Top and bottom halves of cell (x, y) filled, for the half-block fallback.
-    fn halves(&self, x: i32, y: i32) -> (bool, bool) {
-        let hit = |dy: f32| {
-            let (u, v) = self.uv(x as f32 + 0.5, y as f32 + dy);
-            self.cell(u, v) != b'.'
-        };
-        (hit(0.25), hit(0.75))
-    }
 }
 
 pub fn is_block(c: char) -> bool {
@@ -1618,7 +1593,6 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
         }
     });
     let fill = v.fill;
-    let mode = blocks();
     let (x0, x1, y0, y1) = sp.bounds();
     let (xa, xb) = (x0.max(0), x1.min(sc.w as i32 - 1));
     let (ya, yb) = (y0.max(0), y1.min(sc.h as i32 - 1));
@@ -1647,18 +1621,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
             let ch = if sc.ascii {
                 if full { fill } else { '\u{2593}' }
             } else {
-                match mode {
-                    Blocks::Sextant if full => fill,
-                    Blocks::Sextant => sextant(bits),
-                    Blocks::Half => match sp.halves(x, y) {
-                        (true, true) => fill,
-                        (true, false) => '\u{2580}',
-                        (false, true) => '\u{2584}',
-                        // a sliver too thin for half blocks
-                        _ if bits & 0b001111 != 0 => '\u{2580}',
-                        _ => '\u{2584}',
-                    },
-                }
+                if full { fill } else { sextant(bits) }
             };
             let inner = full
                 && [(1, 0), (-1, 0), (0, 1), (0, -1)]
@@ -1691,7 +1654,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     if !sp.ears_show() {
         // a head rolled with the body in the flop turns its nostrils toward the ground; a
         // second dark mark on its side reads as a second eye
-    } else if !sc.ascii && blocks() == Blocks::Sextant && in_pane {
+    } else if !sc.ascii && in_pane {
         // the nostril is a small notch of night in the fur, two sextant pixels wide and one
         // high, where it falls at sextant resolution, so it stays high on the blunt front
         // however the head lines up with the cells; it never cuts the snout's top edge.
@@ -1768,7 +1731,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
         // darker inside: a whole dark block reads as a post
         let i = ey as usize * sc.w + ex as usize;
         match sc.cells[i].fg {
-            Some(fur) if !sc.ascii && blocks() == Blocks::Sextant => {
+            Some(fur) if !sc.ascii => {
                 sc.cells[i].fg = Some(lerp(fur, dark_c, 0.55));
             }
             _ => put_feature(sc, ex, ey, '\u{2588}', dark_c),
@@ -1786,7 +1749,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
     let wide = size;
     let rows = if closed { 1 } else { size };
     let lid = lerp(back_c, EYE, 0.55);
-    if !closed && !sc.ascii && blocks() == Blocks::Sextant {
+    if !closed && !sc.ascii {
         // the open eye is a small dark dot 2 sextant pixels square (2s on a capybara s times
         // as big; a 3-pixel slit read as a dash, the round-3 judges), centred where the eye
         // pixel falls at sextant resolution so it rides with the head between cells; it
@@ -1891,7 +1854,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
                 break;
             }
         }
-    } else if closed && !sc.ascii && blocks() == Blocks::Sextant {
+    } else if closed && !sc.ascii {
         // standing, lying or soaking, a shut eye is the lid's thin straight slit, 4 sextant
         // pixels wide by 1 high, where the open eye's dot was (a lid curving down read as a
         // smile or a nose, the round-3 judges); it moves down (2 pixels at most) until fur
@@ -1945,7 +1908,7 @@ fn draw_sprite(sc: &mut Canvas, body: &Body, w: u16, h: u16, coat0: Rgb, drop: &
             }
         }
     }
-    if sp.open && !sc.ascii && blocks() == Blocks::Sextant {
+    if sp.open && !sc.ascii {
         // the open mouth is a wedge of night cut in from the front of the muzzle along the
         // mouth line, two pixels high at the lips and one back at its corner: a dark block
         // inside the fur reads as a bar on the snout, not a mouth

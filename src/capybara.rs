@@ -324,24 +324,6 @@ impl Idle {
         Idle::ALL.into_iter().find(|i| i.carrier() == b)
     }
 
-    /// `CAPY_IDLE` names.
-    pub fn parse(s: &str) -> Option<Idle> {
-        Some(match s {
-            "walk" => Idle::Walk,
-            "graze" => Idle::Graze,
-            "lie" => Idle::Lie,
-            "nap" | "flop" => Idle::Nap,
-            "soak" => Idle::Soak,
-            "bird" => Idle::Bird,
-            "stretch" => Idle::Stretch,
-            "shiver" => Idle::Shiver,
-            "turn" => Idle::Turn,
-            "shake" | "ears" => Idle::EarShake,
-            "yawn" => Idle::Yawn,
-            _ => return None,
-        })
-    }
-
     /// Seconds it lasts on its own clock (`None`: the shared `idle_duration` of its
     /// carrier). Walk is 4-8 s (drawn when it starts); the soak's 10 s are in the water.
     fn length(self) -> Option<f32> {
@@ -399,10 +381,6 @@ pub struct CapyState {
     /// Next slow blink (seconds) and how many blinks so far.
     blink_at: f32,
     blink_n: u32,
-    /// `CAPY_IDLE=...`: start that idle a second after sitting down, again and again.
-    force: Option<Idle>,
-    /// Seconds settled (seated at home, no idle).
-    settled: f32,
     /// Seconds into the current idle (its own clock), and the walk's length.
     it: f32,
     walk_len: f32,
@@ -436,9 +414,6 @@ impl App {
         self.capy.blink_at = 3.0;
         self.capy.flick_at = 2.0;
         self.capy.ear_rng = 0x2545_F491;
-        self.capy.force = std::env::var("CAPY_IDLE")
-            .ok()
-            .and_then(|s| Idle::parse(&s));
     }
 
     fn capy_variant(&self) -> &'static Variant {
@@ -454,9 +429,6 @@ impl App {
     }
 
     fn capy_pick_idle(&mut self) -> Behavior {
-        if let Some(b) = self.capy.force {
-            return b.carrier();
-        }
         if self.capy.bag.is_empty() {
             let mut core = vec![
                 Idle::Walk,
@@ -927,22 +899,6 @@ impl App {
         self.capy.head_down = step_to(self.capy.head_down, f32::from(graze), dt / 0.6);
         let scratch = self.pet.on && self.capy.roll_t.is_none();
         self.capy.chin = step_to(self.capy.chin, f32::from(scratch), dt / 0.35);
-        // CAPY_IDLE: the forced idle starts again a second after it sits back down
-        let home = (self.capy.x - self.capy_home()).abs() < 0.5;
-        if idle.is_none() && seated && home && !self.any_react() {
-            self.capy.settled += dt;
-        } else {
-            self.capy.settled = 0.0;
-        }
-        if let Some(f) = self.capy.force
-            && idle.is_none()
-            && self.capy.settled >= 1.0
-        {
-            self.capy.settled = 0.0;
-            self.state = State::IdleBehavior(f.carrier());
-            self.st = 0.0;
-            self.capy_start_idle(f.carrier());
-        }
     }
 
     pub fn capy_pose(&self) -> CapyPose {
