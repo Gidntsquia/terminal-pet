@@ -1,9 +1,8 @@
 //! The cat: breeds, per-cat animation state and the `App` methods that drive it.
 //! Drawing lives in `cat_art`. Everything here only runs when `App::kind` is `Cat`.
 //! `CatPet` implements the shared `Pet` trait and routes the engine to the methods below.
-use super::{App, BURST, Behavior, Heart, Key, Kind, State, ease};
-use crate::art::Rgb;
-use crate::art::{Body, Canvas, Geo};
+use crate::app::{App, BOOP, BURST, Behavior, Bubble, Heart, Key, Kind, State, ease};
+use crate::art::{Body, Canvas, Geo, Rgb};
 use crate::link::Msg;
 use crate::pet::{Pet, Throw};
 use crate::social::Guest;
@@ -261,7 +260,7 @@ pub const PLAY_LEN: f32 = 7.4;
 /// How far the muddy paw is up, `left` seconds before the shaking ends.
 pub fn yuck_k(left: f32) -> f32 {
     let u = crate::social::SPLASH_T - left;
-    super::ease(u / 0.3) * super::ease(left / 0.4)
+    ease(u / 0.3) * ease(left / 0.4)
 }
 
 fn tri(s: f32, a: f32, b: f32) -> f32 {
@@ -275,12 +274,12 @@ fn tri(s: f32, a: f32, b: f32) -> f32 {
 
 impl App {
     pub fn is_cat(&self) -> bool {
-        self.kind == super::Kind::Cat
+        self.kind == Kind::Cat
     }
 
     /// Switch this process to the cat (call right after `App::new`).
     pub fn init_cat(&mut self) {
-        self.kind = super::Kind::Cat;
+        self.kind = Kind::Cat;
         self.cat.next_ear = self.t + self.rng.random_range(3.0..8.0);
         self.cat.next_tail = self.t + self.rng.random_range(2.0..6.0);
         self.cat.ear_side = 1.0;
@@ -311,7 +310,7 @@ impl App {
         for _ in 0..8 {
             let x = self.spawn_x() + self.rng.random_range(-3.0..=3.0);
             let y = (g.top + g.mh / 2 + 2) as f32;
-            self.bubbles.push(super::Bubble {
+            self.bubbles.push(Bubble {
                 x,
                 y: y + self.rng.random_range(0.0..2.0),
                 vy: self.rng.random_range(3.0..6.0),
@@ -329,7 +328,7 @@ impl App {
             let floor = (g.top + g.mh + g.hh + g.al - 2) as f32;
             let y = self.rng.random_range(12.0..floor.max(13.0));
             let (lo, hi) = crate::cat_art::beam_at(self.w as i32, self.h as i32, y);
-            self.bubbles.push(super::Bubble {
+            self.bubbles.push(Bubble {
                 x: self.rng.random_range(lo..=hi.max(lo + 1.0)),
                 y,
                 vy: self.rng.random_range(1.0..2.2),
@@ -524,11 +523,11 @@ impl App {
         let mut pose = self.cat_pose();
         pose.walking &= !pose.running;
         Body {
-            kind: super::Kind::Cat,
+            kind: Kind::Cat,
             breed: self.color_idx(),
             breed_from: self.breed_from,
             bfade: ease(self.fade),
-            boop: (self.touch.boop / super::BOOP).clamp(0.0, 1.0),
+            boop: (self.touch.boop / BOOP).clamp(0.0, 1.0),
             pose,
             pal: crate::art::PRESETS[0].1,
             cx: g.cx,
@@ -707,7 +706,7 @@ impl Pet for CatPet {
             breed: g.color,
             breed_from: g.color,
             bfade: 1.0,
-            boop: (g.touch.boop / super::BOOP).clamp(0.0, 1.0),
+            boop: (g.touch.boop / BOOP).clamp(0.0, 1.0),
             head_dy: g.touch.dy(),
             dir: g.touch.dir,
             tail: g.touch.tail_side(),
@@ -791,8 +790,8 @@ impl Pet for CatPet {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{App, Key, Kind, PRESS_CAP, Ptr, State};
     use super::*;
+    use crate::app::{App, Key, Kind, PRESS_CAP, Ptr, State};
     use crate::art::NONE;
 
     fn cat(w: u16, h: u16, seed: u64) -> App {

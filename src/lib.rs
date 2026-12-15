@@ -1,14 +1,16 @@
 pub mod app;
 pub mod art;
+pub mod capybara;
 pub mod capybara_art;
 pub mod capybara_frames;
+pub mod cat;
 pub mod cat_art;
+pub mod dog;
 pub mod dog_art;
 pub mod link;
 pub mod pet;
 pub mod social;
 pub mod stats;
-pub use app::{capybara, cat, dog};
 
 use app::{App, ColorChoice, Key, Kind, Ptr, color_list, parse_color, random_preset};
 use crossterm::cursor::{Hide, Show};

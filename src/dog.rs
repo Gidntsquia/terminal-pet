@@ -2,7 +2,7 @@
 //! Drawing lives in `dog_art`. Everything here only runs when `App::kind` is `Dog`.
 //! `DogPet` implements the shared `Pet` trait and routes the engine to the methods below.
 //! (Step 2 of the wiki's Adding-a-pet.md: this is the `src/<pet>.rs` file.)
-use super::{App, BOOP, BURST, Behavior, Heart, Key, Kind, State, ease};
+use crate::app::{App, BOOP, BURST, Behavior, Bubble, Heart, Key, Kind, State, ease};
 use crate::art::{Body, Canvas, Geo, Rgb};
 use crate::link::Msg;
 use crate::pet::{Pet, Throw};
@@ -504,7 +504,7 @@ impl App {
     fn dog_motes(&mut self, dt: f32) {
         if self.bubbles.len() < 24 && self.rng.random_range(0.0..1.0) < 1.2 * dt {
             let y = self.rng.random_range(4.0..(self.h as f32 - 12.0).max(5.0));
-            self.bubbles.push(super::Bubble {
+            self.bubbles.push(Bubble {
                 x: self.rng.random_range(0.0..self.w as f32),
                 y,
                 vy: self.rng.random_range(0.6..1.6),

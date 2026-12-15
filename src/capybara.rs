@@ -2,7 +2,7 @@
 //! it. Drawing lives in `capybara_art`. Everything here only runs when `App::kind` is
 //! `Capybara` (or for a capybara guest's `Body`). `CapyPet` implements the shared `Pet`
 //! trait. (Step 2 of the wiki's Adding-a-pet.md: this is the `src/<pet>.rs` file.)
-use super::{App, BOOP, Behavior, Heart, Key, Kind, State, ease};
+use crate::app::{App, BOOP, Behavior, Heart, Key, Kind, State, ease};
 use crate::art::{Body, Canvas, Geo, Rgb};
 use crate::capybara_art as art;
 use crate::link::Msg;

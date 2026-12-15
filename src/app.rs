@@ -1,13 +1,8 @@
 //! Animation state machine. No rendering here; `art` draws from this state.
 use crate::art::{Body, PRESETS, Palette, geo_s, lerp_pal};
-#[path = "capybara.rs"]
-pub mod capybara;
-#[path = "cat.rs"]
-pub mod cat;
-#[path = "dog.rs"]
-pub mod dog;
 use crate::link::Msg;
 use crate::social::{Fx, Guest, Home, In, Peer};
+use crate::{capybara, cat, dog};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use std::collections::BTreeMap;
@@ -307,8 +302,8 @@ pub struct App {
     pub play: React,
     pub fish: Vec<Fish>,
     presses: [Vec<f32>; 6],
-    dart_s: f32,
-    dart_from: (f32, f32),
+    pub(crate) dart_s: f32,
+    pub(crate) dart_from: (f32, f32),
     pub target: (f32, f32),
     pub jolt: f32,
     /// Seconds left of a squid's startle at a toy mouse, and the mouse's direction.
@@ -323,9 +318,9 @@ pub struct App {
     pub quit: bool,
     /// Horizontal drift: position in -1..=1, current burst (from, to, seconds in).
     pos: f32,
-    burst: (f32, f32, f32),
-    next_burst: f32,
-    rng: StdRng,
+    pub(crate) burst: (f32, f32, f32),
+    pub(crate) next_burst: f32,
+    pub(crate) rng: StdRng,
     // ---- shared window / visits (see social.rs) ----
     pub scale: f32,
     pub host_dx: f32,
@@ -356,7 +351,7 @@ pub struct App {
     pub card: bool,
 }
 
-const BURST: f32 = 1.8;
+pub(crate) const BURST: f32 = 1.8;
 
 pub fn ease(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
@@ -610,7 +605,7 @@ impl App {
         }
     }
 
-    fn set_msg(&mut self, m: &'static str) {
+    pub(crate) fn set_msg(&mut self, m: &'static str) {
         self.msg = Some(m);
         self.msg_t = 1.5;
     }
