@@ -3,7 +3,7 @@ use self::rig::draw_tail;
 use self::roll::{draw_roll, lie_dims, lie_head_v, lie_rig, roll_body};
 use self::sit::{draw_sit, sit_rig};
 use self::stand::{draw_stand_head, profile, stand_body, stand_leg, stand_mouth, stand_rig};
-use crate::app::{App, Kind};
+use crate::app::App;
 use crate::art::{Body, Canvas, Cell, Rgb, lerp};
 use crate::dog::{BREEDS, HOLE_FILL, HOLE_STAY, RollPose};
 use crate::util::{hash, smooth};
@@ -276,9 +276,6 @@ pub fn mouth_pos(app: &App, body: &Body) -> (f32, f32) {
 }
 
 pub fn draw_props(cv: &mut Canvas, app: &App) {
-    if app.kind != Kind::Dog {
-        return;
-    }
     let (feet, _) = ground(app.h);
     if let Some((x, age, len)) = app.dog.hole {
         let depth = if len == 0.0 {

@@ -141,7 +141,6 @@ impl App {
             p.tongue = 1.0;
             p.wag = 0.7;
         }
-        p.walking &= !p.running;
         p.happy_on_the_move();
         p.nap = self.dog.nap_k;
         p.up = self.pet.on && p.roll > 0.0;

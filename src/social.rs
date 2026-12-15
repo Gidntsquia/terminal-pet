@@ -639,13 +639,7 @@ impl App {
     }
 
     fn bark_at(&mut self, pid: u32) {
-        if pid == self.pid {
-            if let Some(p) = self.pet() {
-                p.on_bark(self);
-            } else {
-                self.scare = SCARE_T;
-            }
-        } else if let Some(g) = self.guests.iter_mut().find(|g| g.pid == pid) {
+        if let Some(g) = self.guests.iter_mut().find(|g| g.pid == pid) {
             g.bark = BARK_T;
         }
     }
@@ -654,11 +648,7 @@ impl App {
         if self.kind_of(pid).pet().is_none() {
             return;
         }
-        if pid == self.pid {
-            if let Some(p) = self.pet() {
-                p.on_ink(self, 0.0);
-            }
-        } else if let Some(gu) = self.guests.iter_mut().find(|gu| gu.pid == pid) {
+        if let Some(gu) = self.guests.iter_mut().find(|gu| gu.pid == pid) {
             gu.splat = Some((2.0, 0.0));
             self.note("Pfft!", 2.0);
         }
@@ -708,8 +698,8 @@ impl App {
                                     vx: sign * 45.0,
                                     ink: false,
                                     mouse: true,
-                                    hit_x: (to_pid == self.pid).then_some(pos[to]),
-                                    target: (to_pid != self.pid).then_some(to_pid),
+                                    hit_x: None,
+                                    target: Some(to_pid),
                                 });
                             }
                             Some(Throw::Bark) => self.bark_at(to_pid),

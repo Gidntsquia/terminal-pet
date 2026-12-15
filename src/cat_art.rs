@@ -231,7 +231,7 @@ impl P<'_> {
     fn ear(&mut self, tipx: f32, tipy: f32, basex: f32, basey: f32, hw: f32) {
         let rows = (basey - tipy).ceil() as i32;
         for r in 0..=rows {
-            let f = (r as f32 / rows.max(1) as f32).clamp(0.0, 1.0);
+            let f = r as f32 / rows.max(1) as f32;
             let y = tipy.round() as i32 + r;
             let c = tipx + (basex - tipx) * f;
             let half = (hw * f).max(0.6);

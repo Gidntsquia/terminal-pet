@@ -239,12 +239,10 @@ impl Frame {
             (key.0, key.1, key.2, -1, 0, false, 0, false),
             rest,
         ];
-        for t in tries {
-            if let Some(i) = tpls.iter().position(|e| e.key == t) {
-                return i;
-            }
-        }
-        0
+        tries
+            .iter()
+            .find_map(|t| tpls.iter().position(|e| e.key == *t))
+            .expect("the generated table holds a rest frame for every posture")
     }
 
     pub(crate) fn cached(p: &CapyPose) -> std::rc::Rc<Frame> {
